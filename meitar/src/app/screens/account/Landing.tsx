@@ -5,7 +5,7 @@ import { SharedProgram } from '../../../shared/model';
 import { localName } from '../../../shared/engine/planner';
 import { useApp } from '../../lib/app';
 import { ApiError, api } from '../../lib/api';
-import { withoutId, write } from '../../lib/db';
+import { setKv, withoutId, write } from '../../lib/db';
 import { getLang, t } from '../../lib/i18n';
 import { activateProgram, uid } from '../../lib/training';
 import { Mark, Toggle, toast } from '../../ui/kit';
@@ -47,7 +47,7 @@ function Shared({ code }: { code: string }) {
   const save = async () => {
     if (!copy || busy) return; setBusy(true); const id = uid(); const days = fit?.days ?? copy.program.days; const used = new Set(days.flatMap((d) => d.items.map((i) => i.exerciseId)));
     await write([...copy.exercises.filter((e) => used.has(e.id)).map((e) => ({ type: 'exercise' as const, id: e.id, data: e.data })), { type: 'program', id, data: { ...copy.program, days } }]);
-    if (me) { nav('/training', { replace: true }); toast(t('התוכנית נוספה לרשימה', 'Added to your programs'), () => activateProgram(id), t('להפעיל', 'Make active')); } else { toast(t('התוכנית נשמרה. עוד כמה שאלות וממשיכים', 'Program saved. A few questions and you’re set')); nav('/welcome', { replace: true }); }
+    if (me) { nav('/training', { replace: true }); toast(t('התוכנית נוספה לרשימה', 'Added to your programs'), () => activateProgram(id), t('להפעיל', 'Make active')); } else { await setKv('sharedProgram', id); nav('/welcome', { replace: true }); }
   };
   const fits = (gear ? (fit?.swaps ?? []) : []).length + (fit?.changes.length ?? 0);
   return <Frame><div className="stack-s"><p className="sub">{t(`תוכנית מאת ${r.from}`, `A program from ${r.from}`)}</p><h1>{localName(r.program.name, getLang())}</h1></div>

@@ -17,7 +17,7 @@ export const account = new Hono<AppEnv>()
       DB.prepare('SELECT code, uses, max_uses AS maxUses, created_at AS createdAt, expires_at AS expiresAt FROM invites WHERE user_id = ?1').bind(user.id),
       DB.prepare('SELECT code, data, created_at AS createdAt FROM shares WHERE user_id = ?1').bind(user.id),
       DB.prepare('SELECT endpoint, created_at AS createdAt FROM push_subscriptions WHERE user_id = ?1').bind(user.id),
-      DB.prepare('SELECT day, turns, calls, scans FROM ai_usage WHERE user_id = ?1').bind(user.id),
+      DB.prepare('SELECT day, turns, calls, scans, micros FROM ai_usage WHERE user_id = ?1').bind(user.id),
     ]);
     const head = {
       format: 'meitar-export', v: 1, exportedAt: Date.now(),
@@ -64,6 +64,7 @@ export const account = new Hono<AppEnv>()
     await DB.batch([
       ...['records', 'sessions', 'invites', 'shares', 'push_subscriptions', 'ai_usage']
         .map((table) => DB.prepare(`DELETE FROM ${table} WHERE user_id = ?1`).bind(id)),
+      ...['foods_user', 'ai_user'].map((bucket) => DB.prepare('DELETE FROM rate_limits WHERE k = ?1').bind(`${bucket}|${id}`)),
       DB.prepare('UPDATE audit SET admin_id = NULL WHERE admin_id = ?1').bind(id),
       DB.prepare('UPDATE audit SET target_id = NULL WHERE target_id = ?1').bind(id),
       DB.prepare('DELETE FROM users WHERE id = ?1').bind(id),

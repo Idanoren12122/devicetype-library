@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { change, client, context, hlc, local, person, profile, program, pull, push, settled, signIn, stretch } from './accounts-helpers';
+import { asGuest, change, client, context, hlc, local, person, profile, program, pull, push, settled, signIn, stretch } from './accounts-helpers';
 
 test.setTimeout(90_000);
 const synced = (p: Page) => expect(p.locator('[data-sync=synced]')).toBeVisible({ timeout: 15_000 });
@@ -50,4 +50,27 @@ test('signing out with changes that did not upload warns, and removing them is e
 test('an expired session keeps the changes and asks to sign in again', async ({ browser }) => {
   const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings'); await page.waitForTimeout(800); const other = await client(); const key = stretch(p.password, p.username); await other.post('/api/auth/login', { data: { username: p.username, key } }); expect((await other.post('/api/auth/password', { data: { key, newKey: key } })).ok()).toBe(true);
   await rename(page, 'After expiry'); await page.locator('a[href="/settings/account"]').first().click(); await expect(page.locator('[data-sync=attention]')).toBeVisible({ timeout: 15_000 }); await expect(page.locator('.state')).toContainText('ההתחברות פגה'); await page.getByRole('link', { name: 'כניסה מחדש' }).click(); await page.locator('input[name=username]').fill(p.username); await page.locator('input[name=password]').fill(p.password); await page.locator('form button.primary').click(); await page.waitForURL((u) => u.pathname === '/', { timeout: 20_000 }); await expect.poll(async () => { const r = await (await other.post('/api/sync', { data: { cursor: 0, changes: [] } })).json(); return r.changes.find((c: any) => c.id === 'profile').data.name; }, { timeout: 15_000 }).toBe('After expiry'); await ctx.close();
+});
+
+test('someone else signing in after a session expired never receives this person’s data', async ({ browser }) => {
+  const a = await settled('Anna'), b = await person('Ben'); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, a); await page.goto('/settings'); await page.waitForTimeout(800);
+  // The browser’s session now belongs to Ben while Anna’s app is still open, long after the pause that protects a sign-in.
+  await page.evaluate(async ({ username, key }) => { const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'X-Meitar': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ username, key }) }); if (!r.ok) throw new Error(String(r.status)); localStorage.removeItem('meitar.auth'); }, { username: b.username, key: stretch(b.password, b.username) });
+  await push(b, [change('exerciseNote', 'note-b', { exerciseId: 'leg-press', machineId: null, text: 'SECRET-OF-B', at: 1 })]);
+  await rename(page, 'SECRET-OF-A'); const refused = page.waitForResponse((r) => r.url().endsWith('/api/sync') && r.status() === 401); await page.evaluate(() => dispatchEvent(new Event('focus'))); await refused;
+  expect(JSON.stringify(await pull(b))).not.toContain('SECRET-OF-A'); expect(JSON.stringify(await local(page, a.id, 'rec'))).not.toContain('SECRET-OF-B');
+  await page.locator('a[href="/settings/account"]').first().click(); await expect(page.locator('[data-sync=attention]')).toBeVisible(); await ctx.close();
+});
+
+test('signing out offline is finished on the server as soon as the connection is back', async ({ browser }) => {
+  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings/account'); await synced(page); await installed(page); await ctx.setOffline(true);
+  await button(page, 'התנתקות').click(); await button(page, 'להתנתק ולהשאיר את הנתונים במכשיר').click(); await expect(page.getByText(/ההתנתקות תושלם/)).toBeVisible({ timeout: 20_000 });
+  const out = page.waitForResponse((r) => r.url().endsWith('/api/auth/logout')); await ctx.setOffline(false); await page.evaluate(() => dispatchEvent(new Event('online'))); await out;
+  expect(await page.evaluate(async () => (await fetch('/api/account/export', { headers: { 'X-Meitar': '1' } })).status)).toBe(401); await ctx.close();
+});
+
+test('entries made without an account join an existing one only when asked to', async ({ browser }) => {
+  const p = await settled(); const ctx = await context(browser); const page = await asGuest(ctx); await page.goto('/login'); await page.locator('input[name=username]').fill(p.username); await page.locator('input[name=password]').fill(p.password); await page.locator('form button.primary').click();
+  await expect(page.getByRole('heading', { name: 'להוסיף את מה שנרשם כאן?' })).toBeVisible({ timeout: 20_000 }); expect((await pull(p)).some((c) => c.id === 'prog-g')).toBe(false);
+  await button(page, 'להשאיר במכשיר').click(); await page.waitForURL((u) => u.pathname === '/'); await page.goto('/settings/account'); await synced(page); expect((await pull(p)).some((c) => c.id === 'prog-g')).toBe(false); expect((await local<any>(page, 'guest', 'rec')).some((r) => r.id === 'prog-g')).toBe(true); await ctx.close();
 });

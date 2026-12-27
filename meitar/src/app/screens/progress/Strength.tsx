@@ -1,10 +1,9 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { LibraryExercise } from '../../../shared/model';
 import { type Hypothesis, isPlateau } from '../../../shared/engine/analytics';
 import { daysBetween, median } from '../../../shared/engine/util';
-import { useApp } from '../../lib/app';
+import { loadLibrary, useApp } from '../../lib/app';
 import { clock, fmtDate, num, t, tl, toUnit, unitName, w, wNum } from '../../lib/i18n';
 import { plateauReasons } from '../../lib/insights';
 import { Chip, Forward, Num, Page, Section, Sheet } from '../../ui/kit';
@@ -31,8 +30,8 @@ const TRY: Record<string, () => string> = {
   recovery: () => t('להשאיר את התוכנית כמו שהיא ולתת עדיפות לשינה לפני שני האימונים הבאים.', 'Keep the program and put sleep first before the next two sessions.'), technique: () => t('אותו משקל, בטווח מלא ובביצוע נקי, גם אם יש פחות חזרות.', 'Same load, full range and clean form, even if it costs reps.'),
   volume_low: () => t('להוסיף סט שבועי אחד לשריר הזה.', 'Add one weekly set for this muscle.'), volume_high: () => t('להוריד סט אחד מהתרגיל ולראות אם הביצוע מתאושש.', 'Drop one set of this exercise and see if performance recovers.'), order: () => t('לבצע את התרגיל באותו מקום באימון ארבע פעמים ברצף.', 'Do it at the same point in the workout four times in a row.'),
 };
-function Plateau({ x, library }: { x: Track; library: LibraryExercise[] }) {
-  const why = useLiveQuery(() => plateauReasons({ ex: x.ex, machineId: x.machineId, machineName: x.machine, increment: x.increment, hist: x.hist }, library), [x, library]) as Hypothesis[] | undefined; if (!why) return null;
+function Plateau({ x }: { x: Track }) {
+  const why = useLiveQuery(async () => plateauReasons({ ex: x.ex, machineId: x.machineId, machineName: x.machine, increment: x.increment, hist: x.hist }, await loadLibrary()), [x]) as Hypothesis[] | undefined; if (!why) return null;
   const top = why.find((h) => h.support === 'supported' && h.key !== 'noise'); const last = x.records.bestE1rm; const S = { supported: t('נתמך בנתונים', 'Fits your data'), not_supported: t('לא נתמך', 'Doesn’t fit'), unknown: t('אי אפשר לבדוק', 'Can’t be checked') };
   return <Section title={t('למה אין שיא חדש לאחרונה?', 'Why no new best lately?')}><div className="card stack">
     <div><span className="tag">{t('ממצא', 'Finding')}</span><p style={{ marginTop: 6 }}>{last ? t(`השיא האחרון היה לפני ${daysBetween(last.date, x.last)} ימים של אימון, והאימונים האחרונים לא עברו אותו.`, `The last best came ${daysBetween(last.date, x.last)} days before the latest session, and recent sessions haven’t passed it.`) : t('האימונים האחרונים לא עברו את הרמה הקודמת.', 'Recent sessions haven’t passed the earlier level.')}</p></div>
@@ -48,7 +47,7 @@ function SetBySet({ x }: { x: Track }) {
 }
 
 export function ExerciseTrend() {
-  const d = useLog(); const { id = '' } = useParams(); const [q, setQ] = useSearchParams(); const { ex, library } = useApp(); const [p, setP] = usePeriod(); const goals = useGoalMarks('training'); const [why, setWhy] = useState(false);
+  const d = useLog(); const { id = '' } = useParams(); const [q, setQ] = useSearchParams(); const { ex } = useApp(); const [p, setP] = usePeriod(); const goals = useGoalMarks('training'); const [why, setWhy] = useState(false);
   const mine = d.tracks.filter((x) => x.ex.id === id); const m = q.get('m'); const x = mine.find((y) => y.machineId === m) ?? mine[0]; const e = ex(id);
   if (!x) return <Page title={e ? tl(e.name) : t('תרגיל', 'Exercise')} back><Missing to={e ? `/exercise/${id}` : '/progress/strength'} action={e ? t('להוראות התרגיל', 'Exercise instructions') : t('לכל התרגילים', 'All exercises')}>{t('עדיין אין סטי עבודה בתרגיל הזה.', 'No work sets logged for this exercise yet.')}</Missing></Page>;
   const from = periodStart(p, d.today, d.first), ts = trendStart(p, d.today, d.first); const tr = trendOf(x, ts); const shown = x.pts.filter((k) => k.date >= from); const U = metricUnit(x);
@@ -62,7 +61,7 @@ export function ExerciseTrend() {
     <Section title={t('האם אני מתחזק בתרגיל הזה?', 'Am I getting stronger here?')}><div className="card stack"><div><p className="pg-big">{verdict}</p>{tr.status !== 'insufficient' && <p className="sub"><Num>{signed(tr.change)}{x.metric === 'e1rm' ? '%' : ''}</Num>{x.metric !== 'e1rm' && ` ${U}`} {t(`לאורך ${tr.days} ימים, ${tr.n} אימונים`, `over ${tr.days} days, ${tr.n} sessions`)}</p>}</div>
       {shown.length ? <TimeChart from={from} to={d.today} unit={U} maxGap={45} marks={[...goals, ...swaps].sort((a, b) => a.date.localeCompare(b.date))} dec={1} fmt={(y) => `${metricVal(x, y)}${x.metric === 'seconds' ? '' : ` ${U}`}`} summary={`${tl(x.ex.name)}: ${verdict}`} series={[{ name: x.metric === 'e1rm' ? t('1RM משוער', 'Estimated 1RM') : U, pts: shown.map((k) => ({ date: k.date, y: x.metric === 'e1rm' ? toUnit(k.y) : k.y, hollow: k.hollow, label: x.metric === 'e1rm' ? `${setLabel(x, k.set)}  ≈ ${metricVal(x, k.y)}` : setLabel(x, k.set) })) }]} /> : <p className="sub">{t('אין אימונים להשוואה בתקופה הזאת.', 'No comparable sessions in this period.')}</p>}
       <button className="link" style={{ justifySelf: 'start' }} onClick={() => setWhy(true)}>{t('מה בדיוק נמדד כאן?', 'What exactly is measured?')}</button></div></Section>
-    {isPlateau(x.hist) && <Plateau x={x} library={library} />}
+    {isPlateau(x.hist) && <Plateau x={x} />}
     <SetBySet x={x} />
     <Section title={t('מה השיאים שלי?', 'What are my bests?')}>{r.heaviest ? <div className="card stack"><div className="pg-stats"><Big v={setLabel(x, r.heaviest)} label={`${x.metric === 'reps' ? t('הסט הטוב ביותר', 'Best set') : t('הכבד ביותר', 'Heaviest')} · ${fmtDate(r.heaviest.date)}`} />{est && x.metric === 'e1rm' && <Big v={num(toUnit(est.value), 1)} unit={unitName()} label={`${t('1RM משוער', 'Estimated 1RM')} · ${fmtDate(est.date)}`} />}</div>
       <details><summary className="link">{t('הכי הרבה חזרות בכל משקל', 'Most reps at each load')}</summary><table className="tbl"><tbody>{reps.slice(0, 30).map(([kg, v]) => <tr key={kg}><td><bdi>{x.load === 'bodyweight' && !kg ? t('משקל גוף', 'Bodyweight') : w(kg)}</bdi></td><td><Num className="b">{v.reps}</Num></td><td className="cap" style={{ textAlign: 'end' }}>{fmtDate(v.date, { day: 'numeric', month: 'short', year: '2-digit' })}</td></tr>)}</tbody></table></details>{unsure && <p className="cap">{t('סטים במשקל משוער או לא ידוע לא נספרים כשיא.', 'Sets with an estimated or unknown load don’t count as records.')}</p>}</div> : <Missing>{t('אין עדיין סט עם משקל מאומת. אפשר לאמת משקל דרך עריכת הסט באימון.', 'No set with a confirmed load yet. Confirm one by editing the set in its workout.')}</Missing>}</Section>

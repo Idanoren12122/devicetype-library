@@ -33,6 +33,13 @@ export class LocalDb extends Dexie {
 
 let current: LocalDb | null = null;
 export const db = () => { if (!current) throw new Error('database not open'); return current; };
+/** Whose records are open right now. */
+export const openAccount = () => current?.account ?? null;
+/** What someone logged on this device without an account, without opening it. Settings alone do not count. */
+export async function guestWork(): Promise<number> {
+  if (!(await LocalDb.exists('meitar-guest'))) return 0; const d = current?.account === 'guest' ? current : new LocalDb('guest'); if (d !== current) await d.open();
+  try { return (await d.rec.filter((r) => !r.deleted && r.type !== 'profile' && r.type !== 'prefs').count()) + (await d.photos.count()); } finally { if (d !== current) d.close(); }
+}
 export async function openDb(account: string) { if (current?.account === account) return current; current?.close(); current = new LocalDb(account); await current.open(); return current; }
 export async function getKv<T>(k: string): Promise<T | undefined> { return (await db().kv.get(k))?.v as T | undefined; }
 export const setKv = (k: string, v: unknown) => db().kv.put({ k, v });

@@ -104,6 +104,17 @@ export function budgetMicros(env: Env) {
 export const spentThisMonth = async (env: Env) =>
   (await env.DB.prepare('SELECT micros FROM ai_spend WHERE month = ?1').bind(month()).first<{ micros: number }>())?.micros ?? 0;
 
+/**
+ * What one person may use of the monthly budget. The owner of the server pays for it and has no share of their own.
+ * AI_USER_SHARE_PERCENT "100" removes the limit.
+ */
+export function shareMicros(c: Ctx) {
+  const all = budgetMicros(c.env);
+  return c.get('user').role === 'admin' ? all : Math.round((all * Math.min(100, intVar(c.env.AI_USER_SHARE_PERCENT, 40))) / 100);
+}
+export const spentByUser = async (env: Env, userId: string) =>
+  (await env.DB.prepare('SELECT COALESCE(SUM(micros), 0) AS micros FROM ai_usage WHERE user_id = ?1 AND day >= ?2').bind(userId, `${month()}-01`).first<{ micros: number }>())!.micros;
+
 /** Output assumed for a call that was cut off before it reported any. */
 const CUT_OFF_OUTPUT = 2000;
 
@@ -117,17 +128,33 @@ export interface Charge {
 }
 
 /** Books the worst case before calling, atomically, so parallel calls cannot run past the ceiling together. */
-export async function reserve(env: Env, model: string, inputTokens: number, maxOutput: number): Promise<Charge> {
+export async function reserve(c: Ctx, model: string, inputTokens: number, maxOutput: number): Promise<Charge> {
+  const { env } = c;
+  const userId = c.get('user').id;
   const key = month();
-  const booked = costOf(model, { input_tokens: inputTokens, output_tokens: maxOutput });
+  const day = today();
+  // Input is booked at the price of writing it to the cache, the dearest it can be.
+  const booked = costOf(model, { cache_creation_input_tokens: inputTokens, output_tokens: maxOutput });
   const row = await env.DB.prepare(
     `INSERT INTO ai_spend (month, micros) SELECT ?1, ?2 WHERE ?2 <= ?3
      ON CONFLICT (month) DO UPDATE SET micros = micros + ?2 WHERE micros + ?2 <= ?3 RETURNING micros`,
   ).bind(key, booked, budgetMicros(env)).first();
   if (!row) throw new ApiError(503, 'ai_budget', 'The monthly AI budget of this server is used up. Everything else keeps working.');
+  const own = await env.DB.prepare(
+    `INSERT INTO ai_usage (user_id, day, turns, calls, micros) SELECT ?1, ?2, 0, 0, ?3
+       WHERE (SELECT COALESCE(SUM(micros), 0) FROM ai_usage WHERE user_id = ?1 AND day >= ?4) + ?3 <= ?5
+     ON CONFLICT (user_id, day) DO UPDATE SET micros = micros + ?3 RETURNING micros`,
+  ).bind(userId, day, booked, `${key}-01`, shareMicros(c)).first();
   const correct = async (cost: number) => {
-    await env.DB.prepare('UPDATE ai_spend SET micros = MAX(micros + ?2, 0) WHERE month = ?1').bind(key, cost - booked).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE ai_spend SET micros = MAX(micros + ?2, 0) WHERE month = ?1').bind(key, cost - booked),
+      ...(own ? [env.DB.prepare('UPDATE ai_usage SET micros = MAX(micros + ?3, 0) WHERE user_id = ?1 AND day = ?2').bind(userId, day, cost - booked)] : []),
+    ]);
   };
+  if (!own) {
+    await correct(0);
+    throw new ApiError(503, 'ai_user_budget', 'Your share of this month’s AI budget is used up. Everything else keeps working.');
+  }
   return {
     settle: (usage, used = model) => correct(costOf(used, usage)),
     assume: () => correct(costOf(model, { input_tokens: inputTokens, output_tokens: Math.min(CUT_OFF_OUTPUT, maxOutput) })),

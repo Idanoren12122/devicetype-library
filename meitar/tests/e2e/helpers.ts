@@ -6,13 +6,13 @@ export const rows = (p: Page, type: string, db = 'meitar-guest') => p.evaluate((
 
 export async function onboard(p: Page, o: { goal?: RegExp; exp?: RegExp; days?: number; method?: RegExp } = {}) {
   await p.goto('/'); await p.getByRole('button', { name: 'לבנות תוכנית' }).first().click();
-  const next = () => p.getByRole('button', { name: 'המשך' }).click();
+  const next = () => p.getByRole('button', { name: 'המשך' }).click(); await next(); // training and food
   await p.getByRole('button', { name: o.goal ?? /מסת שריר/ }).click(); await next();
   if (o.exp) await p.getByRole('button', { name: o.exp }).click(); await next();
   if (o.days) await p.getByRole('radio', { name: String(o.days), exact: true }).or(p.getByRole('button', { name: String(o.days), exact: true })).first().click(); await next();
   await next(); await next(); await next();
   if (o.method) await p.getByRole('button', { name: o.method }).click(); await next();
-  await p.getByRole('button', { name: 'מתאים לי' }).click(); await expect(p.getByRole('button', { name: 'להתחיל אימון' })).toBeVisible();
+  await p.getByRole('button', { name: 'מתאים לי' }).click(); await p.getByRole('button', { name: 'אחר כך' }).click(); await expect(p.getByRole('button', { name: 'להתחיל אימון' })).toBeVisible();
 }
 export async function start(p: Page) { await p.goto('/'); await p.getByRole('button', { name: 'להתחיל אימון' }).click(); await expect(p).toHaveURL(/workout/); }
 /** Anything in the page content that sticks out of the viewport. */

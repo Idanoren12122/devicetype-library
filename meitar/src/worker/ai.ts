@@ -47,7 +47,7 @@ import { COACH_TOOLS } from '../shared/coach-tools';
 import { MealItem } from '../shared/model';
 import { requireUser } from './auth';
 import { COACH_SYSTEM, MEAL_SYSTEM } from './coach-prompt';
-import { aiEnabled, budgetMicros, client, coachModel, common, costOf, countTurn, dailyLimit, effort, estimateTokens, isCutOff, lastText, reserve, scanLimit, spentThisMonth, toApiError, today, type Charge, type Usage } from './ai-core';
+import { aiEnabled, budgetMicros, client, coachModel, common, costOf, countTurn, dailyLimit, effort, estimateTokens, isCutOff, lastText, reserve, scanLimit, shareMicros, spentByUser, spentThisMonth, toApiError, today, type Charge, type Usage } from './ai-core';
 import { ApiError, DAY, type AppEnv } from './env';
 import { scan, scanModel, SCAN_RESERVE_TOKENS } from './meal-scan';
 import { plausiblePer100 } from './nutrients';
@@ -254,15 +254,17 @@ export const ai = new Hono<AppEnv>()
   .route('/meal-scan', scan)
 
   .get('/usage', async (c) => {
-    const [row, spent] = await Promise.all([
+    const [row, spent, own] = await Promise.all([
       c.env.DB.prepare('SELECT turns, scans FROM ai_usage WHERE user_id = ?1 AND day = ?2').bind(c.get('user').id, today()).first<{ turns: number; scans: number }>(),
       spentThisMonth(c.env),
+      spentByUser(c.env, c.get('user').id),
     ]);
     const on = aiEnabled(c.env);
+    const next = costOf(scanModel(c.env), SCAN_RESERVE_TOKENS);
     return c.json({
       used: row?.turns ?? 0, limit: on ? dailyLimit(c.env) : 0,
       scans: { used: row?.scans ?? 0, limit: on ? scanLimit(c.env) : 0 },
-      budgetReached: on && spent + costOf(scanModel(c.env), SCAN_RESERVE_TOKENS) > budgetMicros(c.env),
+      budgetReached: on && (spent + next > budgetMicros(c.env) || own + next > shareMicros(c)),
       resetsAt: (Math.floor(Date.now() / DAY) + 1) * DAY,
     });
   })
@@ -278,7 +280,8 @@ export const ai = new Hono<AppEnv>()
 
     const messages = body.data.messages as unknown as MessageParam[];
     dropCacheControl(messages);
-    const isContinuation = typeof last.content !== 'string' && last.content.some((b) => b.type === 'tool_result');
+    // Only pure tool results continue a question. Anything that adds text is a new one and counts.
+    const isContinuation = typeof last.content !== 'string' && last.content.length > 0 && last.content.every((b) => b.type === 'tool_result');
     const input = isContinuation ? messages.at(-1)! : withContext(messages.at(-1)!, body.data.context, body.data.lang);
     messages[messages.length - 1] = input;
 
@@ -297,7 +300,7 @@ export const ai = new Hono<AppEnv>()
     const refund = await countTurn(c, !isContinuation);
     let charge: Charge;
     try {
-      charge = await reserve(c.env, model, estimateTokens(JSON.stringify([params.system, params.tools, messages])), COACH_MAX_TOKENS);
+      charge = await reserve(c, model, estimateTokens(JSON.stringify([params.system, params.tools, messages])), COACH_MAX_TOKENS);
     } catch (error) {
       await refund();
       throw error;
@@ -325,7 +328,7 @@ export const ai = new Hono<AppEnv>()
     let charge: Charge | undefined;
     let items: z.infer<typeof MealEstimate>['items'];
     try {
-      charge = await reserve(c.env, model, 3000, MEAL_MAX_TOKENS);
+      charge = await reserve(c, model, 3000, MEAL_MAX_TOKENS);
       const response = await anthropic.beta.messages.create({
         ...common(model),
         max_tokens: MEAL_MAX_TOKENS,

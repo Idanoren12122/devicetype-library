@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BodyMeasure, Profile, WithId } from '../../../../shared/model';
 import { type ActivityInput, type WeightNow, ageOn } from '../../../../shared/engine/nutrition';
 import { daysBetween, toDate } from '../../../../shared/engine/util';
@@ -56,15 +56,17 @@ export const perText = (n: number) => (n === 0 ? t('בלי אימוני כוח',
 export const jobName = (a: ActivityInput['activity']) => JOBS.find(([k]) => k === a)![1]();
 export const CARES = (): [Profile['care'][number], string][] => [['pregnant', t('היריון', 'Pregnancy')], ['breastfeeding', t('הנקה', 'Breastfeeding')], ['eating_disorder', t('הפרעת אכילה, בעבר או היום, או חשש ממנה', 'An eating disorder, past or present, or worry about one')], ['medical', t('מצב רפואי או תרופה שמשפיעים על תזונה', 'A medical condition or medicine that affects diet')]];
 
+/** A different number is a new weigh-in, so it belongs to today unless a date was chosen. The earlier one stays in the log. */
+export const reweigh = (kg: number | null, was: { kg: number | null; date: string }, chosen: string | null) => ({ kg, date: chosen ?? (kg !== null && was.kg !== null && Math.abs(kg - was.kg) < 0.05 ? was.date : today()) });
 export function Fields({ parts, d, set }: { parts: Part[]; d: Draft; set: (p: Partial<Draft>) => void }) {
-  const has = (p: Part) => parts.includes(p); const [exact, setExact] = useState(d.steps !== null && !WALK.some(([v]) => v === d.steps));
+  const has = (p: Part) => parts.includes(p); const was = useRef({ kg: d.kg, date: d.date }); const dated = useRef(false); const [exact, setExact] = useState(d.steps !== null && !WALK.some(([v]) => v === d.steps));
   return <>
     {has('birth') && <Field label={t('תאריך לידה', 'Date of birth')}><input type="date" max={today()} min="1910-01-01" value={d.birthDate ?? ''} onChange={(e) => set({ birthDate: e.target.value || null })} /></Field>}
     {has('sex') && <div className="stack-s"><span className="sub b">{t('מין, לצורך הנוסחה', 'Sex, for the formula')}</span><Seg label={t('מין, לצורך הנוסחה', 'Sex, for the formula')} value={d.sex} onChange={(sex) => set({ sex })} options={[['female', t('נקבה', 'Female')], ['male', t('זכר', 'Male')], ['unspecified', t('לא לציין', 'Not stated')]]} /><p className="cap">{t('הנוסחה נמדדה בנפרד לנשים ולגברים. בלי לציין, הטווח פשוט רחב יותר.', 'The formula was measured separately for women and men. Without it, the range is simply wider.')}</p></div>}
     {(has('height') || has('weight')) && <div className="tg-two">
       {has('height') && <Field label={t('גובה בס״מ', 'Height in cm')}><NumInput value={d.heightCm} min={80} max={250} decimal onChange={(heightCm) => set({ heightCm })} /></Field>}
-      {has('weight') && <Field label={`${t('משקל', 'Weight')} (${unitName()})`}><NumInput value={d.kg === null ? null : Math.round(toUnit(d.kg) * 10) / 10} decimal min={toUnit(20)} max={toUnit(400)} onChange={(v) => set({ kg: v === null ? null : fromUnit(v), date: d.date })} /></Field>}
-      {has('weight') && <Field label={`${t('מתי נמדד', 'Measured on')}${d.date && d.date <= today() ? ` (${ago(daysBetween(d.date, today()))})` : ''}`}><input type="date" max={today()} value={d.date} onChange={(e) => set({ date: e.target.value })} /></Field>}
+      {has('weight') && <Field label={`${t('משקל', 'Weight')} (${unitName()})`}><NumInput value={d.kg === null ? null : Math.round(toUnit(d.kg) * 10) / 10} decimal min={toUnit(20)} max={toUnit(400)} onChange={(v) => set({ ...reweigh(v === null ? null : fromUnit(v), was.current, dated.current ? d.date : null) })} /></Field>}
+      {has('weight') && <Field label={`${t('מתי נמדד', 'Measured on')}${d.date && d.date <= today() ? ` (${ago(daysBetween(d.date, today()))})` : ''}`}><input type="date" max={today()} value={d.date} onChange={(e) => { dated.current = true; set({ date: e.target.value }); }} /></Field>}
     </div>}
     {has('job') && <div className="stack-s"><span className="sub b">{t('העבודה או הלימודים ביום רגיל', 'Work or study on a typical day')}</span><div className="pick tg-pick">{JOBS.map(([k, n, ex]) => <button key={k} type="button" aria-pressed={d.job === k} onClick={() => set({ job: k })}><span>{n()}<span className="cap">{ex()}</span></span></button>)}</div></div>}
     {has('steps') && <div className="stack-s"><span className="sub b">{t('כמה הולכים ברגל ביום רגיל?', 'How much walking on a typical day?')}</span><p className="cap">{t('בלי האימונים. גם הליכה בעבודה נחשבת.', 'Workouts excluded. Walking at work counts.')}</p>

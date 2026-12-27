@@ -1,4 +1,5 @@
 import type { L10n, Lang, Prefs } from '../../shared/model';
+import { stepIn } from '../../shared/engine/util';
 let lang: Lang = 'he'; let units: Prefs['units'] = 'kg';
 export const setLocale = (l: Lang, u: Prefs['units']) => { lang = l; units = u; document.documentElement.lang = l; document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr'; };
 /** Both languages live next to the UI that uses them, so none can be missing. */
@@ -12,6 +13,8 @@ const trim = (n: number, d = 2) => String(Math.round(n * 10 ** d) / 10 ** d);
 export const toUnit = (kg: number) => (units === 'lb' ? Math.round((kg / LB) * 10) / 10 : kg);
 export const fromUnit = (v: number) => (units === 'lb' ? Math.round(v * LB * 1000) / 1000 : v);
 export const wNum = (kg: number | null) => (kg === null ? '—' : trim(toUnit(kg)));
+/** The smallest jump on the equipment this person reads: a 5 lb step, never 5.5. */
+export const stepOf = (kg: number) => stepIn(kg, units);
 export const unitName = () => (units === 'lb' ? 'lb' : t('ק״ג', 'kg'));
 export const w = (kg: number | null) => (kg === null ? t('לא ידוע', 'unknown') : `${wNum(kg)} ${unitName()}`);
 export const num = (n: number, d = 0) => new Intl.NumberFormat(lang === 'he' ? 'he-IL' : 'en-US', { maximumFractionDigits: d }).format(n);

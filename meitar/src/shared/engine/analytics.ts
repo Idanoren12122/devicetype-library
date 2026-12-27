@@ -69,7 +69,8 @@ export function lastTrained(sets: SetRow[], sessions: Map<string, WithId<Session
   for (const s of sets) {
     if (s.kind !== 'work') continue;
     const at = sessions.get(s.sessionId)?.startedAt ?? s.at;
-    for (const m of lookup(s.exerciseId)?.primary ?? []) if (at > (out[m] ?? 0)) out[m] = at;
+    const ex = lookup(s.exerciseId); if (!ex || ex.pattern === 'mobility') continue;
+    for (const m of ex.primary) if (at > (out[m] ?? 0)) out[m] = at;
   }
   return out;
 }

@@ -72,7 +72,7 @@ export class ScanError extends Error { constructor(readonly kind: ScanFailure) {
 /** AbortSignal.any is missing before iOS 17.4. */
 const either = (...s: AbortSignal[]) => { const c = new AbortController(); for (const x of s) { if (x.aborted) c.abort(); else x.addEventListener('abort', () => c.abort(), { once: true }); } return c.signal; };
 export const SCAN_TIMEOUT = 75_000;
-const BY_CODE: Partial<Record<string, ScanFailure>> = { ai_scan_limit: 'limit', ai_limit: 'limit', rate_limited: 'slow_down', ai_budget: 'budget', ai_busy: 'busy', ai_unavailable: 'unavailable', ai_timeout: 'timeout', ai_refused: 'refused', bad_image: 'image', image_location: 'image', too_large: 'image' };
+const BY_CODE: Partial<Record<string, ScanFailure>> = { ai_scan_limit: 'limit', ai_limit: 'limit', rate_limited: 'slow_down', ai_budget: 'budget', ai_user_budget: 'budget', ai_busy: 'busy', ai_unavailable: 'unavailable', ai_timeout: 'timeout', ai_refused: 'refused', bad_image: 'image', image_location: 'image', too_large: 'image' };
 /** One request, no silent retries: every retry is a tap. The body is refused here if any metadata survived. */
 export async function analyse(images: Blob[], o: { hint?: string; signal: AbortSignal }): Promise<MealScanResult> {
   const bytes = await Promise.all(images.slice(0, 2).map(async (b) => new Uint8Array(await b.arrayBuffer()))); if (bytes.some(hasMetadata)) throw new ScanError('failed');

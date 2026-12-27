@@ -218,6 +218,13 @@ describe('conflicts', () => {
 });
 
 describe('isolation', () => {
+  it('refuses an app that holds the data of someone other than the signed-in person', async () => {
+    const [a, b] = [await member(), await member()];
+    const mixed = await b.raw('POST', '/sync', { cursor: 0, changes: [water(111, { id: 'from-a' })] }, { 'X-Meitar-Account': a.id });
+    expect([mixed.status, (await mixed.json()).error.code]).toEqual([401, 'other_account']);
+    expect((await b.sync([], 0)).changes).toEqual([]);
+    expect((await b.raw('POST', '/sync', { cursor: 0, changes: [] }, { 'X-Meitar-Account': b.id })).status).toBe(200);
+  });
   it('keeps two accounts apart even when they use the same ids', async () => {
     const [a, b] = [await member(), await member()];
     const mine = water(111, { id: 'same-id' });

@@ -22,9 +22,14 @@ export function loadRecommendation(e: ExerciseHistory, plan: { sets: number; rep
     data: [{ label: L('אימון אחרון', 'Last session'), value: `${from} kg × ${last.sets.map((s) => s.reps).join(', ')}` }, { label: L('טווח', 'Range'), value: `${plan.repMin}–${plan.repMax}` }],
     alternatives: [L('להישאר במשקל ולהוסיף חזרה', 'Keep the load and add a rep')], baseline: { weight: from, repMin: plan.repMin, target: a.weight } });
 }
+/** From the day the best was first reached to the last workout. */
+export function daysSinceBest(hist: Exposure[]): number {
+  const v = hist.map((e) => ({ date: e.date, v: best(e)?.e1rm ?? 0 })); const top = Math.max(0, ...v.map((x) => x.v)); const first = v.filter((x) => x.v * 1.005 >= top).at(-1);
+  return first && hist[0] ? daysBetween(first.date, hist[0].date) : 0;
+}
 export function plateauRecommendation(e: ExerciseHistory, why: Hypothesis[]): New | null {
-  if (!isPlateau(e.hist)) return null; const n = label(e); const tr = trend(e.hist); const top = why.filter((h) => h.support === 'supported' && h.key !== 'noise');
-  return base({ kind: 'plateau', key: `plateau:${e.ex.id}:${e.machineId ?? ''}`, title: L(`${n.he}: אין שיא חדש ${tr.days} ימים`, `${n.en}: no new best in ${tr.days} days`),
+  if (!isPlateau(e.hist)) return null; const n = label(e); const tr = trend(e.hist); const since = daysSinceBest(e.hist); const top = why.filter((h) => h.support === 'supported' && h.key !== 'noise');
+  return base({ kind: 'plateau', key: `plateau:${e.ex.id}:${e.machineId ?? ''}`, title: L(`${n.he}: אין שיא חדש ${since} ימים`, `${n.en}: no new best in ${since} days`),
     reason: top.length ? L(`הסבר אפשרי שנתמך בנתונים: ${top.map((h) => h.title.he).join(', ')}.`, `Possible explanation supported by your data: ${top.map((h) => h.title.en).join(', ')}.`) : L('לא נמצא הסבר ברור בנתונים. ייתכן שזו תנודה רגילה, ולכן אין סיבה לשנות תוכנית כבר עכשיו.', 'Your data shows no clear explanation. It may be normal fluctuation, so there is no reason to change the plan yet.'),
     data: [{ label: L('אימונים להשוואה', 'Comparable sessions'), value: String(tr.n) }, { label: L('מגמה שבועית', 'Weekly trend'), value: `${tr.pctPerWeek ?? 0}%` }, ...why.filter((h) => h.support !== 'unknown').slice(0, 5).map((h) => ({ label: h.title, value: h.support === 'supported' ? '✓' : '–' }))],
     sourceIds: REFS.plateau, certainty: 'low', alternatives: [L('להמשיך עוד 2–3 אימונים בלי שינוי', 'Continue 2–3 more sessions unchanged'), L('להחליף תרגיל רק אם גם ההסברים האחרים נפסלו', 'Swap the exercise only once other explanations are ruled out')], baseline: { e1rm: best(e.hist[0]!)?.e1rm ?? 0 } });

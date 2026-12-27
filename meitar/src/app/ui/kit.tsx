@@ -41,6 +41,10 @@ export function Stepper({ value, onChange, step, label, decimal, small, min = 0,
 export const WeightStepper = ({ kg, onChange, step, label, small }: { kg: number | null; onChange: (kg: number | null) => void; step: number; label: string; small?: boolean }) => <Stepper small={small} decimal label={label} value={kg === null ? null : toUnit(kg)} step={toUnit(step)} onChange={(v) => onChange(v === null ? null : fromUnit(v))} />;
 export const Scale5 = ({ label, value, onChange, low, high }: { label: string; value: number | null; onChange: (v: number) => void; low: string; high: string }) => <div className="stack-s"><div className="row between"><span className="b">{label}</span><span className="cap">{low} – {high}</span></div><Seg label={label} value={value} onChange={onChange} options={[1, 2, 3, 4, 5].map((n) => [n, String(n)])} /></div>;
 
+/** A second tap while the first is still being saved does nothing. */
+let saving = false;
+export const once = async (f: () => Promise<unknown>) => { if (saving) return; saving = true; try { await f(); } finally { setTimeout(() => { saving = false; }, 400); } };
+
 interface ToastMsg { id: number; text: string; undo?: () => void | Promise<unknown>; label?: string }
 let toastMsg: ToastMsg | null = null; const subs = new Set<() => void>(); let tm: ReturnType<typeof setTimeout>;
 export function toast(text: string, undo?: ToastMsg['undo'], label?: string) { toastMsg = { id: Date.now(), text, undo, label }; clearTimeout(tm); tm = setTimeout(() => { toastMsg = null; subs.forEach((f) => f()); }, undo ? 7000 : 3200); subs.forEach((f) => f()); }

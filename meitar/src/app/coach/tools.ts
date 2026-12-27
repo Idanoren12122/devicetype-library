@@ -86,7 +86,7 @@ const RUN: { [T in ToolName]: (a: ToolArgs<T>, op: string, turn: Turn) => Promis
     return { sources: list.map(({ s }) => ({ source_id: s.id, first_author: s.authors.split(',')[0], year: s.year, title: s.title, type: s.kind, finding: s.finding.en, limitations: s.limitations.en, population: s.population.en, certainty: s.certainty, conflicts_of_interest: s.conflicts?.en ?? null, disagrees_with: s.disagreesWith })), ...(list.length ? {} : { note: 'Nothing in the library. Say this is general practice and cite nothing.' }) };
   },
   search_food: async ({ query }, _op, turn) => {
-    const own = indexOwn(await all('food')); const table = await foodTable().catch(() => null); let list = searchLocal(query, own, table, 8); if (list.length < 3) { try { list = [...list, ...(await searchOnline(query)).foods.slice(0, 6)]; } catch { /* the local table is enough */ } }
+    const own = indexOwn(turn.env.prefs.aiShare.nutrition ? await all('food') : []); const table = await foodTable().catch(() => null); let list = searchLocal(query, own, table, 8); if (list.length < 3) { try { list = [...list, ...(await searchOnline(query)).foods.slice(0, 6)]; } catch { /* the local table is enough */ } }
     for (const f of list) turn.foods.set(f.id, f); return { foods: list.map((f) => ({ food_id: f.id, name: f.name, brand: f.brand || undefined, per_100: { unit: f.basis, ...total([f.per100]) }, servings: f.servings.slice(0, 5), source: f.source, estimated: f.estimated })) };
   },
 

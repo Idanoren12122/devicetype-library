@@ -46,6 +46,11 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!row) throw new ApiError(401, 'unauthorized', 'Sign in first.');
   if (row.disabled) throw new ApiError(403, 'account_disabled', 'This account is disabled.');
 
+  // The cookie is shared by the whole browser, but the open app holds the data of one person. After an expired session someone
+  // else may have signed in on this device: nothing may be read or written until both are the same account.
+  const claimed = c.req.header('X-Meitar-Account');
+  if (claimed && claimed !== row.id) throw new ApiError(401, 'other_account', 'Another account is signed in on this device. Sign in again.');
+
   // Sliding expiry, written at most once a day.
   if (row.expires_at < now + SESSION_MS - DAY) {
     await c.env.DB.batch([

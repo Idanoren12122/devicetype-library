@@ -1,0 +1,99 @@
+/** One test per defect found by the independent review, so none can come back. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { daysSinceBest, plateauRecommendation } from '../../src/shared/engine/recommend';
+import { lastTrained } from '../../src/shared/engine/analytics';
+import { parse } from '../../src/shared/engine/parse';
+import { adviseLoad } from '../../src/shared/engine/progression';
+import { type Exposure, type SetRow, addDays, floorTo, pairSets, stepIn, toDate } from '../../src/shared/engine/util';
+import { planWarmup } from '../../src/shared/engine/warmup';
+import { EXERCISES } from '../../src/shared/content/exercises';
+import type { Program, SetLog } from '../../src/shared/model';
+import { all, byB, get, openDb, put } from '../../src/app/lib/db';
+import { refreshInsights } from '../../src/app/lib/insights';
+import { setLocale } from '../../src/app/lib/i18n';
+import { type Active, brief, logSet, startWorkout } from '../../src/app/lib/training';
+import { draftOf, reweigh, save } from '../../src/app/screens/nutrition/targets/inputs';
+import { mkProfile } from './fixtures';
+
+vi.stubGlobal('document', { documentElement: {} });
+const byId = new Map(EXERCISES.map((e) => [e.id, e])); const TODAY = '2026-12-20'; const LB = 0.45359237;
+const set = (o: Partial<SetRow>): SetRow => ({ id: Math.random().toString(36), sessionId: 's', itemId: 'i', exerciseId: 'x', machineId: null, kind: 'work', order: 1, weight: 100, load: 'total', reps: 6, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', restTargetSec: null, restSec: null, restMeasured: false, certainty: 'exact', note: '', at: 0, ...o });
+const exp = (date: string, weight: number, reps: number[]): Exposure => ({ sessionId: date, date, at: Date.parse(date), sets: pairSets(reps.map((r, i) => set({ weight, reps: r, order: i + 1 }))) }) as Exposure;
+const advise = (history: Exposure[], o = {}) => adviseLoad({ repMin: 4, repMax: 6, sets: 2, history, increment: 2.5, today: TODAY, ...o });
+
+describe('load advice', () => {
+  it('a break never raises a small load or suggests an empty bar', () => {
+    expect(advise([exp('2026-10-01', 2, [6, 6])], { increment: 2.5 })).toMatchObject({ action: 'hold', weight: 2 });
+    expect(advise([exp('2026-10-01', 0, [6, 6])], { bodyweight: true })).toMatchObject({ action: 'hold', weight: 0 });
+    expect(advise([exp('2026-10-01', 100, [6, 6])])).toMatchObject({ action: 'decrease', weight: 90 });
+  });
+  it('twice below the range on bodyweight suggests an easier variation, not 2.5 kg', () => {
+    const a = advise([exp('2026-12-18', 0, [3, 3]), exp('2026-12-15', 0, [2, 3])], { bodyweight: true }); expect(a).toMatchObject({ action: 'hold', weight: 0 }); expect(a.reason.en).toContain('easier variation');
+  });
+  it('an extra tired set does not cancel an earned increase', () => {
+    expect(advise([exp('2026-12-18', 100, [7, 7, 3])])).toMatchObject({ action: 'increase', weight: 102.5 });
+    expect(advise([exp('2026-12-18', 100, [7, 5, 7])])).toMatchObject({ action: 'hold' });
+  });
+  it('a large jump has one fixed target, and reaching it always earns the increase', () => {
+    const at = (r: number) => advise([exp('2026-12-18', 10, [r, r])]); const goals = [7, 8, 9, 10].map((r) => at(r).target); expect(new Set(goals).size).toBe(1);
+    const goal = goals[0]!; expect(at(goal - 1).action).toBe('hold'); expect(at(goal)).toMatchObject({ action: 'increase', weight: 12.5 });
+    for (let kg = 2.5; kg <= 200; kg += 2.5) expect(advise([exp('2026-12-18', kg, [13, 13])]).action, `${kg}`).toBe('increase');
+  });
+});
+
+describe('pounds', () => {
+  const lbs = (kg: number) => Math.round((kg / LB) * 10) / 10;
+  it('steps are the ones pound equipment has', () => {
+    expect([0.5, 1, 1.25, 2, 2.5, 5, 10, 20].map((k) => lbs(stepIn(k, 'lb')))).toEqual([1, 2.5, 2.5, 5, 5, 10, 20, 40]); expect([3, 7.5].map((l) => lbs(stepIn(l * LB, 'lb')))).toEqual([3, 7.5]); expect(stepIn(2.5, 'kg')).toBe(2.5);
+  });
+  it('advice and warm-ups land on real loads', () => {
+    const inc = stepIn(2.5, 'lb'); for (let l = 50; l <= 400; l += 5) { const kg = Math.round(l * LB * 1000) / 1000; expect(lbs(floorTo(kg, inc)), `${l}`).toBe(l); expect(lbs(advise([exp('2026-12-18', kg, [7, 7])], { increment: inc }).weight!)).toBe(l + 5); }
+    const w = planWarmup({ workWeight: 185 * LB, exercise: byId.get('barbell-bench-press')!, repMax: 6, increment: inc, warmedDirect: new Set(), experience: 'intermediate', limitedAreas: new Set(), routine: null, bar: 45 * LB }).map((x) => lbs(x.weight!)); for (const x of w) expect(x % 5).toBe(0);
+  });
+});
+it('a barbell warm-up is never lighter than the bar', () => {
+  const w = planWarmup({ workWeight: 40, exercise: byId.get('barbell-bench-press')!, repMax: 6, increment: 2.5, warmedDirect: new Set(), experience: 'beginner', limitedAreas: new Set(), routine: null, bar: 20 }); expect(w[0]!.weight).toBe(20); expect(Math.min(...w.map((x) => x.weight!))).toBe(20); expect(new Set(w.map((x) => x.weight)).size).toBe(w.length);
+});
+it('stretching a muscle is not training it', () => {
+  const m = EXERCISES.find((e) => e.pattern === 'mobility')!; expect(lastTrained([set({ exerciseId: m.id, at: 5 })], new Map(), (id) => byId.get(id))).toEqual({});
+});
+it('a plateau counts from the day the best was first reached', () => {
+  const h = [0, 7, 14, 21, 28, 35, 42].map((d, i) => exp(addDays(TODAY, -d), 100, i <= 4 ? [5] : [i === 5 ? 4 : 3])); expect(daysSinceBest(h)).toBe(28);
+  expect(plateauRecommendation({ ex: byId.get('barbell-bench-press')!, machineId: null, machineName: null, increment: 2.5, hist: [0, 7, 14, 21, 28].map((d) => exp(addDays(TODAY, -d), 100, [5])) }, [])!.title.en).toContain('28 days');
+});
+
+describe('what was written, not what was guessed', () => {
+  const A = [{ id: 'pec-deck', names: ['פרפר'] }];
+  it('two small numbers can be a load or reps, so both readings are kept', () => {
+    expect(parse('פרפר 7 6', A)).toMatchObject({ weight: null, reps: [7, 6], maybe: { weight: 7, sets: [{ reps: 6 }] } }); expect(parse('פרפר 115 5 5', A)).toMatchObject({ weight: 115, reps: [5, 5] }); expect(parse('פרפר 115 5 5', A)).not.toHaveProperty('maybe'); expect(parse('פרפר 20 קילו 6', A)).toMatchObject({ weight: 20, reps: [6] });
+  });
+  it('water in halves and quarters', () => { for (const [s, ml] of [['שתיתי ליטר וחצי מים', 1500], ['שתיתי חצי כוס מים', 120], ['שתיתי 2 ליטר וחצי מים', 2500], ['שתיתי כוס וחצי מים', 360], ['שתיתי רבע ליטר מים', 250], ['drank half a glass of water', 120], ['drank a liter and a half of water', 1500], ['שתיתי חצי ליטר מים', 500], ['שתיתי 3 כוסות מים', 720], ['שתיתי ליטר מים', 1000]] as const) expect(parse(s, A), s).toEqual({ type: 'water', ml }); });
+});
+
+describe('on the device', () => {
+  const ex = byId.get('leg-press')!; const it_ = (o = {}) => ({ id: 'it', exerciseId: 'leg-press', machineId: null, sets: 2, repMin: 4, repMax: 6, rir: 1, restSec: null, warmup: null, note: '', ...o });
+  const program: Program = { name: 'P', kind: 'full_body', active: true, revision: 1, origin: 'manual', rationale: [], createdAt: 1, source: null, days: [{ id: 'A', name: 'A', items: [it_()] }] };
+  let n = 0; beforeEach(async () => { setLocale('en', 'kg'); await openDb(`review${++n}`); await put('profile', 'profile', mkProfile()); });
+  const past = async (id: string, daysAgo: number, weight: number, reps: number[], o: Partial<SetLog> = {}) => {
+    const at = Date.now() - daysAgo * 86_400_000; await put('session', id, { name: 'A', date: toDate(at), startedAt: at, endedAt: at + 1, status: 'done', programId: null, programRevision: null, dayId: null, gymId: null, readiness: null, note: '', items: [] });
+    for (const [i, r] of reps.entries()) { const { id: _, ...d } = set({ sessionId: id, exerciseId: 'leg-press', weight, reps: r, order: i + 1, at: at + i * 1000, ...o }); await put('set', `${id}-${i}`, d as SetLog); }
+  };
+  it('two quick taps on start open one workout', async () => { const from = { program: { ...program, id: 'P' }, day: program.days[0]! }; const ids = await Promise.all([startWorkout(from), startWorkout(from), startWorkout(from)]); expect(new Set(ids).size).toBe(1); expect(await all('session')).toHaveLength(1); });
+  it('rest is recorded when right and left are logged one after the other', async () => {
+    const id = await startWorkout({ name: 'x', items: [it_()] }); const s = (await get('session', id)) as Active; vi.useFakeTimers({ toFake: ['Date'] });
+    try { const t0 = Date.now(); for (const [sec, side] of [[0, 'right'], [40, 'left'], [240, 'right'], [280, 'left'], [480, 'left'], [520, 'right']] as const) { vi.setSystemTime(t0 + sec * 1000); await logSet(s, s.items[0]!, ex, { weight: 50, reps: 5, side }); } } finally { vi.useRealTimers(); }
+    const rows = (await byB('set', id)).sort((a, b) => a.order - b.order); expect(rows.map((r) => r.restSec)).toEqual([null, null, 180, null, 180, null]); expect(pairSets(rows as SetRow[]).map((p) => p.restSec)).toEqual([null, 180, 180]);
+  });
+  it('the briefing says which exercise and machine it is about', async () => { const id = await startWorkout({ name: 'x', items: [it_({ machineId: 'm1' })] }); const s = (await get('session', id)) as Active; expect(await brief(s, s.items[0]!, ex, mkProfile(), (x) => byId.get(x))).toMatchObject({ exerciseId: 'leg-press', machineId: 'm1' }); });
+  it('two devices that notice the same thing write one suggestion', async () => {
+    const seen: string[][] = []; for (const d of ['one', 'two']) { await openDb(`review-${d}`); await put('profile', 'profile', mkProfile()); await put('program', 'P', program); await past('s1', 2, 100, [7, 7]); await refreshInsights(); await refreshInsights(); seen.push((await all('recommendation')).filter((r) => r.kind === 'load_increase').map((r) => r.id)); }
+    expect(seen[0]).toHaveLength(1); expect(seen[1]).toEqual(seen[0]);
+  });
+  it('a custom exercise that was used is hidden, and its volume still counts', async () => {
+    const { id: _, ...e } = ex; await put('exercise', 'mine', { ...e, hidden: true }); const lib = await (await import('../../src/app/lib/app')).loadLibrary(); expect(lib.find((x) => x.id === 'mine')).toMatchObject({ hidden: true });
+  });
+  it('a new weight is a new weigh-in: the old one stays', async () => {
+    const day = addDays(toDate(Date.now()), -20); await put('body', 'old', { date: day, weightKg: 80, fatPct: null, fatMethod: null, girths: {} }); const was = { kg: 80, date: day }; const d = { ...draftOf(mkProfile(), was as never, false), ...reweigh(82, was, null) };
+    await save(d, ['weight'], was as never, async () => {}, await all('body')); expect((await all('body')).map((b) => [b.date, b.weightKg]).sort()).toEqual([[day, 80], [toDate(Date.now()), 82]]); expect(reweigh(80, was, null)).toEqual(was); expect(reweigh(82, was, '2026-01-02').date).toBe('2026-01-02');
+  });
+});

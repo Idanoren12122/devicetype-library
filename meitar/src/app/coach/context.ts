@@ -31,7 +31,8 @@ export const total = (l: Parameters<typeof sum>[0]) => { const m = sum(l); retur
 
 export async function buildContext(env: Env, messages: WithId<ChatMessage>[]): Promise<string> {
   const p = env.profile, share = env.prefs.aiShare; const now = new Date(); const program = await activeProgram(); const d = toDate(now.getTime());
-  const device = messages.filter((m) => m.via === 'device' && m.raw === null).slice(-8).map((m) => ({ from: m.role === 'user' ? 'user' : 'app', text: split(m.text)[0].slice(0, 300) }));
+  // These sentences can be about anything, so they are left out as soon as one topic is not shared.
+  const device = !Object.values(share).every(Boolean) ? [] : messages.filter((m) => m.via === 'device' && m.raw === null).slice(-8).map((m) => ({ from: m.role === 'user' ? 'user' : 'app', text: split(m.text)[0].slice(0, 300) }));
   const base = {
     now: { date: d, weekday: now.toLocaleDateString('en-US', { weekday: 'long' }), time: now.toTimeString().slice(0, 5) }, units: env.prefs.units,
     profile: { experience: p.experience, goals: p.goals, days_per_week: p.daysPerWeek, session_minutes: p.sessionMinutes, priority_muscles: p.priorityMuscles, preferences: p.principles, avoids: p.dislikes, favourites: p.favorites, exercise_goals: p.exerciseGoals, minor: p.birthDate ? d < addDays(p.birthDate, Math.ceil(365.25 * 18)) : null, ...(share.nutrition ? { body_goal: p.bodyGoal, diet: p.diet } : {}), ...(share.limitations ? { limitations: p.limitations, needs_professional_for_nutrition: p.care.length > 0 } : {}) },

@@ -6,13 +6,14 @@ import { type Entity, MUSCLES, type Muscle, type Recovery, type Sleep, type With
 import { localName } from '../../../shared/engine/planner';
 import { REFS } from '../../../shared/content/refs';
 import { NEED, type Readiness, mergeSleep, painSignals, performanceDays, readiness, recentSleep, sleepDays, sleepSpan, sleepVsPerformance, validTz, wallTime, weekly } from '../../../shared/engine/recovery';
-import { type SetRow, addDays, daysBetween, mean, toDate } from '../../../shared/engine/util';
+import { type SetRow, addDays, daysBetween, mean } from '../../../shared/engine/util';
 import { useApp } from '../../lib/app';
 import { all, byA, put, range, remove, withoutId } from '../../lib/db';
 import { fmtDate, fmtDay, getLang, hm, num, t, tl } from '../../lib/i18n';
 import { MUSCLE } from '../../lib/names';
 import { activeProgram, allExposures, uid, upNext } from '../../lib/training';
 import { Chip, Field, Num, Page, Scale5, Section, Seg, Sheet, Stepper, toast } from '../../ui/kit';
+import { useToday } from '../../lib/hooks';
 import { SourceList } from '../Recommendations';
 import { type Bar, Bars, TimeChart } from '../progress/charts';
 import { Big } from '../progress/data';
@@ -62,7 +63,7 @@ const PainNote = ({ children }: { children?: ReactNode }) => <div className="not
 /* ------------------------------------------------------------------ page */
 type Span = 'week' | 'month' | 'quarter'; const LEN: Record<Span, number> = { week: 7, month: 30, quarter: 91 };
 export default function RecoveryPage() {
-  const { ex } = useApp(); const today = toDate(Date.now()); const [q, setQ] = useSearchParams(); const raw = q.get('d'); const date = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= today ? raw : today; const go = (d: string) => setQ(d === today ? {} : { d }, { replace: true });
+  const { ex } = useApp(); const today = useToday(); const [q, setQ] = useSearchParams(); const raw = q.get('d'); const date = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= today ? raw : today; const go = (d: string) => setQ(d === today ? {} : { d }, { replace: true });
   const [sheet, setSheet] = useState<{ k: 'sleep'; row: SleepRow | null } | { k: 'check' } | { k: 'how' } | null>(null);
   const d = useLiveQuery(async () => { const [sleep, rec, before, p] = await Promise.all([byA('sleep', date), byA('recovery', date), range('sleep', addDays(date, -14), addDays(date, -1)), activeProgram()]); const day = p && date === today ? await upNext(p) : null; return { sleep: sleep.sort((a, b) => (a.bedAt ?? 0) - (b.bedAt ?? 0)), rec: rec[0] ?? null, last: before.filter((s) => s.bedAt !== null).sort((a, b) => b.date.localeCompare(a.date))[0] ?? null, day: day ? { name: localName(day.name, getLang()), muscles: [...new Set(day.items.flatMap((i) => ex(i.exerciseId)?.primary ?? []))] as Muscle[] } : null }; }, [date, today, ex]);
   const save = async (r: Recovery) => { const old = d?.rec ?? null; const id = old?.id ?? uid(); await put('recovery', id, r); setSheet(null); toast(t('נשמר', 'Saved'), () => (old ? put('recovery', id, withoutId(old) as Recovery) : remove('recovery', id))); };

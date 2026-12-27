@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import type { BodyMeasure, WithId } from '../../../shared/model';
 import { weightTrend } from '../../../shared/engine/nutrition';
 import { addDays, daysBetween, linreg, toDate } from '../../../shared/engine/util';
-import { all, byA, put, remove, withoutId } from '../../lib/db';
+import { all, byA, put, remove, withoutId, write } from '../../lib/db';
 import { fmtDate, num, t, tl, toUnit, unitName, w } from '../../lib/i18n';
 import { GIRTH } from '../../lib/names';
 import { uid } from '../../lib/training';
@@ -23,8 +23,8 @@ function Form({ row, onClose }: { row: Row | null; onClose: () => void }) {
     if (v.weightKg !== null && v.weightKg < 20) { setErr(t('המשקל נמוך מדי כדי להיות נכון.', 'That weight is too low to be right.')); return; } if (v.fatPct !== null && v.fatPct < 2) { setErr(t('אחוז השומן נמוך מדי כדי להיות נכון.', 'That body fat is too low to be right.')); return; }
     if (Object.values(v.girths).some((g) => g !== undefined && g < 10)) { setErr(t('אחד ההיקפים קטן מ-10 ס״מ.', 'One of the girths is under 10 cm.')); return; }
     if (v.weightKg === null && v.fatPct === null && !Object.keys(v.girths).length) { setErr(t('צריך למלא לפחות ערך אחד.', 'Fill in at least one value.')); return; } if (v.fatPct !== null && !v.fatMethod) { setErr(t('איך נמדד אחוז השומן? שיטות שונות לא ניתנות להשוואה.', 'How was body fat measured? Different methods can’t be compared.')); return; }
-    const data = { ...v, fatMethod: v.fatPct === null ? null : v.fatMethod }; const same = row ? null : ((await byA('body', v.date))[0] ?? null);
-    if (same) { const old = withoutId(same) as BodyMeasure; await put('body', same.id, { ...old, weightKg: data.weightKg ?? old.weightKg, ...(data.fatPct !== null ? { fatPct: data.fatPct, fatMethod: data.fatMethod } : {}), girths: { ...old.girths, ...data.girths } }); toast(t('נוסף למדידה של אותו יום', 'Added to that day’s entry'), () => put('body', same.id, old)); }
+    const data = { ...v, fatMethod: v.fatPct === null ? null : v.fatMethod }; const same = (await byA('body', v.date)).find((x) => x.id !== row?.id) ?? null;
+    if (same) { const old = withoutId(same) as BodyMeasure; await write([{ type: 'body', id: same.id, data: { ...old, weightKg: data.weightKg ?? old.weightKg, ...(data.fatPct !== null ? { fatPct: data.fatPct, fatMethod: data.fatMethod } : {}), girths: { ...old.girths, ...data.girths } } }, ...(row ? [{ type: 'body' as const, id: row.id, data: null }] : [])]); toast(t('נוסף למדידה של אותו יום', 'Added to that day’s entry'), () => write([{ type: 'body', id: same.id, data: old }, ...(row ? [{ type: 'body' as const, id: row.id, data: withoutId(row) as BodyMeasure }] : [])])); }
     else { const id = row?.id ?? uid(); await put('body', id, data); toast(t('נשמר', 'Saved'), () => (row ? put('body', id, withoutId(row) as BodyMeasure) : remove('body', id))); }
     onClose();
   };

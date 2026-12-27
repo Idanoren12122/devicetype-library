@@ -13,7 +13,15 @@ export const median = (a: number[]) => {
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const round1 = (x: number) => Math.round(x * 10) / 10;
 export const roundTo = (x: number, step: number) => Math.round((Math.round(x / step) * step) * 100) / 100;
-export const floorTo = (x: number, step: number) => Math.round((Math.floor(x / step + 1e-9) * step) * 100) / 100;
+/** The small tolerance keeps a stored 43.09 kg (95 lb) on the 95 lb step instead of dropping it to 90. */
+export const floorTo = (x: number, step: number) => Math.round((Math.floor(x / step + 0.01) * step) * 100) / 100;
+const LB = 0.45359237;
+/** The same plate jump on pound equipment: 2.5 kg is a 5 lb step there, not 5.5. A step that was entered in pounds is kept. */
+export const stepIn = (kg: number, units: 'kg' | 'lb') => {
+  if (units === 'kg') return kg;
+  const half = (kg / LB) * 2; if (Math.abs(half - Math.round(half)) < 0.015) return (Math.round(half) / 2) * LB;
+  return (kg <= 0.6 ? 1 : kg <= 1.6 ? 2.5 : Math.max(5, Math.round((kg * 2) / 5) * 5)) * LB;
+};
 
 /** Local calendar date (never UTC – a 00:30 workout belongs to that night). */
 export const toDate = (ms: number) => {
@@ -69,7 +77,7 @@ export function pairSets(sets: SetRow[]): WorkSet[] {
       ...weak, oneSided: false, ids: [...a.ids, ...b.ids], weight: a.weight === null || b.weight === null ? null : Math.min(a.weight, b.weight),
       technique: worst([null, 'good', 'ok', 'poor'], a.technique, b.technique), rom: worst([null, 'full', 'reduced'], a.rom, b.rom),
       pain: a.pain === null && b.pain === null ? null : Math.max(a.pain ?? 0, b.pain ?? 0),
-      certainty: worst(['exact', 'estimated', 'unverified'], a.certainty, b.certainty), order: Math.min(a.order, b.order), imbalance: Math.abs(a.reps - b.reps),
+      certainty: worst(['exact', 'estimated', 'unverified'], a.certainty, b.certainty), restSec: weak.restSec ?? a.restSec ?? b.restSec, order: Math.min(a.order, b.order), imbalance: Math.abs(a.reps - b.reps),
     });
   }
   return both.sort((x, y) => x.order - y.order);

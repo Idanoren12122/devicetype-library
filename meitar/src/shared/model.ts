@@ -92,7 +92,7 @@ export const Profile = z.object({
 });
 export type Profile = z.infer<typeof Profile>;
 
-export const NOTIFY = ['rest', 'workout', 'load_increase', 'trend', 'muscle_gap', 'nutrition', 'sleep', 'water', 'weekly', 'recovery'] as const;
+export const NOTIFY = ['rest', 'workout', 'load_increase', 'trend', 'muscle_gap', 'nutrition', 'sleep', 'water', 'weekly', 'recovery', 'supplement'] as const;
 export type NotifyKind = (typeof NOTIFY)[number];
 
 export const Prefs = z.object({
@@ -101,7 +101,8 @@ export const Prefs = z.object({
   theme: z.enum(['system', 'light', 'dark']),
   restAutoStart: z.boolean(),
   restSound: z.boolean(),
-  modules: z.object({ nutrition: z.boolean(), recovery: z.boolean() }),
+  /** `training` came later: absent means shown. */
+  modules: z.object({ nutrition: z.boolean(), recovery: z.boolean(), training: z.boolean().optional() }),
   notify: z.partialRecord(z.enum(NOTIFY), z.boolean()),
   notifyTimes: z.object({ workout: text(5), nutrition: text(5), sleep: text(5), water: z.array(text(5)).max(8), weeklyDay: z.number().int().min(0).max(6), weekly: text(5) }),
   aiConsent: z.boolean(),
@@ -134,6 +135,8 @@ export const Exercise = z.object({
   cues: z.object({ he: z.array(text(300)).max(10), en: z.array(text(300)).max(10) }),
   mistakes: z.object({ he: z.array(text(300)).max(10), en: z.array(text(300)).max(10) }),
   alternatives: z.array(id).max(12),
+  /** Taken off the list by its owner. Kept because logged workouts still refer to it. */
+  hidden: z.boolean().optional(),
 });
 export type Exercise = z.infer<typeof Exercise>;
 export type LibraryExercise = Exercise & { id: string };
@@ -348,7 +351,7 @@ export type Scan = z.infer<typeof Scan>;
 
 export const Water = z.object({ date, ml: z.number().min(1).max(5000), at: ms });
 export type Water = z.infer<typeof Water>;
-export const Supplement = z.object({ name: text(100), dose: text(60), active: z.boolean() });
+export const Supplement = z.object({ name: text(100), dose: text(60), active: z.boolean(), /** Daily reminder, wall-clock time. */ remind: text(5).nullable().optional() });
 export type Supplement = z.infer<typeof Supplement>;
 export const SupplementLog = z.object({ supplementId: id, date, at: ms });
 export type SupplementLog = z.infer<typeof SupplementLog>;

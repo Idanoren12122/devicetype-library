@@ -48,6 +48,13 @@ export const history = (messages: WithId<ChatMessage>[]): Raw[] => messages.flat
 const canon = (x: unknown): string => JSON.stringify(x, (_k, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)) ?? '';
 const hash = (s: string) => { let a = 0x811c9dc5, b = 0x1b873593; for (let i = 0; i < s.length; i++) { a = Math.imul(a ^ s.charCodeAt(i), 0x01000193); b = Math.imul(b ^ s.charCodeAt(i), 0x5bd1e995); } return (a >>> 0).toString(16) + (b >>> 0).toString(16); };
 
+/** Once a topic is switched off, what the AI already read about it is not sent again: the AI starts afresh from this question. */
+async function shareable(env: Env, messages: WithId<ChatMessage>[], at: number) {
+  const k = `coach.share:${env.conv}`; const now = env.prefs.aiShare, was = await getKv<{ share: typeof now; from: number }>(k);
+  const narrowed = !!was && (Object.keys(now) as (keyof typeof now)[]).some((x) => was.share[x] && !now[x]); const from = narrowed ? at : was?.from ?? 0;
+  await setKv(k, { share: now, from }); return messages.filter((m) => m.at >= from);
+}
+
 /** A study may only be named if it is in the vetted library. Anything else is pointed out to the reader. */
 export function checkCitations(text: string, sources: ScienceSource[]): { known: ScienceSource[]; unknown: string[] } {
   const known = new Map<string, ScienceSource>(), unknown = new Set<string>(); const low = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -64,6 +71,7 @@ export const errorText = (code: string): string => {
     case 'offline': return t('אין חיבור כרגע. רישום ושאלות על הנתונים שלך עובדים גם בלי אינטרנט.', 'No connection right now. Logging and questions about your data still work offline.');
     case 'ai_limit': return t('נגמרו שאלות ה-AI להיום. רישום ושאלות על הנתונים שלך ממשיכים לעבוד.', 'Today’s AI questions are used up. Logging and questions about your data keep working.');
     case 'ai_budget': return t('מכסת ה-AI החודשית של השירות נגמרה. רישום ושאלות על הנתונים שלך ממשיכים לעבוד.', 'The service’s monthly AI budget is used up. Logging and questions about your data keep working.');
+    case 'ai_user_budget': return t('החלק שלך במכסת ה-AI החודשית נגמר. רישום ושאלות על הנתונים שלך ממשיכים לעבוד.', 'Your share of this month’s AI budget is used up. Logging and questions about your data keep working.');
     case 'rate_limited': return t('יותר מדי שאלות ברצף. אפשר לנסות שוב בעוד דקה.', 'Too many questions in a row. Try again in a minute.');
     case 'ai_timeout': return t('התשובה לקחה יותר מדי זמן. אפשר לנסות שוב.', 'The answer took too long. You can try again.');
     case 'ai_busy': return t('שירות ה-AI עמוס. אפשר לנסות שוב עוד מעט.', 'The AI service is busy. Try again shortly.');
@@ -85,7 +93,7 @@ export interface Progress { text: string; tool: string | null }
 export async function answerWithAi(messageId: string, env: Env, signal: AbortSignal, on: (p: Progress) => void): Promise<void> {
   const base = db(); const same = () => { if (db() !== base) throw new AiError('cancelled'); };
   const messages = (await byA('message', env.conv)).sort((a, b) => a.at - b.at); const q = messages.find((m) => m.id === messageId); if (!q || messages.some((m) => m.id === `${messageId}-r`)) return;
-  const before = history(messages); const turn: Turn = { env, said: messages.filter((m) => m.role === 'user' && m.at <= q.at).slice(-6).map((m) => m.text), chips: [], foods: new Map() };
+  const before = history(await shareable(env, messages, q.at)); const turn: Turn = { env, said: messages.filter((m) => m.role === 'user' && m.at <= q.at).slice(-6).map((m) => m.text), chips: [], foods: new Map() };
   const reply = (text: string, raw: Raw | null, chips: Chip[], at = Date.now()) => ({ type: 'message' as const, id: `${messageId}-r`, data: { conversationId: env.conv, at: Math.max(at, q.at + 1), role: 'assistant' as const, text: text.slice(0, 20_000), raw, via: raw ? 'ai' as const : 'device' as const, chips: chips.slice(0, 30) } });
   try {
     const context = await buildContext(env, messages.filter((m) => m.id !== messageId)); const key = `coach.ctx:${env.conv}`, print = hash(fingerprint(context)); const fresh = !before.length || (await getKv<string>(key)) !== print;

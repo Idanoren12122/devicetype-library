@@ -43,7 +43,7 @@ Every entity is a record `{id, type, hlc, deleted, base?, data}`.
 
 ## HTTP API
 
-All under `/api`. JSON in/out. Errors: `{ "error": { "code": string, "message": string } }`; branch on `code`. 401 always means "no valid session" (or a failed login/recovery); a wrong password while signed in is 403 `bad_credentials`. 429 carries `Retry-After`, except `ai_limit` and `ai_scan_limit` (see `/ai/usage`). State-changing requests require header `X-Meitar: 1` and same-origin `Origin` (CSRF), on top of `SameSite=Strict`.
+All under `/api`. JSON in/out. Errors: `{ "error": { "code": string, "message": string } }`; branch on `code`. 401 always means "no valid session" (or a failed login/recovery); a wrong password while signed in is 403 `bad_credentials`. The app sends `X-Meitar-Account` with the account whose data is open; if the browser's session belongs to someone else, the answer is 401 `other_account` and nothing is read or written. 429 carries `Retry-After`, except `ai_limit` and `ai_scan_limit` (see `/ai/usage`). State-changing requests require header `X-Meitar: 1` and same-origin `Origin` (CSRF), on top of `SameSite=Strict`.
 
 | Method, path | Auth | Body → result |
 |---|---|---|
@@ -86,6 +86,7 @@ Pushes carry **no payload**; the service worker decides what to show from local 
 
 - Every feature works without AI. Without a key the endpoints answer 503 `ai_unavailable`.
 - Two daily limits per user: questions and meal descriptions (`AI_DAILY_LIMIT`), photo readings (`AI_SCAN_DAILY_LIMIT`). A failed call is given back.
+- One invited person can use at most `AI_USER_SHARE_PERCENT` (40) of the monthly ceiling below; the owner is not limited.
 - One monthly ceiling for the whole server (`AI_MONTHLY_BUDGET_USD`, UTC month). Before a call its worst case is reserved in one atomic statement; afterwards the reservation is replaced by the cost computed from the token counts the provider reports, per model including fallbacks. When the next worst case does not fit, the answer is 503 `ai_budget` and everything else keeps working. The figure is an estimate from the price table in `src/worker/ai-core.ts`: set a spend limit at the provider as well.
 - The model gets what the request contains and nothing else. A photo request has no field for goals, targets or weight, and unknown fields are refused.
 - Text in photos, hints and notes is marked as data. The answer is parsed against a schema, checked for plausibility, and becomes a draft; the model cannot write anything.

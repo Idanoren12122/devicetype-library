@@ -30,7 +30,7 @@ async function round(d: LocalDb, allowed: (d: LocalDb) => boolean) {
   while (more) {
     const dirty = await d.rec.where('dirty').equals(1).limit(PUSH).toArray(); const cursor = (await kv<number>('cursor')) ?? 0;
     if (!allowed(d)) return;
-    const res = await api<SyncResponse>('/sync', { body: { cursor, changes: dirty.map((r) => ({ id: r.id, type: r.type, hlc: r.hlc, deleted: !!r.deleted, base: r.base, data: r.data })) } });
+    const res = await api<SyncResponse>('/sync', { account: d.account, body: { cursor, changes: dirty.map((r) => ({ id: r.id, type: r.type, hlc: r.hlc, deleted: !!r.deleted, base: r.base, data: r.data })) } });
     if (!d.isOpen()) return; // signed out and wiped mid-flight
     const later = res.rejected.filter((r) => r.code === 'clock_skew' || r.code === 'quota'); const retry = new Set(later.map((r) => r.id));
     await applySync(d, dirty, res, retry, res.rejected.filter((r) => !retry.has(r.id)));
@@ -38,7 +38,9 @@ async function round(d: LocalDb, allowed: (d: LocalDb) => boolean) {
     if (retry.size) throw new ApiError(0, 'quota', 'The account is full.');
     more = res.more || dirty.length === PUSH;
   }
-  await d.kv.put({ k: 'syncedAt', v: Date.now() });
+  // A clock that was wrong may have been put right since: the correction must not outlive the mistake.
+  if (!restamped && (await kv<number>('clockOffset'))) { const offset = (await api<{ now: number }>('/health')).now - Date.now(); if (d.isOpen()) await d.kv.put({ k: 'clockOffset', v: Math.abs(offset) > 5000 ? offset : 0 }); }
+  if (d.isOpen()) await d.kv.put({ k: 'syncedAt', v: Date.now() });
 }
 export async function refreshState() {
   const d = db(); const [pending, conflicts, rejected, at] = await Promise.all([d.rec.where('dirty').equals(1).count(), listConflicts(d), d.kv.get('rejected'), d.kv.get('syncedAt')]);

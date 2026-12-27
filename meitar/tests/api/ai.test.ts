@@ -68,6 +68,13 @@ describe('coach', () => {
     expect((await user.post('/ai/meal', { text: 'eggs', lang: 'en' })).body.error.code).toBe('ai_limit');
   });
 
+  it('counts a question that rides along with a tool result', async () => {
+    const user = await member();
+    const history = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_exercise_history', input: { exercise_id: 'bench' } }] }];
+    await coach(user, [...history, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '80x8' }, { type: 'text', text: 'and another question' }] }]);
+    expect((await user.get('/ai/usage')).body.used).toBe(1);
+  });
+
   it('reports refusals, cut-off calls, dropped streams and fallback switches', async () => {
     const user = await member();
     const refused = await coach(user, [{ role: 'user', content: 'REFUSE' }]);
@@ -233,14 +240,14 @@ describe('photo reading', () => {
   it('cancels the call to the provider when the user cancels', async () => {
     const tag = randomUUID();
     const sql: string[] = [];
-    const statement = (text: string) => ({ bind: () => ({ first: async () => (sql.push(text), { n: 1, scans: 1, micros: 1 }), run: async () => (sql.push(text), {}) }) });
+    const statement = (text: string) => ({ bind: () => ({ text, first: async () => (sql.push(text), { n: 1, scans: 1, micros: 1 }), run: async () => (sql.push(text), {}) }) });
     const route = '../../src/worker/meal-scan'; // not a literal: the Worker is type-checked with its own globals
     const { scan: app } = await import(route) as { scan: { fetch(request: Request, env: object, ctx: object): Promise<Response> } };
     const { Hono } = await import('hono');
     const abort = new AbortController();
     const pending = new Hono<{ Variables: { user: object } }>().use(async (c, next) => { c.set('user', { id: 'u' }); await next(); }).route('/', app as never).onError((_, c) => c.text('', 500)).fetch(
       new Request('http://x/', { method: 'POST', signal: abort.signal, body: JSON.stringify({ images: [photo()], hint: `ENDLESS ${tag}`, lang: 'en' }) }),
-      { ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: inject('mockUrl'), DB: { prepare: statement, batch: async (all: object[]) => all.map(() => ({ results: [] })) } }, { waitUntil() {}, passThroughOnException() {} } as never,
+      { ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: inject('mockUrl'), DB: { prepare: statement, batch: async (all: { text: string }[]) => all.map((s) => (sql.push(s.text), { results: [] })) } }, { waitUntil() {}, passThroughOnException() {} } as never,
     );
     const seen = async (path: string) => {
       for (const end = Date.now() + 3000; Date.now() < end; await new Promise((r) => setTimeout(r, 25))) if ((await upstream(tag)).some((l) => l.path.startsWith(path))) return true;
@@ -250,7 +257,7 @@ describe('photo reading', () => {
     abort.abort();
     expect(await seen('/_aborted')).toBe(true);
     await pending;
-    expect(sql.at(-1)).toContain('UPDATE ai_spend'); // a likely cost is booked …
+    expect(sql.slice(-2).map((s) => s.slice(0, 15))).toEqual(['UPDATE ai_spend', 'UPDATE ai_usage']); // a likely cost is booked …
     expect(sql.join()).not.toContain('scans - 1'); // … and the attempt counts
   });
 });
@@ -280,5 +287,20 @@ describe('monthly budget', () => {
     expect(await coach(user, [{ role: 'user', content: 'hi' }])).toMatchObject({ status: 503, code: 'ai_budget' });
     expect((await user.sync([water(250)])).rejected).toEqual([]);
     expect(await spend()).toEqual({ usd: 0.094, limitUsd: 0.3 });
+  });
+
+  it('one invited person cannot use up what everyone shares', async () => {
+    const shared = await startWorker({ PEPPER: 'another-pepper-0123456789', SETUP_CODE: 'first', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: inject('mockUrl'), AI_MONTHLY_BUDGET_USD: '1', AI_USER_SHARE_PERCENT: '40' });
+    try {
+      const owner = new Client(shared.url); await owner.register({ setupCode: 'first' });
+      const [greedy, other] = [new Client(shared.url), new Client(shared.url)];
+      for (const x of [greedy, other]) expect((await x.register({ inviteCode: (await owner.post('/invites')).body.code })).status).toBe(201);
+      const codes: string[] = [];
+      for (let i = 0; i < 6; i++) codes.push((await scan(greedy, 'COSTLY')).body.error?.code ?? 'ok');
+      expect([codes[0], codes.at(-1)]).toEqual(['ok', 'ai_user_budget']);
+      expect((await greedy.get('/ai/usage')).body).toMatchObject({ scans: { used: codes.filter((c) => c === 'ok').length }, budgetReached: true });
+      expect((await scan(other, 'COSTLY')).status).toBe(200);
+      expect((await owner.get('/ai/usage')).body.budgetReached).toBe(false);
+    } finally { await shared.stop(); }
   });
 });

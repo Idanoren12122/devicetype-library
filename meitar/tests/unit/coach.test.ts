@@ -194,6 +194,11 @@ describe('the AI loop', () => {
   it('stores the raw turn verbatim, sends context once and repeats the history byte for byte', async () => {
     serve({ text: 'שלום' }, { text: 'עוד' }); await send(Q, 'q1', env, ai(), true); await send(Q, 'q2', env, ai(), true); const m = await msgs(); expect(m.map((x) => x.role)).toEqual(['user', 'assistant', 'user', 'assistant']); expect(m[1]).toMatchObject({ text: 'שלום', via: 'ai' }); expect(requests[0]!.context.length).toBeGreaterThan(10); expect(requests[1]!.context).toBe(''); expect(requests[1]!.messages.slice(0, 2)).toEqual(history(m).slice(0, 2)); expect(JSON.stringify(requests[1]!.messages[1])).toContain('"thinking":""');
   });
+  it('switching a topic off keeps earlier talk about it away from the AI', async () => {
+    serve({ text: 'א' }, { text: 'ב' }, { text: 'ג' }); await send('שקלתי 83.4', 'w', env, ai()); await send(Q, 'q1', env, ai(), true); expect(JSON.stringify(requests[0])).toContain('83.4');
+    env.prefs = { ...env.prefs, aiShare: { ...env.prefs.aiShare, body: false } }; await send(Q, 'q2', env, ai(), true); expect(JSON.stringify(requests[1])).not.toContain('83.4'); expect(requests[1]!.messages).toHaveLength(1); expect(requests[1]!.context.length).toBeGreaterThan(10);
+    await send(Q, 'q3', env, ai(), true); expect(requests[2]!.messages).toHaveLength(3); expect(JSON.stringify(requests[2])).not.toContain('83.4');
+  });
   it('runs tools with one result per id: a duplicate id and malformed input never write twice', async () => {
     await begin('leg-press'); serve({ stop: 'tool_use', content: [use('t1', 'log_set', LOG), use('t1', 'log_set', LOG), use('t2', 'log_set', { reps: 'five' })] }, { stop: 'tool_use', content: [use('t1', 'log_set', LOG)] }, { text: 'נרשם' }); await send('115 ל־5 בלחיצת רגליים בבקשה תנתח', 'q', env, ai(), true);
     expect(await sets()).toHaveLength(1); const res = requests[1]!.messages.at(-1)!.content as { type: string; tool_use_id: string; is_error?: boolean }[]; expect(res.map((x) => x.tool_use_id)).toEqual(['t1', 't2']); expect(res[1]!.is_error).toBe(true); expect(requests[1]!.context).toBe(''); const a = await last(); expect(a.text).toBe('נרשם'); expect(a.chips.filter((c) => c.kind === 'op')).toHaveLength(1); expect(history(await msgs()).map((x) => x.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);

@@ -193,6 +193,10 @@ async function repeat(i: Log, l: Live, item: SessionItem, op: string, env: Env):
 async function doLog(c: Extract<Cmd, { do: 'log' }>, op: string, env: Env): Promise<Reply> {
   const { log } = c; const e = c.exercise ? env.ex(c.exercise) : undefined; if (!e) return { text: t('התרגיל לא נמצא. כדאי לכתוב את השם שוב.', 'That exercise was not found. Try writing the name again.') };
   let l = await live(); const item0 = l && c.item ? l.session.items.find((i) => i.id === c.item) ?? null : l?.session.items.find((i) => i.exerciseId === e.id && !i.skipped) ?? null;
+  if (log.maybe) {
+    const { maybe, ...asReps } = log; const asLoad: Log = { ...asReps, weight: maybe.weight, sets: maybe.sets, reps: maybe.sets.map((s) => s.reps) };
+    return { text: t(`המספר הראשון ב${tl(e.name)} הוא משקל או חזרות?`, `On ${tl(e.name)}, is the first number the load or reps?`), ask: { need: 'choice', options: [{ label: t(`משקל: ${w(maybe.weight)}, ${asLoad.reps.join(' ו-')} חזרות`, `Load: ${w(maybe.weight)}, ${asLoad.reps.join(' and ')} reps`), cmd: { ...c, log: asLoad } }, { label: t(`חזרות: ${asReps.reps.join(' ו-')}`, `Reps: ${asReps.reps.join(' and ')}`), cmd: { ...c, log: asReps } }] } };
+  }
   // A slipped digit is cheaper to catch now than to find in a chart later.
   if (!c.sure && log.weight) {
     const past = (await byA('set', e.id)).filter((s) => s.kind === 'work' && s.weight && s.certainty === 'exact').map((s) => s.weight!); const top = past.length ? Math.max(...past) : null;

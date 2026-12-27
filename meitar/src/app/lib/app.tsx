@@ -4,7 +4,7 @@ import type { Catalog, Entity, EntityType, Exercise, LibraryExercise, Prefs, Pro
 import { EXERCISES } from '../../shared/content/exercises';
 import type { Alias } from '../../shared/engine/parse';
 import { setPublished } from '../../shared/engine/defaults';
-import { api } from './api';
+import { ApiError, api } from './api';
 import { all, byA, get, getKv, openDb, patch, put, setKv } from './db';
 import { setLocale } from './i18n';
 import { startSync } from './sync';
@@ -25,7 +25,7 @@ export const DEFAULT_PROFILE: Profile = {
 };
 
 const browserLang = () => (navigator.language.startsWith('en') ? 'en' : 'he') as Prefs['lang'];
-const ACCOUNT_KEY = 'meitar.account';
+const ACCOUNT_KEY = 'meitar.account', LEAVING = 'meitar.leaving';
 export const readAccount = (): Account | null => { try { return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as Account | null; } catch { return null; } };
 
 /** Moves on-device work into the account that was just created or signed in to. Newer record wins. */
@@ -39,8 +39,16 @@ async function adoptGuest(a: Account, isNew: boolean) {
   });
   const g = await openDb('guest'); await g.transaction('rw', g.rec, g.photos, g.kv, async () => { await g.rec.clear(); await g.photos.clear(); await g.kv.clear(); }); await openDb(a.id);
 }
-export async function signIn(a: Account, isNew: boolean) { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a)); await adoptGuest(a, isNew); location.assign('/'); }
-export async function signOut(wipe: boolean) { try { await api('/auth/logout', { method: 'POST' }); } catch { /* offline sign-out is still local */ } const a = readAccount(); localStorage.removeItem(ACCOUNT_KEY); if (wipe && a) { const d = await openDb(a.id); await d.delete(); } location.assign('/'); }
+/** `adopt`: whether what was logged here without an account moves into this one. A new account always takes it; for an existing one the person is asked. */
+export async function signIn(a: Account, isNew: boolean, adopt = isNew) { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a)); localStorage.removeItem(LEAVING); if (adopt) await adoptGuest(a, isNew); location.assign('/'); }
+/** Signing out without a connection leaves the session alive on the server, so it is remembered and finished as soon as possible. */
+export const isLeaving = () => localStorage.getItem(LEAVING) === '1';
+export async function finishLeaving(): Promise<boolean> {
+  if (!isLeaving()) return true;
+  try { await api('/auth/logout', { method: 'POST', account: null }); } catch (e) { if (!(e instanceof ApiError && (e.status === 401 || e.status === 403))) return false; }
+  localStorage.removeItem(LEAVING); return true;
+}
+export async function signOut(wipe: boolean) { localStorage.setItem(LEAVING, '1'); await finishLeaving(); const a = readAccount(); localStorage.removeItem(ACCOUNT_KEY); if (wipe && a) { const d = await openDb(a.id); await d.delete(); } location.assign('/'); }
 
 export interface AppCtx {
   account: Account | null; features: Features; prefs: Prefs; profile: WithId<Profile> | null; catalog: Catalog | null;
@@ -66,6 +74,7 @@ export const loadPrefs = async () => ({ ...DEFAULT_PREFS, ...(await get('prefs',
 export function AppProvider({ children }: { children: ReactNode }) {
   const [account] = useState(readAccount); const [ready, setReady] = useState(false); const [failed, setFailed] = useState<string | null>(null);
   const [features, setFeatures] = useState<Features>({ ai: false, usda: false, push: false });
+  useEffect(() => { const f = () => void finishLeaving(); addEventListener('online', f); return () => removeEventListener('online', f); }, []);
   useEffect(() => {
     void (async () => {
       try { await openDb(account?.id ?? 'guest'); } catch (e) { setFailed(String(e)); return; }
@@ -82,7 +91,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppCtx | null>(() => {
     if (!data) return null;
     setLocale(data.prefs.lang, data.prefs.units); setPublished(data.catalog?.principles ?? {}); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme); document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
-    const library = mergeLibrary(data.catalog, data.own); const m = new Map(library.map((e) => [e.id, e]));
+    // `ex` also finds what was taken off the list: logged workouts still use it.
+    const everything = mergeLibrary(data.catalog, data.own); const library = everything.filter((e) => !e.hidden); const m = new Map(everything.map((e) => [e.id, e]));
     return {
       account, features, prefs: data.prefs, profile: data.profile, catalog: data.catalog, library, ex: (id) => m.get(id),
       aliases: library.map((e) => ({ id: e.id, names: [e.name.he, e.name.en, ...e.aliases] })),

@@ -254,7 +254,7 @@ export const scan = new Hono<AppEnv>().post('/', async (c) => {
   const read = async () => {
     let charge: Charge | undefined;
     try {
-      charge = await reserve(env, model, SCAN_RESERVE_TOKENS.input_tokens, MAX_TOKENS);
+      charge = await reserve(c, model, SCAN_RESERVE_TOKENS.input_tokens, MAX_TOKENS);
       const response = await anthropic.beta.messages.create({
         ...common(model),
         max_tokens: MAX_TOKENS,

@@ -27,7 +27,8 @@ export const errors = new Hono<AppEnv>().post('/', async (c) => {
   const name = scrub(report.name, 60);
   const message = scrub(report.message, 300);
   const version = report.version.replace(/[^\w.+-]/g, '').slice(0, 20);
-  const place = scrub(report.where, 120);
+  // Links carry a code after the first segment; the name of the screen is enough.
+  const place = scrub(report.where.replace(/^(\/[is])\/.*/, '$1/:code'), 120);
   const id = (await sha256(JSON.stringify([name, message, version, place]))).slice(0, 24);
   await c.env.DB.prepare(
     `INSERT INTO client_errors (id, name, message, version, place, n, first_at, last_at)

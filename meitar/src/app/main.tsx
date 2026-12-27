@@ -4,7 +4,7 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNaviga
 import { ChartNoAxesColumn, Dumbbell, House, MessageCircle, UtensilsCrossed } from 'lucide-react';
 import { Workbox } from 'workbox-window';
 import './styles.css';
-import { AppProvider, useApp } from './lib/app';
+import { AppProvider, finishLeaving, useApp } from './lib/app';
 import { getKv, onWrite, setKv } from './lib/db';
 import { report, watchErrors } from './lib/errors';
 import { clock, getLang, t } from './lib/i18n';
@@ -31,18 +31,19 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { bad: b
   render() { return this.state.bad ? <main className="fatal"><h1>{t('המסך הזה נתקע', 'This screen crashed')}</h1><p>{t('הנתונים שלך שמורים במכשיר ולא נפגעו.', 'Your data is saved on this device and is not affected.')}</p><button className="btn primary" onClick={() => location.assign('/')}>{t('למסך הבית', 'Go home')}</button></main> : this.props.children; }
 }
 function Tabs() {
-  const { prefs } = useApp(); const items = [['/', t('היום', 'Today'), House], ['/training', t('אימונים', 'Training'), Dumbbell], ...(prefs.modules.nutrition ? [['/nutrition', t('תזונה', 'Food'), UtensilsCrossed] as const] : []), ['/progress', t('התקדמות', 'Progress'), ChartNoAxesColumn], ['/coach', t('מאמן', 'Coach'), MessageCircle]] as const;
+  const { prefs } = useApp(); const items = [['/', t('היום', 'Today'), House], ...(prefs.modules.training !== false ? [['/training', t('אימונים', 'Training'), Dumbbell] as const] : []), ...(prefs.modules.nutrition ? [['/nutrition', t('תזונה', 'Food'), UtensilsCrossed] as const] : []), ['/progress', t('התקדמות', 'Progress'), ChartNoAxesColumn], ['/coach', t('מאמן', 'Coach'), MessageCircle]] as const;
   return <nav className="tabs" aria-label={t('ניווט ראשי', 'Main')}>{items.map(([to, label, I]) => <NavLink key={to} to={to} end={to === '/'}><I size={22} aria-hidden /><span>{label}</span></NavLink>)}</nav>;
 }
 /** A running workout stays one tap away on every screen. */
 function ActiveBar() {
   const s = useLiveQuery(activeSession); const { rest, left, done } = useRest(); const nav = useNavigate(); if (!s) return null;
-  return <button className="active-bar" onClick={() => nav('/workout')}><span className="bead now done" aria-hidden /><span className="grow trunc b">{localName(s.name, getLang())}</span><Num>{rest && !done ? clock(Math.ceil(left)) : t('להמשיך', 'Continue')}</Num></button>;
+  return <button className="active-bar" onClick={() => nav('/workout')}><span className="bead now done" aria-hidden /><span className="grow trunc b">{localName(s.name, getLang())}</span>{rest && !done ? <span>{t('מנוחה', 'Rest')} <Num>{clock(Math.ceil(left))}</Num></span> : <span>{t('להמשיך', 'Continue')}</span>}</button>;
 }
 const OPEN = /^\/(welcome|login|register|recover|i\/|s\/|settings\/(data|app|ai|account))/, BARE = /^\/(welcome|login|register|recover|i\/|s\/|workout)/;
 function Shell() {
   const { profile } = useApp(); const { pathname } = useLocation(); const nav = useNavigate(); const ready = !!profile?.onboardedAt;
   useEffect(() => { const f = (e: MessageEvent) => { const go = (e.data as { go?: string } | null)?.go; if (typeof go === 'string' && go.startsWith('/')) nav(go); }; navigator.serviceWorker?.addEventListener('message', f); return () => navigator.serviceWorker?.removeEventListener('message', f); }, [nav]);
+  useEffect(() => { void finishLeaving().then((done) => { if (!done) toast(t('ההתנתקות תושלם כשיחזור החיבור. עד אז לא כדאי למסור את המכשיר.', 'Signing out finishes when the connection is back. Until then, don’t hand this device over.')); }); }, []);
   useEffect(() => {
     if (!ready) return; const daily = async () => { const d = toDate(Date.now()); if ((await getKv('insightsDay')) !== d) { await setKv('insightsDay', d); await refreshInsights(); } }; void daily(); void pushWakeups();
     const v = () => { if (!document.hidden) void daily(); }; document.addEventListener('visibilitychange', v); const off = onWrite(() => void pushWakeups()); return () => { document.removeEventListener('visibilitychange', v); off(); };

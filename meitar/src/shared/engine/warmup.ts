@@ -5,6 +5,8 @@ export interface WarmupSet { weight: number | null; reps: number; pct: number; r
 export interface WarmupInput {
   workWeight: number | null; exercise: Pick<Exercise, 'compound' | 'primary' | 'secondary' | 'stresses' | 'load'>;
   repMax: number; increment: number; warmedDirect: ReadonlySet<Muscle>; experience: Profile['experience'];
+  /** The empty bar, when there is one: nothing can weigh less. */
+  bar?: number;
   limitedAreas: ReadonlySet<string>; routine: ProgramItem['warmup'];
 }
 
@@ -24,9 +26,9 @@ export function planWarmup(i: WarmupInput): WarmupSet[] {
   const seen = new Set<number>(); const out: WarmupSet[] = [];
   for (const [pct, reps] of steps) {
     if (i.workWeight === null || i.exercise.load === 'bodyweight') { out.push({ weight: null, reps, pct, restSec: 45 }); continue; }
-    const w = floorTo(i.workWeight * pct, i.increment);
+    const w = Math.max(i.bar ?? 0, floorTo(i.workWeight * pct, i.increment));
     if (w <= 0 || w >= i.workWeight || seen.has(w)) continue;
-    seen.add(w); out.push({ weight: w, reps, pct, restSec: pct >= 0.8 ? 90 : 45 });
+    seen.add(w); out.push({ weight: w, reps, pct: w === i.bar ? w / i.workWeight : pct, restSec: pct >= 0.8 ? 90 : 45 });
   }
   return i.exercise.load === 'bodyweight' ? out.slice(0, 1) : out;
 }

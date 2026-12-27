@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Check, Copy, Download, Eye, EyeOff, LoaderCircle } from 'lucide-react';
-import { type Account, useApp } from '../../lib/app';
+import { type Account, finishLeaving, useApp } from '../../lib/app';
 import { ApiError, api, cleanRecovery, deriveKey, newRecoveryCode } from '../../lib/api';
 import { saveFile } from '../../lib/backup';
-import { getKv, setKv } from '../../lib/db';
+import { getKv, guestWork, setKv } from '../../lib/db';
 import { t } from '../../lib/i18n';
 import { useSync } from '../../lib/hooks';
 import { holdSync } from '../../lib/sync';
@@ -32,7 +32,7 @@ const Shell = ({ title, sub, back, children }: { title: string; sub?: ReactNode;
 export default function Auth({ mode }: { mode: Mode }) {
   const { account, catalog } = useApp(); const sync = useSync(); const nav = useNavigate(); const expired = !!account && sync.status === 'signed_out';
   const [name, setName] = useState(''); const [username, setUsername] = useState(() => (account?.username ?? '')); const [password, setPassword] = useState(''); const [code, setCode] = useState(''); const [inv, setInv] = useState(invite.get); const [setup, setSetup] = useState(''); const [owner, setOwner] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null); const [error, setError] = useState<string | null>(null); const [tried, setTried] = useState(false); const [pending, setPending] = useState<Pending | null>(null); const hint = useId();
+  const [busy, setBusy] = useState<string | null>(null); const [error, setError] = useState<string | null>(null); const [tried, setTried] = useState(false); const [pending, setPending] = useState<Pending | null>(null); const [ask, setAsk] = useState<Account | null>(null); const hint = useId();
   useEffect(() => { setError(null); setTried(false); }, [mode]);
   // The code was generated but the app closed before it was saved: show it again rather than leaving an account without a way back in.
   useEffect(() => { void getKv<Pending>('pendingRecovery').then((p) => { if (p) setPending(p); }); }, []);
@@ -44,9 +44,10 @@ export default function Auth({ mode }: { mode: Mode }) {
     setBusy(t('מגן על הסיסמה במכשיר…', 'Protecting your password on this device…')); holdSync(true);
     try {
       await new Promise((r) => setTimeout(r, 30)); // lets the progress line paint before the heavy work
-      const key = await deriveKey(password, user);
+      const key = await deriveKey(password, user); await finishLeaving(); // an unfinished sign-out must not end the new session
       if (mode === 'login') {
         setBusy(t('מתחבר…', 'Signing in…')); const { user: a } = await api<{ user: Account }>('/auth/login', { body: { username: user, key } });
+        if (await guestWork()) { setBusy(null); setAsk(a); return; }
         setBusy(t('מביא את הנתונים שלך…', 'Fetching your data…')); await enter(a, false); return;
       }
       const fresh = newRecoveryCode(); const freshKey = await deriveKey(cleanRecovery(fresh), user); let a: Account;
@@ -59,7 +60,8 @@ export default function Auth({ mode }: { mode: Mode }) {
     }
   };
 
-  if (pending) return <SaveCode pending={pending} />;
+  if (ask) return <Adopt account={ask} />;
+  if (pending) return <SaveCode pending={pending} onAsk={setAsk} />;
   if (account && !expired) return <Shell title={t('יש כאן חשבון מחובר', 'Already signed in')} sub={t(`מחובר כ-${account.name}. כדי לעבור לחשבון אחר צריך קודם להתנתק.`, `Signed in as ${account.name}. Sign out first to use another account.`)}><div className="stack"><button className="btn primary block" onClick={() => nav('/', { replace: true })}>{t('להמשיך לאפליקציה', 'Continue')}</button><Link className="btn block" to="/settings/account">{t('לניהול החשבון', 'Manage account')}</Link></div></Shell>;
 
   const T = {
@@ -89,12 +91,20 @@ export default function Auth({ mode }: { mode: Mode }) {
 }
 const Row = ({ label, bad, children }: { label: string; bad: string | null; children: ReactNode }) => <label className="field"><span>{label}</span>{children}{bad && <span className="cap bad" role="alert">{bad}</span>}</label>;
 
-function SaveCode({ pending }: { pending: Pending }) {
+/** Someone who already has an account signs in where things were logged without one. It may be another person's phone, so nothing moves unasked. */
+function Adopt({ account }: { account: Account }) {
+  const [busy, setBusy] = useState(false); const go = (adopt: boolean) => { setBusy(true); void enter(account, false, adopt); };
+  return <Shell title={t('להוסיף את מה שנרשם כאן?', 'Add what was logged here?')} sub={t(`במכשיר הזה יש רישומים שנעשו בלי חשבון. אפשר להוסיף אותם לחשבון של ${account.name}, או להשאיר אותם במכשיר בלבד.`, `This device has entries made without an account. They can be added to ${account.name}’s account, or stay on this device only.`)}>
+    <div className="stack"><button className="btn primary block" disabled={busy} onClick={() => go(true)}>{busy ? <LoaderCircle size={20} className="spin" aria-label={t('טוען', 'Loading')} /> : t('להוסיף לחשבון', 'Add to the account')}</button><button className="btn block" disabled={busy} onClick={() => go(false)}>{t('להשאיר במכשיר', 'Leave on this device')}</button></div>
+    <p className="cap">{t('מה שנשאר במכשיר לא עולה לשרת, ויופיע שוב אחרי התנתקות.', 'What stays here is not uploaded, and shows again after signing out.')}</p></Shell>;
+}
+
+function SaveCode({ pending, onAsk }: { pending: Pending; onAsk: (a: Account) => void }) {
   const { account: a, code, isNew } = pending; const [saved, setSaved] = useState<'copy' | 'file' | null>(null); const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   useEffect(() => { const f = (e: BeforeUnloadEvent) => e.preventDefault(); if (!busy) addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [busy]);
   const copy = async () => { try { await navigator.clipboard.writeText(code); setSaved('copy'); setFailed(false); } catch { setFailed(true); } };
   const file = async () => { await saveFile(new Blob([`Meitar\n${location.origin}\n\n${t('שם משתמש', 'Username')}: ${a.username}\n${t('קוד שחזור', 'Recovery code')}: ${code}\n\n${t('הקוד מאפשר להיכנס לחשבון ולבחור סיסמה חדשה. לא לשתף אותו עם אף אחד.', 'This code opens the account and sets a new password. Never share it.')}\n`], { type: 'text/plain;charset=utf-8' }), `meitar-recovery-${a.username}.txt`); setSaved('file'); };
-  const finish = async () => { setBusy(true); await new Promise((r) => setTimeout(r)); await setKv('pendingRecovery', null); await enter(a, isNew); };
+  const finish = async () => { setBusy(true); await new Promise((r) => setTimeout(r)); await setKv('pendingRecovery', null); if (!isNew && (await guestWork())) { onAsk(a); return; } await enter(a, isNew); };
   return <Shell title={t('לשמור את קוד השחזור', 'Save your recovery code')} sub={t('זו הדרך היחידה לחזור לחשבון אם הסיסמה תישכח. אין איפוס במייל, והקוד לא יוצג שוב.', 'It’s the only way back in if you forget the password. There’s no email reset, and it won’t be shown again.')}>
     <div className="code" aria-label={t('קוד שחזור', 'Recovery code')}>{code.split('-').map((x, i) => <span key={i}>{x}</span>)}</div>
     <div className="pair" style={{ gridTemplateColumns: '1fr 1fr' }}><button className="btn" onClick={() => void copy()}>{saved === 'copy' ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />}{saved === 'copy' ? t('הועתק', 'Copied') : t('העתקה', 'Copy')}</button><button className="btn" onClick={() => void file()}>{saved === 'file' ? <Check size={18} aria-hidden /> : <Download size={18} aria-hidden />}{t('כקובץ', 'As a file')}</button></div>

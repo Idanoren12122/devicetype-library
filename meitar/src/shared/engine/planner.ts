@@ -1,8 +1,12 @@
 import { type Equipment, type L10n, type LibraryExercise, type Muscle, type Pattern, type Principles, type Profile, type Program, type ProgramDay, type ProgramItem } from '../model';
+import { isLater } from '../content/flags';
 import { prescribe } from './defaults';
 import { L } from './util';
 
-export interface PlanDeps { library: LibraryExercise[]; catalog?: Partial<Principles>; uid: () => string; now: number }
+/** How the week is divided. `auto` picks by days, experience and goal. */
+export const SPLITS = ['auto', 'full_body', 'upper_lower', 'ppl'] as const;
+export type Split = (typeof SPLITS)[number];
+export interface PlanDeps { split?: Split; library: LibraryExercise[]; catalog?: Partial<Principles>; uid: () => string; now: number }
 interface Slot { patterns: Pattern[]; muscles: Muscle[]; must?: boolean; prefer?: string }
 
 const S = (patterns: Pattern[], muscles: Muscle[], must = false): Slot => ({ patterns, muscles, must });
@@ -52,17 +56,24 @@ const PULL: SlotKey[] = ['pulldown', 'row', 'rear', 'curl', 'row2', 'curl2', 'ba
 
 const D = { full: L('כל הגוף', 'Full body'), upper: L('פלג עליון', 'Upper'), lower: L('פלג תחתון', 'Lower'), push: L('דחיפה', 'Push'), pull: L('משיכה', 'Pull'), legs: L('רגליים', 'Legs') };
 
-function split(p: Profile): { kind: Program['kind']; name: L10n; days: { name: L10n; slots: SlotKey[] }[]; why: L10n } {
+function split(p: Profile, want: Split = 'auto'): { kind: Program['kind']; name: L10n; days: { name: L10n; slots: SlotKey[] }[]; why: L10n } {
   const n = Math.min(6, p.daysPerWeek); const letter = (i: number) => String.fromCharCode(65 + i);
-  const day = (b: L10n, i: number, slots: SlotKey[]) => ({ name: L(`${b.he} ${letter(i)}`, `${b.en} ${letter(i)}`), slots });
-  if (n <= 2 || (n === 3 && (p.experience === 'beginner' || p.goals[0] === 'health')))
+  const day = (b: L10n, i: number, slots: SlotKey[]) => ({ name: L(`${b.he} ${'אבגדהו'[i]}`, `${b.en} ${letter(i)}`), slots });
+  const queue = L('זה סבב ולא לוח שנה: כל אימון מתחיל מהמקום שבו הקודם נעצר.', 'It is a rotation, not a calendar: each workout picks up where the last one stopped.');
+  if (want === 'full_body') return { kind: 'full_body', name: D.full, days: FULL.slice(0, Math.min(3, Math.max(n, 2))).map((s, i) => day(D.full, i, s)),
+    why: n >= 4 ? L(`כל הגוף בכל אימון, לפי בחירתך. ב-${n} אימונים בשבוע חלק מהשרירים יעבדו גם בימים צמודים, אז כדאי לפזר ימי מנוחה.`, `Full body every time, as you chose. At ${n} sessions a week some muscles work on back-to-back days, so spread the rest days.`) : L(`כל הגוף בכל אימון, לפי בחירתך. ${queue.he}`, `Full body every time, as you chose. ${queue.en}`) };
+  if (n <= 2 && want === 'auto' || (want === 'auto' && n === 3 && (p.experience === 'beginner' || p.goals[0] === 'health')))
     return { kind: 'full_body', name: D.full, days: FULL.slice(0, Math.max(n, 2)).map((s, i) => day(D.full, i, s)),
       why: n <= 2 ? L('עם עד שני אימונים בשבוע, כל הגוף בכל אימון נותן לכל שריר תדירות סבירה.', 'With up to two sessions a week, full-body training gives every muscle a reasonable frequency.') : L('שלושה אימוני כל הגוף: תרגול תכוף של אותן תנועות ונפח מתון בכל אימון.', 'Three full-body sessions: frequent practice and moderate per-session volume.') };
-  if (n === 3) return { kind: 'custom', name: L('עליון / תחתון / כל הגוף', 'Upper / Lower / Full'), days: [{ name: D.upper, slots: UPPER[0]! }, { name: D.lower, slots: LOWER[0]! }, { name: D.full, slots: ['press', 'row', 'hinge', 'pulldown', 'legExt', 'lateral', 'triceps', 'curl', 'rear', 'calf'] }],
+  if (n === 3 && want === 'auto') return { kind: 'custom', name: L('עליון / תחתון / כל הגוף', 'Upper / Lower / Full'), days: [{ name: D.upper, slots: UPPER[0]! }, { name: D.lower, slots: LOWER[0]! }, { name: D.full, slots: ['press', 'row', 'hinge', 'pulldown', 'legExt', 'lateral', 'triceps', 'curl', 'rear', 'calf'] }],
     why: L('שלושה אימונים: כל שריר פעמיים בשבוע בלי אימונים ארוכים מדי.', 'Three sessions: each muscle twice a week without overlong workouts.') };
   const ul = [day(D.upper, 0, UPPER[0]!), day(D.lower, 0, LOWER[0]!), day(D.upper, 1, UPPER[1]!), day(D.lower, 1, LOWER[1]!)];
-  if (n === 4) return { kind: 'upper_lower', name: L('עליון / תחתון', 'Upper / Lower'), days: ul, why: L('ארבעה אימונים: עליון ותחתון לסירוגין, עם לפחות 48 שעות בין אימונים לאותו שריר.', 'Four sessions: alternating upper and lower, with at least 48 hours between direct work for a muscle.') };
+  if (want === 'upper_lower') return { kind: 'upper_lower', name: L('עליון / תחתון', 'Upper / Lower'), days: n <= 2 ? ul.slice(0, 2) : ul,
+    why: n <= 2 ? L('פעם עליון, פעם תחתון, לפי בחירתך. עם שני אימונים בשבוע כל שריר מקבל אימון ישיר אחד בשבוע.', 'Upper, then lower, as you chose. With two sessions a week each muscle gets one direct session a week.') : L(`עליון ותחתון לסירוגין, לפי בחירתך. ${queue.he}`, `Alternating upper and lower, as you chose. ${queue.en}`) };
+  if (n === 4 && want === 'auto') return { kind: 'upper_lower', name: L('עליון / תחתון', 'Upper / Lower'), days: ul, why: L('ארבעה אימונים: עליון ותחתון לסירוגין, עם לפחות 48 שעות בין אימונים לאותו שריר.', 'Four sessions: alternating upper and lower, with at least 48 hours between direct work for a muscle.') };
   const ppl = [{ name: D.push, slots: PUSH }, { name: D.pull, slots: PULL }, { name: D.legs, slots: LOWER[0]! }];
+  if (want === 'ppl' && n < 6) return { kind: 'ppl', name: L('דחיפה / משיכה / רגליים', 'Push / Pull / Legs'), days: ppl,
+    why: n <= 3 ? L('דחיפה, משיכה, רגליים, לפי בחירתך. בקצב הזה כל שריר מקבל אימון ישיר אחד בשבוע או פחות.', 'Push, pull, legs, as you chose. At this pace each muscle gets one direct session a week or less.') : L(`דחיפה, משיכה, רגליים, לפי בחירתך. ${queue.he}`, `Push, pull, legs, as you chose. ${queue.en}`) };
   if (n === 5) return { kind: 'custom', name: L('עליון / תחתון + דחיפה / משיכה / רגליים', 'Upper / Lower + PPL'), days: [{ name: D.upper, slots: UPPER[0]! }, { name: D.lower, slots: LOWER[1]! }, ...ppl], why: L('חמישה אימונים: כל שריר מקבל שתי חשיפות.', 'Five sessions: every muscle gets two exposures.') };
   return { kind: 'ppl', name: L('דחיפה / משיכה / רגליים', 'Push / Pull / Legs'), days: [...ppl.map((d, i) => ({ name: L(`${d.name.he} א`, `${d.name.en} A`), slots: d.slots, i })), { name: L('דחיפה ב', 'Push B'), slots: ['press', 'shoulderPress', 'fly', 'lateral', 'triceps', 'triceps2'] as SlotKey[] }, { name: L('משיכה ב', 'Pull B'), slots: ['row', 'pulldown', 'rear', 'row2', 'curl', 'curl2'] as SlotKey[] }, { name: L('רגליים ב', 'Legs B'), slots: LOWER[1]! }].map(({ name, slots }) => ({ name, slots })), why: L('שישה אימונים: כל חלוקה פעמיים בשבוע.', 'Six sessions: each split twice a week.') };
 }
@@ -82,7 +93,7 @@ export function scoreExercise(ex: LibraryExercise, p: Profile, slot: { muscles: 
   const goal = p.muscleGoals[ex.primary[0]!]?.[0] ?? p.goals[0];
   if (goal === 'strength' || goal === 'performance') s += ex.equipment.includes('barbell') ? 10 : 0;
   else s += ex.stability * 2;
-  if (p.experience === 'beginner') s += ex.stability * 1.5;
+  if (p.experience === 'beginner') s += ex.stability * 1.5 - (isLater(ex.id) && !p.favorites.includes(ex.id) ? 30 : 0);
   s -= (used.get(ex.id) ?? 0) * 9;
   return s;
 }
@@ -99,7 +110,7 @@ export function alternativesFor(id: string, p: Profile, library: LibraryExercise
 export const itemMinutes = (i: Pick<ProgramItem, 'sets' | 'repMax'>, rest: number, compound: boolean) => (compound ? 4 : 2) + (i.sets * (i.repMax * 4 + 10) + i.sets * rest) / 60;
 
 export function generateProgram(p: Profile, deps: PlanDeps): Program {
-  const lib = deps.library; const eq = new Set(p.equipment); const plan = split(p); const why: L10n[] = [plan.why];
+  const lib = deps.library; const eq = new Set(p.equipment); const plan = split(p, deps.split); const why: L10n[] = [plan.why];
   const priority = new Set(p.priorityMuscles); const used = new Map<string, number>(); const avoided = new Set<string>();
   const significant = p.limitations.filter((l) => l.severity === 'significant');
   const wantsMobility = p.goals.includes('mobility') || Object.values(p.muscleGoals).some((g) => g?.includes('mobility')) || p.limitations.some((l) => l.area === 'ankle' && l.kind === 'range');

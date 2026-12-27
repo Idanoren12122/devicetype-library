@@ -12,7 +12,7 @@ export type Intent =
       /** How the user qualified the weight ("לצד", "סך הכול"); null = the exercise default. */
       load: 'total' | 'perSide' | null;
       /** Refers back to the previous set ("גם", "שוב", "השני"). */
-      again: boolean; approx: boolean }
+      again: boolean; approx: boolean; /** The other reading: the first number was the load. */ maybe?: { weight: number; sets: SetSpec[] } }
   | { type: 'edit'; weight: number | null; reps: number | null; partials?: number; repsMax?: number }
   | { type: 'undo' } | { type: 'next' } | { type: 'start' } | { type: 'finish' }
   | { type: 'previous'; exercise: string | null; muscles?: Muscle[]; ambiguous?: string[] }
@@ -126,8 +126,9 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   }
   if (word('שקלתי|נשקלתי|משקל גוף|i weigh|weighed|body weight').test(t)) { const m = t.match(/(\d{2,3}(?:\.\d+)?)( lb)?/); if (m) return { type: 'body', kg: Math.round(+m[1]! * (m[2] || (units === 'lb' && !t.includes('kg')) ? LB : 1) * 10) / 10 }; return null; }
   if (word('שתיתי|drank').test(t) && word('מים|water|ליטר|כוס|כוסות|מל|ml|liters?|litres?|glass(?:es)?').test(t)) {
-    const m = t.match(/(\d+(?:\.\d+)?)/); const half = word('חצי ליטר|half a? ?lit(?:er|re)').test(t); const v = half ? 0.5 : m ? +m[1]! : word('שתי|שני').test(t) ? 2 : 1;
-    const ml = word('ליטר|liters?|litres?|l').test(t) || half ? v * 1000 : word('כוס|כוסות|glass(?:es)?').test(t) ? v * 240 : v; return ml >= 20 && ml <= 5000 ? { type: 'water', ml: Math.round(ml) } : null;
+    const m = t.match(/(\d+(?:\.\d+)?)/); const U = '(?:ליטר|כוסות|כוס|liters?|litres?|glass(?:es)?)';
+    const v = (word(`(?:חצי|half(?: an?)?) ${U}`).test(t) ? 0.5 : word(`(?:רבע|quarter(?: of)?(?: an?)?) ${U}`).test(t) ? 0.25 : m ? +m[1]! : word('שתי|שני').test(t) ? 2 : 1) + (word(`${U} (?:וחצי|and a half)`).test(t) ? 0.5 : 0);
+    const ml = word('ליטר|liters?|litres?|l').test(t) ? v * 1000 : word('כוס|כוסות|glass(?:es)?').test(t) ? v * 240 : v; return ml >= 20 && ml <= 5000 ? { type: 'water', ml: Math.round(ml) } : null;
   }
   if (!question && word('אכלתי|שתיתי|ate|had|drank').test(t)) { const items = parseFood(input); return items.length ? { type: 'food', items } : null; }
 
@@ -179,8 +180,8 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   }
   if (unit) return nums.length ? log(w(+unit[1]!, unit[2]), nums) : null;
   if (!nums.length) return (ids.length || muscles.length) && AGAIN.test(s) ? pure : null;
-  // "חזה עליון 115 5 5": first number is the load, the rest are reps. Only when an exercise was named.
-  if ((ids.length || muscles.length || load) && nums.length >= 2 && nums[0] && nums[1] && nums[0].reps > nums[1].reps && !/חזרות|reps?/.test(bare)) { const first = Number(bare.match(/\d+(?:\.\d+)?/)![0]); return log(w(first), nums.slice(1)); }
+  // "חזה עליון 115 5 5": first number is the load, the rest are reps. Only when an exercise was named. "פרפר 7 6" could be either, so both readings go on and the coach asks.
+  if ((ids.length || muscles.length || load) && nums.length >= 2 && nums[0] && nums[1] && nums[0].reps > nums[1].reps && !/חזרות|reps?/.test(bare)) { const first = Number(bare.match(/\d+(?:\.\d+)?/)![0]); const asLoad = log(w(first), nums.slice(1)); if (first > 30 || !Number.isInteger(first) || load || asLoad?.type !== 'log') return asLoad; const asReps = log(null, nums); return asReps?.type === 'log' ? { ...asReps, maybe: { weight: asLoad.weight!, sets: asLoad.sets } } : asLoad; }
   if (/(?:חזרות|חזרה|reps?)/.test(bare) || again || eachSide || side !== 'both' || word('(?:ה)?(?:סט )?(?:ה)?(?:ראשון)|first').test(s) || (times > 1 && nums.length === 1) || /^\s*\d+(?:\.5)?(?:\s*\/\s*\d+(?:\.5)?)+\s*$/.test(input)) return log(null, nums);
   return null;
 }

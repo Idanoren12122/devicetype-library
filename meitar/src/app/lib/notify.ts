@@ -13,13 +13,16 @@ export async function plannedWakeups(p: Prefs, now = Date.now()): Promise<Wakeup
   const out: Wakeup[] = []; const today = toDate(now); const profile = await loadProfile(); const n = p.notify; const T = p.notifyTimes;
   const rest = await getKv<{ endsAt: number; pausedLeft: number | null; fired: boolean }>('rest');
   if (n.rest && rest && rest.pausedLeft === null && rest.endsAt > now) out.push({ at: rest.endsAt, kind: 'rest', he: 'המנוחה הסתיימה', en: 'Rest is over', url: '/workout' });
+  const trains = p.modules.training !== false; const pills = n.supplement && p.modules.nutrition ? (await all('supplement')).filter((s) => s.active && s.remind) : []; const taken = pills.length ? new Set((await byA('supplementLog', today)).map((l) => l.supplementId)) : new Set<string>();
   const sleptToday = (await byA('sleep', today)).length > 0, ateToday = (await byA('meal', today)).length > 0, trainedToday = (await byA('session', today)).length > 0;
   for (let i = 0; i < 7; i++) {
     const d = addDays(today, i); const wd = new Date(fromDate(d)).getDay();
-    if (n.workout && profile.preferredDays.includes(wd) && !(i === 0 && trainedToday)) out.push({ at: at(d, T.workout), kind: 'workout', he: 'האימון הבא מוכן', en: 'Your next workout is ready', url: '/' });
+    if (n.workout && trains && profile.preferredDays.includes(wd) && !(i === 0 && trainedToday)) out.push({ at: at(d, T.workout), kind: 'workout', he: 'האימון הבא מוכן', en: 'Your next workout is ready', url: '/' });
     if (n.sleep && p.modules.recovery && !(i === 0 && sleptToday)) out.push({ at: at(d, T.sleep), kind: 'sleep', he: 'כמה ישנת?', en: 'How long did you sleep?', url: '/recovery' });
     if (n.nutrition && p.modules.nutrition && !(i === 0 && ateToday)) out.push({ at: at(d, T.nutrition), kind: 'nutrition', he: 'עוד לא תועד אוכל היום', en: 'No food logged yet today', url: '/nutrition' });
     if (n.water && p.modules.nutrition) for (const x of T.water) out.push({ at: at(d, x), kind: 'water', he: 'זמן לשתות', en: 'Time for some water', url: '/nutrition' });
+    // One alert per time of day, without naming the product: a lock screen is not private.
+    for (const x of new Set(pills.filter((s) => !(i === 0 && taken.has(s.id))).map((s) => s.remind!))) out.push({ at: at(d, x), kind: 'supplement', he: 'הזמן לתוספים שברשימה', en: 'Time for the supplements on your list', url: '/nutrition' });
     if (n.weekly && wd === T.weeklyDay) out.push({ at: at(d, T.weekly), kind: 'weekly', he: 'הסיכום השבועי מוכן', en: 'Your weekly summary is ready', url: '/progress' });
   }
   // Insight alerts: at most one per day, only when something real is open.

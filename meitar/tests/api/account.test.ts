@@ -181,6 +181,10 @@ describe('error reports', () => {
     expect(row.message).toBe('Cannot read <text> of # set <id> for <email> ?');
     expect(JSON.stringify(errors)).not.toMatch(/SECRET|squat|dana|ברך|82\.5/);
 
+    await client.post('/errors', { ...report, name: 'LinkError', where: '/s/jspzhdgcwxqb' });
+    const again = (await (await ownerClient()).get('/admin/errors')).body.errors;
+    expect(again.find((e: { name: string }) => e.name === 'LinkError').where).toBe('/s/:code');
+
     let status = 0;
     for (let i = 0; i < 9; i++) status = (await client.post('/errors', report)).status;
     expect(status).toBe(429);

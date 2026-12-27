@@ -8,13 +8,12 @@ import { planWarmup, type WarmupSet } from '../../shared/engine/warmup';
 import { mergeSleep, readiness } from '../../shared/engine/recovery';
 import { type Exposure, type SetRow, toDate } from '../../shared/engine/util';
 import type { Muscle, Profile } from '../../shared/model';
-import { all, byA, byB, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
+import { all, byA, byB, db, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
 import { isTimed } from '../../shared/content/flags';
 import { startRest, stopRest } from './rest-timer';
+import { getUnits, stepOf } from './i18n';
 
 export const uid = () => crypto.randomUUID();
-/** Which exercise was last in view, kept on this device only. */
-export interface Focus { session: string; item: string; at: number }
 export type Active = WithId<Session>;
 /** The exercise last in view, kept on this device only. */
 export interface Focus { session: string; item: string; at: number }
@@ -25,13 +24,14 @@ export const activeProgram = async () => (await all('program')).filter((p) => p.
 export async function upNext(program: Program): Promise<ProgramDay> { return nextDay(program, (await byB('session', 'done')).map((s) => ({ dayId: s.dayId, startedAt: s.startedAt }))); }
 
 export async function startWorkout(from: { program: WithId<Program>; day: ProgramDay } | { name: string; items: ProgramItem[] }, gymId: string | null = null): Promise<string> {
-  const running = await activeSession(); if (running) return running.id;
   const now = Date.now(); const id = uid(); const isProgram = 'program' in from; const items = isProgram ? from.day.items : from.items;
-  await put('session', id, {
+  // Looking and writing in one step: two quick taps open one workout.
+  const d = db(); const open = await d.transaction('rw', d.rec, d.kv, async () => { const running = await activeSession(); if (running) return running.id; await put('session', id, {
     name: isProgram ? from.day.name : from.name, date: toDate(now), startedAt: now, endedAt: null, status: 'active', programId: isProgram ? from.program.id : null, programRevision: isProgram ? from.program.revision : null,
     dayId: isProgram ? from.day.id : null, gymId, readiness: null, note: '', items: items.map((i) => ({ ...i, id: uid(), skipped: false, replacedFrom: null })),
-  });
-  await stopRest(); return id;
+  }); return id; });
+  if (open === id) await stopRest();
+  return open;
 }
 export async function editItems(sessionId: string, f: (items: SessionItem[]) => SessionItem[]) { const s = await get('session', sessionId); if (s) await patch('session', sessionId, { items: f(s.items) }); }
 export const updateItem = (sessionId: string, itemId: string, c: Partial<SessionItem>) => editItems(sessionId, (l) => l.map((i) => (i.id === itemId ? { ...i, ...c } : i)));
@@ -54,7 +54,8 @@ export async function logSet(session: Active, item: SessionItem, ex: Pick<Librar
   const sets = await byB('set', session.id); const now = Date.now(); const id = opts.id ?? uid();
   const prev = sets.filter((x) => x.itemId === item.id && x.kind === 'work').sort((a, b) => b.at - a.at)[0]; const rest = await getKv<{ startedAt: number; target: number }>('rest');
   // The second side of a pair isn't "rest".
-  const pairEnd = s.side && s.side !== 'both' && prev && prev.side !== s.side && prev.side !== 'both';
+  const on = (side: SetLog['side']) => sets.filter((x) => x.itemId === item.id && x.kind === 'work' && x.side === side).length;
+  const pairEnd = (s.side === 'left' && on('left') < on('right')) || (s.side === 'right' && on('right') < on('left'));
   // Rest ends when the set starts. If that moment was marked it is measured; otherwise the set's own length is subtracted and the value is an estimate.
   const mark = await getKv<number>('setStart'); const measured = !!prev && !!mark && mark > prev.at; const setLen = isTimed(item.exerciseId) ? s.reps : s.reps * 4;
   const restSec = s.kind !== 'warmup' && prev && !pairEnd ? Math.min(7200, Math.max(0, Math.round((measured ? mark - prev.at : now - prev.at - setLen * 1000) / 1000))) : null;
@@ -78,21 +79,23 @@ export async function finishWorkout(id: string): Promise<'saved' | 'discarded'> 
 }
 export async function deleteWorkout(id: string) { const sets = await byB('set', id); const s = await get('session', id); await write([...sets.map((x) => ({ type: 'set' as const, id: x.id, data: null })), { type: 'session', id, data: null }]); return async () => { if (s) await write([{ type: 'session', id, data: withoutId(s) as Session }, ...sets.map((x) => ({ type: 'set' as const, id: x.id, data: withoutId(x) as SetLog }))]); }; }
 
+/** The usual empty bar: Olympic for compound lifts, a short or curl bar for the rest. */
+const barFor = (compound: boolean) => (getUnits() === 'lb' ? (compound ? 45 : 20) * 0.45359237 : compound ? 20 : 10);
 /* ------------------------------------------------------------- briefing */
-export interface Brief { history: Exposure[]; last: Exposure | null; lastRaw: Row[]; advice: LoadAdvice; rest: number; warmup: WarmupSet[]; increment: number; machine: WithId<Machine> | null; notes: WithId<Entity<'exerciseNote'>>[]; load: SetLog['load'] }
+export interface Brief { exerciseId: string; machineId: string | null; history: Exposure[]; last: Exposure | null; lastRaw: Row[]; advice: LoadAdvice; rest: number; warmup: WarmupSet[]; increment: number; machine: WithId<Machine> | null; notes: WithId<Entity<'exerciseNote'>>[]; load: SetLog['load'] }
 /** Everything the workout screen, and the coach, need to know about one exercise right now. */
 export async function brief(session: Active, item: SessionItem, ex: LibraryExercise, profile: Profile, lookup: (id: string) => LibraryExercise | undefined): Promise<Brief> {
   const sets = (await byA('set', item.exerciseId)) as SetRow[]; const ids = [...new Set(sets.map((s) => s.sessionId))];
   const sessions = new Map<string, WithId<Session>>(); for (const id of ids) { const s = await get('session', id); if (s) sessions.set(id, s); }
   const history = exposures(sets, sessions, item.exerciseId, item.machineId, session.id); const last = history[0] ?? null;
-  const machine = item.machineId ? ((await get('machine', item.machineId)) ?? null) : null; const increment = machine?.increment ?? ex.increment; const load = machine?.load ?? ex.load;
+  const machine = item.machineId ? ((await get('machine', item.machineId)) ?? null) : null; const increment = stepOf(machine?.increment ?? ex.increment); const load = machine?.load ?? ex.load;
   const ready = readiness(mergeSleep(await byA('sleep', session.date)), (await byA('recovery', session.date))[0] ?? null);
   const advice = adviseLoad({ repMin: item.repMin, repMax: item.repMax, sets: item.sets, history, increment, today: session.date, lowReadiness: ready.level === 'low', bodyweight: load === 'bodyweight' });
   const here = (await byB('set', session.id)) as SetRow[]; const mine = here.filter((s) => s.itemId === item.id && s.kind === 'work').sort((a, b) => b.at - a.at)[0] ?? null;
   const rx = prescribe(profile, ex, ex.id); const rest = recommendRest(rx, ex, mine, learnRest(sets), item.restSec);
   const warmed = new Set<Muscle>(here.filter((s) => s.kind === 'work' && s.itemId !== item.id).flatMap((s) => lookup(s.exerciseId)?.primary ?? []));
-  const warmup = planWarmup({ workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup });
-  return { history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
+  const warmup = planWarmup({ workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup, bar: ex.equipment.includes('barbell') && load === 'total' ? barFor(ex.compound) : 0 });
+  return { exerciseId: item.exerciseId, machineId: item.machineId, history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
 }
 
 /** All exposures grouped per exercise+machine. Used by analytics; heavy, so call it from analytics screens only. */

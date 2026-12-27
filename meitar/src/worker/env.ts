@@ -18,6 +18,7 @@ export interface Env {
   AI_SCAN_DAILY_LIMIT?: string;
   /** Ceiling for the whole server per UTC month, in dollars. '0' turns AI off. */
   AI_MONTHLY_BUDGET_USD?: string;
+  AI_USER_SHARE_PERCENT?: string;
   /** How long to wait for a photo reading. */
   AI_SCAN_TIMEOUT_MS?: string;
   FDC_API_KEY?: string;
