@@ -1,3 +1,6 @@
+import { type Lift, exerciseInsight, muscleInsight, programInsight, volumeInsight } from '../../src/shared/engine/learning';
+import { current, fit } from '../../src/shared/engine/analytics';
+import { MUSCLE_NAMES } from '../../src/shared/content/muscles';
 import { parseFood } from '../../src/shared/engine/parse';
 /** One test per defect found by the independent review, so none can come back. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -113,4 +116,26 @@ describe('Hebrew food text', () => {
     ['שלושת רבעי כוס קוטג׳', [['קוטג׳', 0.75, 'כוס']]],
     ['half a pita and tahini', [['pita', 0.5, null], ['tahini', null, null]]],
   ])('%s', (x, y) => expect(f(x)).toEqual(y));
+});
+
+describe('what the log teaches', () => {
+  const day0 = '2026-01-04'; const lift = (name: string, muscle: Lift['muscle'], ys: number[], gap = 7): Lift => { const pts = ys.map((y, i) => ({ date: addDays(day0, i * gap), y })); return { name: { he: name, en: name }, muscle, metric: 'e1rm', pts, tr: fit(pts, 'e1rm') }; };
+  const up = [100, 102, 104, 106, 108, 110], flat = [100, 101, 100, 101, 100, 101];
+  it('says nothing before there is enough to compare', () => { expect(exerciseInsight([lift('a', 'chest', up)]).ready).toBe(false); expect(muscleInsight([lift('a', 'chest', flat)], MUSCLE_NAMES).ready).toBe(false); expect(volumeInsight([lift('a', 'chest', up)], []).ready).toBe(false); expect(programInsight([lift('a', 'chest', up)], []).ready).toBe(false); });
+  it('names what rises and what does not', () => { const r = exerciseInsight([lift('חתירה', 'lats', up), lift('סקוואט', 'quads', flat), lift('לחיצה', 'chest', up)]); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/מתקדמים בשלושת החודשים האחרונים: (?:חתירה, לחיצה|לחיצה, חתירה)\. בלי עלייה ברורה: סקוואט/); });
+  it('a muscle struggles only when every one of its exercises does', () => { expect(muscleInsight([lift('a', 'chest', flat), lift('b', 'chest', up)], MUSCLE_NAMES).text.he).toMatch(/לפחות תרגיל אחד עולה/); expect(muscleInsight([lift('a', 'chest', flat), lift('b', 'chest', flat)], MUSCLE_NAMES).text.en).toMatch(/none of the exercises is rising/); });
+  it('volume is compared inside each exercise, so a fast lift cannot flatter its own set count', () => {
+    // Two lifts: one always climbs fast on few sets, one slowly on many. Within each, sets never change, so nothing can be learned.
+    const climb = (rate: number) => Array.from({ length: 32 }, (_, i) => 100 + i * rate); const lifts = [lift('fast', 'chest', climb(2)), lift('slow', 'quads', climb(0.2))]; const weeks = Array.from({ length: 34 }, (_, i) => ({ week: addDays(day0, i * 7), sets: { chest: 5, quads: 15 } }));
+    const r = volumeInsight(lifts, weeks); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/לא רואים אצלך הבדל ברור/);
+  });
+  it('volume that really matters in the log is found', () => {
+    let y = 100; const ys: number[] = [], weeks: { week: string; sets: { chest: number } }[] = []; for (let i = 0; i < 80; i++) { const many = Math.floor(i / 4) % 2 === 1; y += many ? 1 : 0.1; ys.push(y); weeks.push({ week: addDays(day0, i * 7), sets: { chest: many ? 14 : 6 } }); }
+    const r = volumeInsight([lift('a', 'chest', ys)], weeks); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/^בתקופות עם כ-14 סטים/);
+  });
+  it('a program change is judged on the exercises that stayed', () => { const y = [100, 100, 100, 104, 105, 106, 107]; const r = programInsight([lift('a', 'chest', y), lift('b', 'lats', y), lift('new', 'quads', [50, 52])], [addDays(day0, 21)]); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/מתוך 2 תרגילים שנשארו: 2 עלו, 0 ירדו/); });
+});
+describe('one verdict per exercise', () => {
+  const hist = (from: string, n: number) => Array.from({ length: n }, (_, i) => ({ sessionId: `${from}${i}`, date: addDays(from, -i), at: Date.parse(addDays(from, -i)), sets: [], position: 0 }));
+  it('a machine left behind is not the current one, and one visit elsewhere does not change it', () => { const old = { hist: hist('2026-01-10', 9) }, now = { hist: hist('2026-03-10', 3) }; expect(current([old, now])).toBe(now); const visit = { hist: hist('2026-03-12', 1) }; expect(current([visit, now])).toBe(now); });
 });

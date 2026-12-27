@@ -6,7 +6,7 @@ import { fromUnit, getLang, t, toUnit } from '../lib/i18n';
 export const Forward = () => (getLang() === 'he' ? <ChevronLeft size={18} className="chev" aria-hidden /> : <ChevronRight size={18} className="chev" aria-hidden />);
 export function Back({ to }: { to?: string }) { const nav = useNavigate(); const I = getLang() === 'he' ? ChevronRight : ChevronLeft; return <button className="icon-btn" aria-label={t('חזרה', 'Back')} onClick={() => (to ? nav(to) : history.length > 1 ? nav(-1) : nav('/'))}><I size={24} /></button>; }
 export function Page({ title, back, action, children }: { title: string; back?: boolean | string; action?: ReactNode; children: ReactNode }) {
-  useEffect(() => { document.title = `${title} · Meitar`; scrollTo(0, 0); }, [title]);
+  useEffect(() => { document.title = `${title} · ${t('מיתר', 'Meitar')}`; scrollTo(0, 0); }, [title]);
   return <main className="page"><header><div className="row grow">{back && <Back to={typeof back === 'string' ? back : undefined} />}<h1 className="grow">{title}</h1></div>{action}</header>{children}</main>;
 }
 export const Section = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => <section className="section">{(title || action) && <div className="head"><h2>{title}</h2>{action}</div>}{children}</section>;

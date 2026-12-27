@@ -25,8 +25,8 @@ export function PasswordInput({ value, onChange, autoComplete, invalid, describe
 export const passwordIssue = (p: string, username: string) => (p.length < MIN ? t(`לפחות ${MIN} תווים. כמה מילים שקל לזכור עובדות מצוין.`, `At least ${MIN} characters. A few memorable words work well.`) : p.toLowerCase().includes(username.toLowerCase()) && username.length > 2 ? t('הסיסמה לא יכולה להכיל את שם המשתמש.', 'The password can’t contain your username.') : null);
 
 const Shell = ({ title, sub, back, children }: { title: string; sub?: ReactNode; back?: boolean; children: ReactNode }) => {
-  useEffect(() => { document.title = `${title} · Meitar`; scrollTo(0, 0); }, [title]);
-  return <main className="auth"><div className="row between" style={{ minHeight: 44 }}>{back ? <Back /> : <span />}<span className="brand"><Mark />Meitar</span></div><div className="stack-s"><h1>{title}</h1>{sub && <p style={{ color: 'var(--ink-2)' }}>{sub}</p>}</div>{children}</main>;
+  useEffect(() => { document.title = `${title} · ${t('מיתר', 'Meitar')}`; scrollTo(0, 0); }, [title]);
+  return <main className="auth"><div className="row between" style={{ minHeight: 44 }}>{back ? <Back /> : <span />}<span className="brand"><Mark />{t('מיתר', 'Meitar')}</span></div><div className="stack-s"><h1>{title}</h1>{sub && <p style={{ color: 'var(--ink-2)' }}>{sub}</p>}</div>{children}</main>;
 };
 
 export default function Auth({ mode }: { mode: Mode }) {
@@ -103,7 +103,7 @@ function SaveCode({ pending, onAsk }: { pending: Pending; onAsk: (a: Account) =>
   const { account: a, code, isNew } = pending; const [saved, setSaved] = useState<'copy' | 'file' | null>(null); const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   useEffect(() => { const f = (e: BeforeUnloadEvent) => e.preventDefault(); if (!busy) addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [busy]);
   const copy = async () => { try { await navigator.clipboard.writeText(code); setSaved('copy'); setFailed(false); } catch { setFailed(true); } };
-  const file = async () => { await saveFile(new Blob([`Meitar\n${location.origin}\n\n${t('שם משתמש', 'Username')}: ${a.username}\n${t('קוד שחזור', 'Recovery code')}: ${code}\n\n${t('הקוד מאפשר להיכנס לחשבון ולבחור סיסמה חדשה. לא לשתף אותו עם אף אחד.', 'This code opens the account and sets a new password. Never share it.')}\n`], { type: 'text/plain;charset=utf-8' }), `meitar-recovery-${a.username}.txt`); setSaved('file'); };
+  const file = async () => { await saveFile(new Blob([`${t('מיתר', 'Meitar')}\n${location.origin}\n\n${t('שם משתמש', 'Username')}: ${a.username}\n${t('קוד שחזור', 'Recovery code')}: ${code}\n\n${t('הקוד מאפשר להיכנס לחשבון ולבחור סיסמה חדשה. לא לשתף אותו עם אף אחד.', 'This code opens the account and sets a new password. Never share it.')}\n`], { type: 'text/plain;charset=utf-8' }), `meitar-recovery-${a.username}.txt`); setSaved('file'); };
   const finish = async () => { setBusy(true); await new Promise((r) => setTimeout(r)); await setKv('pendingRecovery', null); if (!isNew && (await guestWork())) { onAsk(a); return; } await enter(a, isNew); };
   return <Shell title={t('לשמור את קוד השחזור', 'Save your recovery code')} sub={t('זו הדרך היחידה לחזור לחשבון אם הסיסמה תישכח. אין איפוס במייל, והקוד לא יוצג שוב.', 'It’s the only way back in if you forget the password. There’s no email reset, and it won’t be shown again.')}>
     <div className="code" aria-label={t('קוד שחזור', 'Recovery code')}>{code.split('-').map((x, i) => <span key={i}>{x}</span>)}</div>

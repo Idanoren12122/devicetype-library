@@ -100,7 +100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setProfile: async (p) => { if (await get('profile', 'profile')) await patch('profile', 'profile', p); else await put('profile', 'profile', { ...DEFAULT_PROFILE, ...p }); },
     };
   }, [data, account, features]);
-  if (failed) return <main className="fatal"><h1>Meitar</h1><p>האחסון בדפדפן חסום, ולכן אי אפשר לשמור נתונים. כדאי לצאת ממצב גלישה פרטית ולנסות שוב.</p><p dir="ltr">Browser storage is blocked, so nothing can be saved. Leave private browsing and try again.</p></main>;
+  if (failed) return <main className="fatal"><h1>מיתר · Meitar</h1><p>האחסון בדפדפן חסום, ולכן אי אפשר לשמור נתונים. כדאי לצאת ממצב גלישה פרטית ולנסות שוב.</p><p dir="ltr">Browser storage is blocked, so nothing can be saved. Leave private browsing and try again.</p></main>;
   if (!value) return null;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

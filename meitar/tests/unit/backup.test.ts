@@ -98,3 +98,8 @@ describe('csv', () => {
     expect(t.recovery!.note).toBe("'@home"); expect(t.body).toMatchObject({ waist_cm: '85', chest_cm: '' }); expect(t.sleep).toMatchObject({ minutes: '450', minutes_are: 'asleep', in_bed_minutes: '480' });
   });
 });
+describe('a private import file', () => {
+  const file = () => new Blob([JSON.stringify({ app: 'meitar', v: 1, for: 'admin', exportedAt: T, records: [{ id: 'p1', type: 'program', data: DATA.program }], photos: [] })]);
+  it('is refused for anyone but the admin account, and says so in the preview', async () => { await fresh(); expect(await previewBackup(file())).toMatchObject({ adminOnly: true, programs: [{ id: 'p1', name: 'P' }] }); await expect(importBackup(file(), { profile: false })).rejects.toThrow(/המנהל/); expect(await get('program', 'p1')).toBeUndefined(); });
+  it('goes in once for the admin account', async () => { await fresh(); expect((await importBackup(file(), { profile: false, admin: true })).added).toBe(1); expect((await importBackup(file(), { profile: false, admin: true })).skipped).toBe(1); });
+});

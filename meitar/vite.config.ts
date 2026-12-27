@@ -13,7 +13,7 @@ export default defineConfig({
     strategies: 'injectManifest', srcDir: 'src/app', filename: 'sw.ts', registerType: 'prompt', injectRegister: false,
     injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,wasm,json,woff2}', 'intro/string*.webp'], globIgnores: ['_headers', 'assets/intro/**'], maximumFileSizeToCacheInBytes: 4_000_000 },
     manifest: {
-      id: '/', name: 'Meitar', short_name: 'Meitar', description: 'אימונים, תזונה והתאוששות במקום אחד', lang: 'he', dir: 'rtl', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
+      id: '/', name: 'מיתר', short_name: 'מיתר', description: 'אימונים, תזונה והתאוששות במקום אחד', lang: 'he', dir: 'rtl', start_url: '/', scope: '/', display: 'standalone', orientation: 'any',
       background_color: '#160e0b', theme_color: '#160e0b', categories: ['health', 'fitness', 'lifestyle'],
       icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
       shortcuts: [{ name: 'אימון', url: '/workout' }, { name: 'תזונה', url: '/nutrition' }],

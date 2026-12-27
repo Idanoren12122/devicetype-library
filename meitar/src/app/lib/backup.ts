@@ -15,7 +15,7 @@ const IMAGE = /^image\/(jpeg|png|webp|heic|heif|avif)$/;
 const RawRecord = z.object({ id: z.string().min(1).max(80), type: z.string(), data: z.unknown() });
 const RawPhoto = z.object({ id: z.string().min(1).max(80), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), pose: z.enum(['front', 'side', 'back']), type: z.string().regex(IMAGE), data: z.string() });
 interface Valid { id: string; type: EntityType; data: Record<string, unknown> }
-interface Parsed { exportedAt: number; title: string | null; records: Valid[]; photos: z.infer<typeof RawPhoto>[]; invalid: number }
+interface Parsed { exportedAt: number; title: string | null; /** A private file that only the server's admin account may take in. */ adminOnly: boolean; records: Valid[]; photos: z.infer<typeof RawPhoto>[]; invalid: number }
 
 /* ------------------------------------------------------------------ bytes */
 const toBase64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -36,7 +36,7 @@ async function read(file: Blob): Promise<Parsed> {
   if (file.size > MAX_BYTES) throw new Error(t('הקובץ גדול מדי.', 'The file is too large.'));
   let j: Record<string, unknown>;
   try { j = JSON.parse((await file.text()).replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { throw new Error(t('זה לא קובץ גיבוי תקין. הוא אולי נקטע בהורדה.', 'This isn’t a valid backup file. The download may have been cut short.')); }
-  if (!j || typeof j !== 'object' || j.app !== 'meitar' || !Array.isArray(j.records)) throw new Error(t('הקובץ לא נוצר ב-Meitar.', 'This file was not made by Meitar.'));
+  if (!j || typeof j !== 'object' || j.app !== 'meitar' || !Array.isArray(j.records)) throw new Error(t('הקובץ לא נוצר במיתר.', 'This file was not made by Meitar.'));
   if (j.v !== 1) throw new Error(t('הגיבוי נוצר בגרסה חדשה יותר. צריך לעדכן את האפליקציה ולנסות שוב.', 'This backup comes from a newer version. Update the app and try again.'));
   const seen = new Set<string>(); const records: Valid[] = []; let invalid = 0;
   for (const raw of j.records) {
@@ -49,12 +49,12 @@ async function read(file: Blob): Promise<Parsed> {
   const photos: Parsed['photos'] = []; for (const raw of Array.isArray(j.photos) ? j.photos : []) { const p = RawPhoto.safeParse(raw); if (p.success) photos.push(p.data); else invalid++; }
   // A file without a date can never win over something already on the device.
   const at = typeof j.exportedAt === 'number' && Number.isFinite(j.exportedAt) ? Math.min(j.exportedAt, Date.now()) : 0;
-  return { exportedAt: at, title: typeof j.title === 'string' && j.title.trim() ? j.title.trim().slice(0, 120) : null, records, photos, invalid };
+  return { exportedAt: at, title: typeof j.title === 'string' && j.title.trim() ? j.title.trim().slice(0, 120) : null, adminOnly: j.for === 'admin', records, photos, invalid };
 }
 
 const repsText = (s: SetLog) => `${s.reps}${s.repsMax ? `–${s.repsMax}` : ''}${s.partials ? ` +${s.partials}` : ''}`;
 /** `load` and `certainty` are the raw enum values ('perSide', 'estimated'…), so the caller words them. */
-export async function previewBackup(file: Blob): Promise<{ counts: Record<string, number>; invalid: number; hasProfile: boolean; photos: number; alreadyHere: number; title: string | null; sessions: { id: string; name: string; date: string; sets: { exercise: string; weight: number | null; load: string; reps: string; certainty: string; note: string }[] }[] }> {
+export async function previewBackup(file: Blob): Promise<{ counts: Record<string, number>; invalid: number; hasProfile: boolean; photos: number; alreadyHere: number; title: string | null; adminOnly: boolean; programs: { id: string; name: string }[]; sessions: { id: string; name: string; date: string; sets: { exercise: string; weight: number | null; load: string; reps: string; certainty: string; note: string }[] }[] }> {
   const f = await read(file); const counts: Record<string, number> = {}; for (const r of f.records) counts[r.type] = (counts[r.type] ?? 0) + 1;
   const local = await db().rec.bulkGet(f.records.map((r) => r.id)); const pics = await db().photos.bulkGet(f.photos.map((p) => p.id));
   const ses = f.records.filter((r) => r.type === 'session'); let sessions: Awaited<ReturnType<typeof previewBackup>>['sessions'] = [];
@@ -63,7 +63,7 @@ export async function previewBackup(file: Blob): Promise<{ counts: Record<string
     const sets = f.records.filter((r) => r.type === 'set').map((r) => r.data as unknown as SetLog);
     sessions = ses.map((s) => ({ id: s.id, name: localName(String(s.data.name), getLang()), date: String(s.data.date), sets: sets.filter((x) => x.sessionId === s.id).sort((a, b) => a.order - b.order).map((x) => ({ exercise: names.get(x.exerciseId) ?? x.exerciseId, weight: x.weight, load: x.load, reps: repsText(x), certainty: x.certainty, note: x.note })) }));
   }
-  return { counts, invalid: f.invalid, hasProfile: f.records.some((r) => r.type === 'profile'), photos: f.photos.length, alreadyHere: local.filter((r) => r && !r.deleted).length + pics.filter(Boolean).length, title: f.title, sessions };
+  return { counts, invalid: f.invalid, hasProfile: f.records.some((r) => r.type === 'profile'), photos: f.photos.length, alreadyHere: local.filter((r) => r && !r.deleted).length + pics.filter(Boolean).length, title: f.title, adminOnly: f.adminOnly, programs: f.records.filter((r) => r.type === 'program').map((r) => ({ id: r.id, name: String(r.data.name) })), sessions };
 }
 
 /* ---------------------------------------------------------------- restore */
@@ -71,8 +71,8 @@ export async function previewBackup(file: Blob): Promise<{ counts: Record<string
  * What is already here and was edited after the backup was made stays. What was deleted here comes back, because that is
  * what a restore is for. `profile: true` is an explicit choice, so it replaces the profile and settings of a fresh install.
  */
-export async function importBackup(file: Blob, opts: { profile: boolean }): Promise<{ added: number; updated: number; skipped: number; invalid: number }> {
-  const f = await read(file); const out = { added: 0, updated: 0, skipped: 0, invalid: f.invalid }; const writes: Write[] = [];
+export async function importBackup(file: Blob, opts: { profile: boolean; admin?: boolean }): Promise<{ added: number; updated: number; skipped: number; invalid: number }> {
+  const f = await read(file); if (f.adminOnly && !opts.admin) throw new Error(t('הקובץ הזה מיועד לחשבון המנהל בלבד.', 'This file is for the admin account only.')); const out = { added: 0, updated: 0, skipped: 0, invalid: f.invalid }; const writes: Write[] = [];
   const local = await db().rec.bulkGet(f.records.map((r) => r.id));
   const keep = (o: Rec | undefined, r: Valid) => !!o && !o.deleted && !(opts.profile && SINGLETONS.includes(r.type)) && Number(o.hlc.slice(0, 13)) > f.exportedAt;
   f.records.forEach((r, i) => {

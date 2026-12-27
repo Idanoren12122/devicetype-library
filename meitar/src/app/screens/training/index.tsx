@@ -5,15 +5,15 @@ import type { LibraryExercise, Program, ProgramDay, ProgramItem } from '../../..
 import { METHODS } from '../../../shared/content/templates';
 import { prescribe } from '../../../shared/engine/defaults';
 import { fractional, volume } from '../../../shared/engine/analytics';
-import { adaptProgram, generateProgram, itemMinutes, localName } from '../../../shared/engine/planner';
+import { type Split, adaptProgram, generateProgram, itemMinutes, localName } from '../../../shared/engine/planner';
 import type { SetRow } from '../../../shared/engine/util';
 import { useAll, useApp, useByA, useOne } from '../../lib/app';
 import { put, remove, withoutId } from '../../lib/db';
 import { clock, fmtDate, getLang, t, tl } from '../../lib/i18n';
-import { MUSCLE } from '../../lib/names';
+import { MUSCLE, SPLIT } from '../../lib/names';
 import { activateProgram, addProgram, newItem, restoreRevision, saveProgram, startWorkout, uid } from '../../lib/training';
 import { BodyMap } from '../../ui/charts';
-import { Confirm, Field, Forward, Num, NumInput, Page, Section, Seg, Sheet, Stepper, Toggle, toast } from '../../ui/kit';
+import { Chip, Confirm, Field, Forward, Num, NumInput, Page, Section, Seg, Sheet, Stepper, Toggle, toast } from '../../ui/kit';
 import { ExerciseList, ExercisePicker, searchExercises } from '../ExercisePicker';
 import { MachineSheet } from '../MachineSheet';
 import { SourceList } from '../Recommendations';
@@ -39,13 +39,14 @@ function Home() {
 export const fromShared = (s: { name: string; kind: Program['kind']; days: ProgramDay[] }, source: Program['source']): Program => ({ name: s.name, kind: s.kind, active: false, days: s.days.map((d) => ({ ...d, id: uid(), items: d.items.map((i) => ({ ...i, id: uid(), machineId: null, note: '' })) })), revision: 1, origin: source?.kind === 'share' ? 'shared' : 'template', rationale: [], createdAt: Date.now(), source });
 
 function NewProgram({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { profile, library, catalog } = useApp(); const nav = useNavigate(); const [days, setDays] = useState(profile?.daysPerWeek ?? 3); const [min, setMin] = useState(profile?.sessionMinutes ?? 60); const [method, setMethod] = useState('mine'); if (!profile) return null;
+  const { profile, library, catalog } = useApp(); const nav = useNavigate(); const [days, setDays] = useState(profile?.daysPerWeek ?? 3); const [min, setMin] = useState(profile?.sessionMinutes ?? 60); const [method, setMethod] = useState('mine'); const [split, setSplit] = useState<Split>('auto'); if (!profile) return null;
   const go = async (p: Program) => { const id = await addProgram(p); onClose(); nav(`/training/program/${id}`); };
   return <Sheet open={open} onClose={onClose} title={t('תוכנית חדשה', 'New program')}>
     <div className="stack-s"><span className="b">{t('ימים בשבוע', 'Days a week')}</span><Seg label={t('ימים', 'Days')} value={Math.min(6, days)} onChange={setDays} options={[1, 2, 3, 4, 5, 6].map((n) => [n, String(n)])} /></div><div className="stack-s"><span className="b">{t('דקות לאימון', 'Minutes per workout')}</span><Seg label={t('דקות', 'Minutes')} value={min} onChange={setMin} options={[30, 45, 60, 75, 90].map((n) => [n, String(n)])} /></div>
+    <div className="stack-s"><span className="b">{t('איך מחלקים את השבוע', 'How the week is split')}</span><div className="chips">{SPLIT().map(([k, l]) => <Chip key={k} on={split === k} onClick={() => setSplit(k)}>{l}</Chip>)}</div></div>
     <div className="pick"><button aria-pressed={method === 'mine'} onClick={() => setMethod('mine')}>{t('לפי ההגדרות שלי', 'My settings')}</button>{METHODS.map((m) => <button key={m.id} aria-pressed={method === m.id} style={{ display: 'grid', gap: 3 }} onClick={() => setMethod(m.id)}><span>{tl(m.name)}</span><span className="cap">{tl(m.text)}</span></button>)}</div>
     {method !== 'mine' && <SourceList ids={METHODS.find((m) => m.id === method)!.sourceIds} />}
-    <button className="btn primary block" onClick={() => void go({ ...generateProgram({ ...profile, daysPerWeek: days, sessionMinutes: min, principles: method === 'mine' ? profile.principles : METHODS.find((m) => m.id === method)!.principles }, { library, catalog: catalog?.principles, uid, now: Date.now() }), active: false })}>{t('לבנות לי תוכנית', 'Build it for me')}</button>
+    <button className="btn primary block" onClick={() => void go({ ...generateProgram({ ...profile, daysPerWeek: days, sessionMinutes: min, principles: method === 'mine' ? profile.principles : METHODS.find((m) => m.id === method)!.principles }, { split, library, catalog: catalog?.principles, uid, now: Date.now() }), active: false })}>{t('לבנות לי תוכנית', 'Build it for me')}</button>
     <button className="btn block" onClick={() => void go({ name: t('תוכנית שלי', 'My program'), kind: 'custom', active: false, days: [{ id: uid(), name: t('אימון 1', 'Workout 1'), items: [] }], revision: 1, origin: 'manual', rationale: [], createdAt: Date.now(), source: null })}>{t('להתחיל מדף ריק', 'Start from scratch')}</button>
     {!!catalog?.templates.length && <div className="stack-s"><h3>{t('תבניות מוכנות', 'Ready templates')}</h3><div className="list">{catalog.templates.map((x) => <button key={x.id} onClick={() => void go(fromShared(x.program, { kind: 'template', id: x.id, version: x.version }))}><span className="grow"><span className="b">{name(x.program.name)}</span><span className="cap" style={{ display: 'block' }}>{tl(x.description)}</span></span><Forward /></button>)}</div></div>}</Sheet>;
 }

@@ -1,3 +1,5 @@
+import type { Split } from '../../shared/engine/planner';
+import { t } from './i18n';
 import type { Area, Equipment, Goal, L10n, NotifyKind, Pattern, Profile } from '../../shared/model';
 const n = (he: string, en: string): L10n => ({ he, en });
 export { MUSCLE_NAMES as MUSCLE } from '../../shared/content/muscles';
@@ -14,3 +16,4 @@ export const SLOT = { breakfast: n('בוקר', 'Breakfast'), lunch: n('צהרי�
 export const DAYS = [n('א׳', 'Sun'), n('ב׳', 'Mon'), n('ג׳', 'Tue'), n('ד׳', 'Wed'), n('ה׳', 'Thu'), n('ו׳', 'Fri'), n('ש׳', 'Sat')];
 export const PATTERN: Partial<Record<Pattern, L10n>> = { mobility: n('ניידות', 'Mobility') };
 export const CERT = { low: n('ודאות נמוכה', 'Low certainty'), moderate: n('ודאות בינונית', 'Moderate certainty'), high: n('ודאות גבוהה', 'High certainty') } as const;
+export const SPLIT = (): [Split, string][] => [['auto', t('לפי מה שסיפרת', 'From your answers')], ['full_body', t('כל הגוף', 'Full body')], ['upper_lower', t('עליון / תחתון', 'Upper / Lower')], ['ppl', t('דחיפה / משיכה / רגליים', 'Push / Pull / Legs')]];
