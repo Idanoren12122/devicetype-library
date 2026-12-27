@@ -60,7 +60,7 @@ ul, ol { padding: 0; list-style: none; }
 .section { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); } .section > .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-inline: 4px; }
 .chev { color: var(--ink-3); flex: none; } [dir=rtl] .flip { scale: -1 1; }
 .empty { text-align: center; padding: 34px 18px; color: var(--ink-2); display: grid; gap: 14px; justify-items: center; }
-.note { background: var(--accent-soft); border-radius: var(--r-m); padding: 13px 16px; font-size: .9rem; } .note.danger { background: var(--bad-soft); }
+.note { background: var(--accent-soft); border-radius: var(--r-m); padding: 13px 16px; font-size: .9rem; } .note .cap { color: var(--ink-2); } .note.danger { background: var(--bad-soft); }
 
 /* controls */
 .btn { min-height: 50px; padding: 0 22px; border-radius: 999px; font-weight: 640; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface-2); color: var(--ink); transition: scale .2s var(--ease), opacity .2s, background .2s; text-align: center; }

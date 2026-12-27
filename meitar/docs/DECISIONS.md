@@ -1,0 +1,27 @@
+# Decisions
+
+**1. Installable web app, not native.** The project had no existing app to extend.
+
+| | PWA + Cloudflare (chosen) | Expo / React Native | PWA + Supabase |
+|---|---|---|---|
+| Cost to share with friends | Free tier | Apple Developer Program, yearly fee | Free tier; free projects pause when idle |
+| Install | Link → Add to Home Screen | TestFlight / App Store review | Same as chosen |
+| Offline | Full, in our code | Full, in our code | Our code + their auth client |
+| Apple Health, Watch, Live Activities, reliable background timers | No | Yes | No |
+| Upkeep | One codebase, one deploy | Builds, signing, store rules | Two vendors' rules, SQL policies |
+
+The rules engine and data model are plain TypeScript with no browser dependency, so a native client can reuse them.
+
+**2. Local-first records with last-writer-wins plus kept conflicts.** Logging must never wait for a gym's network. Two devices editing the same thing is rare; when it happens both versions are kept and the person chooses. A CRDT would add weight without helping whole-record edits.
+
+**3. Deterministic code decides, the model talks.** Load, rest, volume and calorie maths are tested functions. The AI reads tool results and explains; it cannot write a number the tools did not return.
+
+**4. Parser before AI in the coach.** Set logging in words is instant, free, private and offline. AI is used only for what the parser cannot answer, with consent.
+
+**5. Vision identifies, databases calculate.** A meal photo yields foods, preparation and a portion range. Nutrients come from the label or a food table. Details: `MEAL_EVAL.md`.
+
+**6. Passwords are stretched on the device.** The free Worker tier has too little CPU time for a strong server hash. The server stores a keyed hash of an already stretched value. Details: `ARCHITECTURE.md`.
+
+**7. Machine is part of an exercise's history.** The same number on another stack is not the same load, so histories never mix.
+
+**8. Volume is shown as direct and indirect.** A single blended number hides an assumption.

@@ -108,15 +108,15 @@ describe('nutrition', () => {
   const body = (w: number[], step = 2): BodyMeasure[] => w.map((x, i) => ({ date: addDays('2026-12-07', i * step), weightKg: x, fatPct: null, fatMethod: null, girths: {} }));
   const meals = (k: number, d = 20): Meal[] => Array.from({ length: d }, (_, i) => ({ date: addDays('2026-12-07', i), at: 0, slot: 'lunch', note: '', scanId: null, items: [{ name: 'x', foodId: null, grams: null, source: 'user', estimated: false, unit: 'g', per100: null, sourceId: null, sourceVersion: null, amountSource: 'user', range: null, fraction: 1, preparation: '', macros: { kcal: k, protein: 150, carbs: 200, fat: 80, fiber: null } }] }));
   it('Mifflin–St Jeor', () => expect(bmr(80, 180, 25, 'male')).toBe(1805));
-  it('minors and lean people never get a deficit', () => {
-    const r = initialTarget({ profile: mkProfile({ birthDate: '2010-01-01', bodyGoal: 'lose' }), weightKg: 70, today: TODAY })!; expect(r.minor).toBe(true); expect(r.target.macros.kcal).toBeGreaterThanOrEqual(r.tdee - 10);
+  it('minors get no calculated target at all; lean adults never get a deficit', () => {
+    expect(initialTarget({ profile: mkProfile({ birthDate: '2010-01-01', bodyGoal: 'lose' }), weightKg: 70, today: TODAY })).toBeNull();
     const lean = initialTarget({ profile: mkProfile({ bodyGoal: 'lose' }), weightKg: 58, today: TODAY })!; expect(lean.target.macros.kcal).toBeGreaterThanOrEqual(lean.tdee - 10);
   });
   it('one weigh-in barely moves the trend', () => { const t = weightTrend(body([80, 80, 80, 83])); expect(t.at(-1)!.trend).toBeLessThan(80.7); });
-  it('targets move only on enough data, by a capped step', () => {
+  // The capped step itself is covered in nutrition.test.ts, with days marked complete and the follow-up questions answered.
+  it('a target never moves on thin data or on days nobody marked complete', () => {
     const p = mkProfile(); const cur = { ...initialTarget({ profile: p, weightKg: 80, today: '2026-12-01' })!.target };
-    expect(proposeTarget(p, cur, body([80, 79]), meals(2000), TODAY)).toBeNull();
-    const r = proposeTarget(p, cur, body([80, 80, 80, 80, 80, 80, 80, 80, 80, 80]), meals(3300), TODAY)!; expect(r.target.macros.kcal - cur.macros.kcal).toBe(250);
+    expect(proposeTarget(p, cur, body([80, 79]), meals(2000), TODAY)).toBeNull(); expect(proposeTarget(p, cur, body(Array(10).fill(80)), meals(3300), TODAY)).toBeNull();
   });
 });
 

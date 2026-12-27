@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { fromUnit, getLang, t, toUnit } from '../lib/i18n';
@@ -12,8 +12,11 @@ export function Page({ title, back, action, children }: { title: string; back?: 
 export const Section = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => <section className="section">{(title || action) && <div className="head"><h2>{title}</h2>{action}</div>}{children}</section>;
 
 export function Sheet({ open, onClose, title, children, action }: { open: boolean; onClose: () => void; title: string; children: ReactNode; action?: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null); const id = useId();
+  const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => { if (open) opener.current = document.activeElement as HTMLElement | null; }, [open]);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
+  // The dialog is unmounted on close, so focus has to be handed back by hand.
+  useEffect(() => { if (!open) return; const from = opener.current; return () => { if (from?.isConnected) from.focus({ preventScroll: true }); }; }, [open]);
   if (!open) return null;
   return <dialog ref={ref} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
     <div className="sheet-body"><div className="sheet-head"><h2 id={id}>{title}</h2><div className="row">{action}<button className="icon-btn tint" aria-label={t('סגירה', 'Close')} onClick={onClose}><X size={20} /></button></div></div>{children}</div></dialog>;
