@@ -90,7 +90,7 @@ export function matchExercise(text: string, aliases: Alias[]): { ids: string[]; 
   return { ids, phrase: name, rest: name ? t.replace(new RegExp(`(?<=\\s)(?:ו)?[בהל]{0,2}${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s)`, 'u'), (m) => (m.startsWith('ו') && !name.startsWith('ו') ? 'ו' : ' ')).replace(/\s+/g, ' ').trim() : t.trim() };
 }
 const GENERIC: [string, Muscle[]][] = [
-  ['(?:יד|היד) (?:ה)?קדמית|בייספס|ביספס|biceps?', ['biceps']], ['(?:יד|היד) (?:ה)?אחורית|טרייספס|triceps?', ['triceps']], ['כתף (?:ה)?צידית|כתף צדדית|side delts?', ['side_delts']], ['כתף (?:ה)?אחורית|rear delts?', ['rear_delts']],
+  ['(?:יד|היד) (?:ה)?קדמית|בייספס|ביספס|biceps?', ['biceps']], ['(?:יד|היד) (?:ה)?אחורית|טרייספס|triceps?', ['triceps']], ['כתף (?:ה)?צידית|כתף צדדית|side delts?', ['side_delts']], ['הרחק(?:ת|ות) כתפ(?:יים|ות)|lateral raises?', ['side_delts']], ['כתף (?:ה)?אחורית|rear delts?', ['rear_delts']],
   ['כתף|כתפיים|shoulders?|delts', ['side_delts', 'rear_delts', 'front_delts']], ['חזה (?:ה)?עליון|upper chest', ['chest_upper']], ['חזה|chest', ['chest', 'chest_upper']], ['גב עליון|upper back', ['upper_back']], ['גב תחתון|lower back', ['lower_back']], ['גב|back|lats?', ['lats', 'upper_back']],
   ['ירך אחורית|hamstrings?', ['hamstrings']], ['ארבע ראשי|quads?', ['quads']], ['רגליים|legs?', ['quads', 'hamstrings', 'glutes']], ['ישבן|glutes?', ['glutes']], ['תאומים|calves|calf', ['calves']], ['בטן|abs', ['abs']], ['אמות|forearms?', ['forearms']], ['ידיים|זרועות|arms', ['biceps', 'triceps']],
 ];
@@ -114,7 +114,7 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   const question = isQuestion(input); const plain = normalize(ranges(input).replace(/(\d)\s*\/\s*(?=\d)/g, '$1 ')); const t = clean(input);
 
   if (word('בטל|תבטל|מחק|תמחק|undo|delete last|remove last').test(t) && t.split(' ').length <= 5) return { type: 'undo' };
-  if (word('(?:ה)?(?:תרגיל|אימון) הבא|מה הבא|מה (?:יש לי |עושים |האימון )היום|next (?:exercise|workout)|whats next|whats (?:my workout )?today').test(t)) return { type: 'next' };
+  if (word('(?:ל)?(?:ה)?(?:תרגיל|אימון) הבא|(?:תעבור|תעברי|לעבור|נעבור|עוברים|עובר|עוברת) הלאה|מה הבא|מה (?:יש לי |עושים |האימון )היום|next (?:exercise|workout)|whats next|whats (?:my workout )?today').test(t)) return { type: 'next' };
   if (/^סיימתי(?: להיום)?$/.test(t) || word('סיימתי (?:את )?(?:ה)?אימון|(?:ל)?סיים (?:את )?(?:ה)?אימון|finish (?:the |my )?workout|end (?:the |my )?workout').test(t)) return { type: 'finish' };
   if (word('(?:תתחילי?|התחל|התחילי) (?:את )?(?:ה)?אימון|(?:יאללה|בואי?|קדימה) (?:נתחיל|מתחילים|מתחיל|מתחילה)|להתחיל (?:את )?(?:ה)?אימון|מתחילים? אימון|בוא נתחיל|start (?:the |my |a )?workout').test(t)) return { type: 'start' };
 
@@ -257,7 +257,7 @@ function corrections(input: string, aliases: Alias[]): Fix[] | null {
     const f = found[i]!; const text = nameFirst ? s.slice(i ? found[i - 1]!.index! + found[i - 1]![0].length : 0, f.index) : s.slice(f.index! + f[0].length, found[i + 1]?.index ?? s.length);
     const x = target(text, aliases); if (!x.ids.length && !x.muscles.length) return null;
     const lb = f[2] === ' lb'; const reps = f[3] ? setSpec(f[3])?.reps ?? null : null;
-    out.push({ ids: x.ids, muscles: x.muscles, name: text.replace(/^(?:ו )?(?:[בל] )?|(?: ו)$/gu, '').trim(), amount: lb ? Math.round(+f[1]! * LB * 100) / 100 : +f[1]!, unit: f[2] ? (/kg|lb/.test(f[2]) ? 'kg' : 'reps') : reps !== null ? 'kg' : null, reps });
+    out.push({ ids: x.ids, muscles: x.muscles, name: text.trim().replace(/^(?:ו )?(?:[בל] )?|(?: ו)$/gu, '').trim(), amount: lb ? Math.round(+f[1]! * LB * 100) / 100 : +f[1]!, unit: f[2] ? (/kg|lb/.test(f[2]) ? 'kg' : 'reps') : reps !== null ? 'kg' : null, reps });
   }
   return out;
 }
@@ -280,16 +280,24 @@ export function portions(input: string): Part[] | null {
   return shares && parts.length ? parts : null;
 }
 
+const FOOD_NUM: [string, string][] = [['שלושת רבעי|שלושה רבעים|three quarters(?: of)?', '0.75'], ['חצי|half(?: an?| of)?', '0.5'], ['רבע|(?:a )?quarter(?: of)?(?: an?)?', '0.25'], ['אחת|אחד|one', '1'], ['שתי|שני|שתיים|שניים|two', '2'], ['שלוש|שלושה|שלושת|three', '3'], ['ארבע|ארבעה|ארבעת|four', '4'], ['חמש|חמישה|five', '5'], ['שש|שישה|six', '6'], ['שבע|שבעה|seven', '7'], ['שמונה|eight', '8'], ['תשע|תשעה|nine', '9'], ['עשר|עשרה|ten', '10']];
+const FOOD_UNIT = 'כוסות|כוס|כפות|כף|כפיות|כפית|פרוסות|פרוסה|יחידות|יחידה|גביע|מנות|מנה|cups?|tbsp|tsp|slices?|pieces?|servings?';
+/** Everyday words that begin with the letter vav, so "and" is not cut out of them. */
+const VAV_WORDS = 'וופל|ופל|וניל|ויטמין|ורוד|ויסקי|וודקה|ודקה|ווק|וינר';
 /** "200 גרם חזה עוף ו-2 ביצים" → structured items. Values come later from a food database, never from here. */
 export function parseFood(input: string): { name: string; grams: number | null; count: number | null; unit: string | null }[] {
-  const s = input.toLowerCase().replace(/[״”"]/g, '"').replace(/(\d),(\d)/g, '$1.$2').replace(new RegExp(`${B}(?:היום|אכלתי|שתיתי|i|ate|had|drank|today|בצהריים|בערב|בבוקר|עכשיו|now)${E}`, 'gu'), ' ');
-  return s.split(/,|\n|\+|\s(?:and|with|עם)\s|\sו-?(?=\d|חצי)|\sוגם\s/u).flatMap((part) => {
+  const s = input.toLowerCase().replace(/[״”"]/g, '"').replace(/(\d),(\d)/g, '$1.$2').replace(new RegExp(`${B}(?:היום|אכלתי|שתיתי|i|ate|had|drank|today|בצהריים|בערב|בבוקר|עכשיו|now)${E}`, 'gu'), ' ')
+    // "כוס וחצי אורז", "פיתה וחצי": the half belongs to the word before it.
+    .replace(new RegExp(`${B}(\\d+ )?(${FOOD_UNIT}) וחצי${E}`, 'gu'), (_, n: string | undefined, u: string) => `${(n ? +n : 1) + 0.5} ${u}`).replace(/(?<=^|[,\n+]|\s(?:עם|and|with)\s)\s*(\d+ )?([\p{L}]+) וחצי(?=\s*(?:$|[,\n+]|\s(?:עם|with)\s|\sו))/gu, (_, n: string | undefined, w: string) => ` ${(n ? +n : 1) + 0.5} ${w}`);
+  return s.split(new RegExp(`,|\\n|\\+|\\s(?:and|with|עם)\\s|\\sוגם\\s|\\s(?!${VAV_WORDS})ו-?(?=\\d|[א-ת]{2})`, 'u')).flatMap((part) => {
     let p = part.trim().replace(/^ו-?(?=\d)/, ''); if (!p) return [];
+    for (const [re, v] of FOOD_NUM) { const lead = new RegExp(`^(?:${re})(?=\\s)`, 'u'); if (lead.test(p)) { p = p.replace(lead, v); break; } }
+    p = p.replace(/^(\S+(?: \S+)?) (?:אחת|אחד)$/u, '1 $1');
     let grams: number | null = null, count: number | null = null, unit: string | null = null;
     let m = p.match(/(\d+(?:\.\d+)?)\s*(?:גרם|גר'?|ג'|grams?|gr?|מ"ל|מל|ml)(?![\p{L}])/u);
     if (m) { grams = +m[1]!; p = p.replace(m[0], ' '); }
-    else if ((m = p.match(/^(\d+(?:\.\d+)?|חצי|half)\s+/u))) { count = m[1] === 'חצי' || m[1] === 'half' ? 0.5 : +m[1]!; p = p.replace(m[0], ''); }
-    const u = p.match(/^(כוסות|כוס|כפות|כף|כפיות|כפית|פרוסות|פרוסה|יחידות|יחידה|גביע|מנות|מנה|cups?|tbsp|tsp|slices?|pieces?|servings?)\s+/u); if (u) { unit = u[1]!; p = p.replace(u[0], ''); count ??= 1; }
+    else if ((m = p.match(/^(\d+(?:\.\d+)?)\s+/u))) { count = +m[1]!; p = p.replace(m[0], ''); }
+    const u = p.match(new RegExp(`^(${FOOD_UNIT})\\s+`, 'u')); if (u) { unit = u[1]!; p = p.replace(u[0], ''); count ??= 1; }
     const name = p.replace(/\s+/g, ' ').replace(/^(?:של|of|a|an)\s+/u, '').trim();
     return name.length >= 2 ? [{ name, grams, count, unit }] : [];
   });

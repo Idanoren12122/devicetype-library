@@ -9,7 +9,7 @@ import { clock, getLang, num, t, tl, toUnit, unitName, wNum } from '../../lib/i1
 import { BODYGOAL, GOAL } from '../../lib/names';
 import { Num, Page, Seg } from '../../ui/kit';
 import type { MarkLine } from './charts';
-import { type Data, type Period, type Track, type Trend, analyze, goalChanges } from './model';
+import { type Data, MIN_DAYS, MIN_POINTS, type Period, type Track, type Trend, analyze, goalChanges } from './model';
 
 /* The last result is kept, so moving between these screens is instant while a fresh one is computed. */
 let cached: Data | null = null;
@@ -39,7 +39,7 @@ export const setLabel = (x: Pick<Track, 'load'>, s: { weight: number | null; rep
 
 export const STATUS = () => ({ up: t('עולה', 'Improving'), flat: t('יציב', 'Steady'), down: t('יורד', 'Declining'), insufficient: t('מוקדם לומר', 'Too early') });
 export function Change({ x, tr }: { x: Pick<Track, 'metric'>; tr: Trend }) {
-  if (tr.status === 'insufficient') return <span className="pg-chg cap">{t(`${tr.n} מתוך 4`, `${tr.n} of 4`)}</span>; const I = tr.status === 'up' ? ArrowUpRight : tr.status === 'down' ? ArrowDownRight : ArrowRight;
+  if (tr.status === 'insufficient') return <span className="pg-chg cap">{tr.n >= MIN_POINTS ? t(`${tr.days} מתוך ${MIN_DAYS} ימים`, `${tr.days} of ${MIN_DAYS} days`) : t(`${tr.n} מתוך ${MIN_POINTS}`, `${tr.n} of ${MIN_POINTS}`)}</span>; const I = tr.status === 'up' ? ArrowUpRight : tr.status === 'down' ? ArrowDownRight : ArrowRight;
   return <span className={`pg-chg${tr.status === 'up' ? ' good' : tr.status === 'down' ? ' warn' : ' sub'}`}><I size={15} aria-hidden /><span className="sr">{STATUS()[tr.status]} </span><Num>{signed(tr.change)}{x.metric === 'e1rm' ? '%' : ''}</Num></span>;
 }
 

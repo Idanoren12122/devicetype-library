@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type Hypothesis, isPlateau } from '../../../shared/engine/analytics';
+import { type Hypothesis, current, isPlateau } from '../../../shared/engine/analytics';
 import { daysBetween, median } from '../../../shared/engine/util';
 import { loadLibrary, useApp } from '../../lib/app';
 import { clock, fmtDate, num, t, tl, toUnit, unitName, w, wNum } from '../../lib/i18n';
@@ -9,18 +9,18 @@ import { plateauReasons } from '../../lib/insights';
 import { Chip, Forward, Num, Page, Section, Sheet } from '../../ui/kit';
 import { type MarkLine, TimeChart } from './charts';
 import { Big, Missing, PeriodBar, STATUS, metricUnit, metricVal, setLabel, signed, trackName, useGoalMarks, useLog, usePeriod } from './data';
-import { MIN_DAYS, MIN_POINTS, type Track, periodStart, trendOf, trendStart } from './model';
+import { MIN_DAYS, MIN_POINTS, type Track, periodStart, trendFrom, trendOf } from './model';
 import { TrackRow, judge } from './Overview';
 
 export function Strength() {
-  const d = useLog(); const [p, setP] = usePeriod(); const j = useMemo(() => judge(d, p), [d, p]); const from = trendStart(p, d.today, d.first), start = periodStart(p, d.today, d.first); const old = d.tracks.filter((x) => x.last < start); const S = STATUS();
+  const d = useLog(); const [p, setP] = usePeriod(); const j = useMemo(() => judge(d, p), [d, p]); const start = periodStart(p, d.today, d.first); const old = d.tracks.filter((x) => x.last < start); const S = STATUS();
   const hint = { up: '', flat: t('השינוי קטן מהתנודה הרגילה בין אימונים.', 'The change is smaller than the usual session-to-session wobble.'), down: t('כדאי להיכנס ולבדוק מה השתנה.', 'Worth opening to see what changed.'), insufficient: t(`צריך ${MIN_POINTS} אימונים לאורך ${MIN_DAYS} ימים.`, `Needs ${MIN_POINTS} sessions over ${MIN_DAYS} days.`) };
   const recs = [...d.events].reverse().filter((e) => e.date >= start);
-  return <Page title={t('כוח לפי תרגיל', 'Strength by exercise')} back="/progress"><PeriodBar value={p} onChange={setP} />{(p === 'week' || p === 'month') && <p className="cap" style={{ paddingInline: 4 }}>{t('תקופה קצרה לא מספיקה כדי לשפוט כוח, לכן המגמה כאן היא של שלושה חודשים.', 'A short period can’t settle strength, so the trend here covers three months.')}</p>}
-    {(['down', 'up', 'flat', 'insufficient'] as const).map((k) => j[k].length > 0 && <Section key={k} title={S[k]}>{hint[k] && <p className="sub" style={{ paddingInline: 4 }}>{hint[k]}</p>}<div className="list">{j[k].map((q) => <TrackRow key={q.x.key} {...q} from={from} />)}</div></Section>)}
+  return <Page title={t('כוח לפי תרגיל', 'Strength by exercise')} back="/progress"><PeriodBar value={p} onChange={setP} /><p className="cap" style={{ paddingInline: 4 }}>{t('המגמה תמיד לפי שלושת החודשים האחרונים של כל תרגיל, כדי שהתשובה לא תשתנה ממסך למסך.', 'The trend always covers each exercise’s latest three months, so the answer is the same on every screen.')}</p>
+    {(['down', 'up', 'flat', 'insufficient'] as const).map((k) => j[k].length > 0 && <Section key={k} title={S[k]}>{hint[k] && <p className="sub" style={{ paddingInline: 4 }}>{hint[k]}</p>}<div className="list">{j[k].map((q) => <TrackRow key={q.x.key} {...q} />)}</div></Section>)}
     {!d.tracks.some((x) => x.last >= start) && <Missing>{t('אין אימונים מתועדים בתקופה הזאת.', 'No workouts logged in this period.')}</Missing>}
     {recs.length > 0 && <Section title={t('שיאים בתקופה', 'Records in this period')}><div className="list">{recs.slice(0, 12).map((e) => { const x = d.byKey.get(e.key)!; return <Link key={e.key + e.sessionId} to={`/session/${e.sessionId}`}><span className="grow"><span className="b">{trackName(x)}</span><span className="cap" style={{ display: 'block' }}>{fmtDate(e.date)} · {t('קודם', 'before')} <Num>{setLabel(x, e.before)}</Num></span></span><Num className="b">{setLabel(x, e)}</Num></Link>; })}</div>{recs.length > 12 && <p className="cap" style={{ paddingInline: 4 }}>{t(`ועוד ${recs.length - 12}. כל השיאים מופיעים בדף התרגיל.`, `And ${recs.length - 12} more. Every record is on its exercise page.`)}</p>}</Section>}
-    {old.length > 0 && <Section title={t('לא בוצעו בתקופה', 'Not trained in this period')}><div className="list">{old.slice(0, 40).map((x) => <TrackRow key={x.key} x={x} tr={trendOf(x, x.first)} from={x.first} />)}</div></Section>}
+    {old.length > 0 && <Section title={t('לא בוצעו בתקופה', 'Not trained in this period')}><div className="list">{old.slice(0, 40).map((x) => <TrackRow key={x.key} x={x} tr={trendOf(x)} />)}</div></Section>}
   </Page>;
 }
 
@@ -48,12 +48,12 @@ function SetBySet({ x }: { x: Track }) {
 
 export function ExerciseTrend() {
   const d = useLog(); const { id = '' } = useParams(); const [q, setQ] = useSearchParams(); const { ex } = useApp(); const [p, setP] = usePeriod(); const goals = useGoalMarks('training'); const [why, setWhy] = useState(false);
-  const mine = d.tracks.filter((x) => x.ex.id === id); const m = q.get('m'); const x = mine.find((y) => y.machineId === m) ?? mine[0]; const e = ex(id);
+  const mine = d.tracks.filter((x) => x.ex.id === id); const m = q.get('m'); const x = mine.find((y) => y.machineId === m) ?? current(mine); const e = ex(id);
   if (!x) return <Page title={e ? tl(e.name) : t('תרגיל', 'Exercise')} back><Missing to={e ? `/exercise/${id}` : '/progress/strength'} action={e ? t('להוראות התרגיל', 'Exercise instructions') : t('לכל התרגילים', 'All exercises')}>{t('עדיין אין סטי עבודה בתרגיל הזה.', 'No work sets logged for this exercise yet.')}</Missing></Page>;
-  const from = periodStart(p, d.today, d.first), ts = trendStart(p, d.today, d.first); const tr = trendOf(x, ts); const shown = x.pts.filter((k) => k.date >= from); const U = metricUnit(x);
+  const from = periodStart(p, d.today, d.first), ts = trendFrom(x); const tr = trendOf(x); const shown = x.pts.filter((k) => k.date >= from); const U = metricUnit(x);
   // When the machine changed, the earlier line belongs to another history.
   const all = mine.flatMap((y) => y.hist.map((h) => ({ at: h.at, date: h.date, y }))).sort((a, b) => a.at - b.at); const swaps: MarkLine[] = all.flatMap((h, i) => { const b = all[i - 1]; return b && b.y !== h.y && h.y === x ? [{ date: h.date, label: t(`חזרה מ${b.y.machine ? `-${b.y.machine}` : 'גרסה אחרת'}`, `back from ${b.y.machine ?? 'another variation'}`) }] : b && b.y !== h.y && b.y === x ? [{ date: h.date, label: t(`מעבר ל${h.y.machine ? `-${h.y.machine}` : 'גרסה אחרת'}`, `switched to ${h.y.machine ?? 'another variation'}`) }] : []; }).slice(-4);
-  const verdict = tr.status === 'insufficient' ? t(`יש ${tr.n} אימונים להשוואה. צריך ${MIN_POINTS} לאורך שבועיים.`, `${tr.n} comparable sessions so far. It takes ${MIN_POINTS} over two weeks.`) : tr.status === 'up' ? t('כן, הרמה עולה', 'Yes, your level is rising') : tr.status === 'down' ? t('לא כרגע, יש ירידה', 'Not right now, it’s declining') : t('יציב. השינוי בתוך התנודה הרגילה', 'Steady. The change is within normal wobble');
+  const verdict = tr.status === 'insufficient' ? (tr.n >= MIN_POINTS ? t(`יש מספיק אימונים, אבל רק לאורך ${tr.days} ימים. צריך שבועיים.`, `Enough sessions, but over only ${tr.days} days. It takes two weeks.`) : t(`יש ${tr.n} אימונים להשוואה. צריך ${MIN_POINTS} לאורך שבועיים.`, `${tr.n} comparable sessions so far. It takes ${MIN_POINTS} over two weeks.`)) : tr.status === 'up' ? t('כן, הרמה עולה', 'Yes, your level is rising') : tr.status === 'down' ? t('לא כרגע, יש ירידה', 'Not right now, it’s declining') : t('יציב. השינוי בתוך התנודה הרגילה', 'Steady. The change is within normal wobble');
   const r = x.records; const reps = [...r.repsAt].sort((a, b) => b[0] - a[0]); const rest = d.rests.filter((s) => s.exerciseId === id && s.date >= ts).map((s) => s.sec); const unsure = x.hist.some((h) => h.sets.some((s) => s.certainty !== 'exact' || s.weight === null)); const est = r.bestE1rm;
   return <Page title={tl(x.ex.name)} back>
     {mine.length > 1 && <div className="stack-s"><div className="chips scroll" role="group" aria-label={t('מכונה', 'Machine')}>{mine.map((y) => <Chip key={y.key} on={y === x} onClick={() => setQ(y.machineId ? { m: y.machineId } : {}, { replace: true })}>{y.machine ?? t('כללי', 'General')}</Chip>)}</div><p className="cap">{t('כל מכונה נמדדת לבד. 60 ק״ג באחת אינם 60 ק״ג באחרת.', 'Each machine is measured on its own. 60 kg on one isn’t 60 kg on another.')}</p></div>}
@@ -61,7 +61,7 @@ export function ExerciseTrend() {
     <Section title={t('האם אני מתחזק בתרגיל הזה?', 'Am I getting stronger here?')}><div className="card stack"><div><p className="pg-big">{verdict}</p>{tr.status !== 'insufficient' && <p className="sub"><Num>{signed(tr.change)}{x.metric === 'e1rm' ? '%' : ''}</Num>{x.metric !== 'e1rm' && ` ${U}`} {t(`לאורך ${tr.days} ימים, ${tr.n} אימונים`, `over ${tr.days} days, ${tr.n} sessions`)}</p>}</div>
       {shown.length ? <TimeChart from={from} to={d.today} unit={U} maxGap={45} marks={[...goals, ...swaps].sort((a, b) => a.date.localeCompare(b.date))} dec={1} fmt={(y) => `${metricVal(x, y)}${x.metric === 'seconds' ? '' : ` ${U}`}`} summary={`${tl(x.ex.name)}: ${verdict}`} series={[{ name: x.metric === 'e1rm' ? t('1RM משוער', 'Estimated 1RM') : U, pts: shown.map((k) => ({ date: k.date, y: x.metric === 'e1rm' ? toUnit(k.y) : k.y, hollow: k.hollow, label: x.metric === 'e1rm' ? `${setLabel(x, k.set)}  ≈ ${metricVal(x, k.y)}` : setLabel(x, k.set) })) }]} /> : <p className="sub">{t('אין אימונים להשוואה בתקופה הזאת.', 'No comparable sessions in this period.')}</p>}
       <button className="link" style={{ justifySelf: 'start' }} onClick={() => setWhy(true)}>{t('מה בדיוק נמדד כאן?', 'What exactly is measured?')}</button></div></Section>
-    {isPlateau(x.hist) && <Plateau x={x} />}
+    {isPlateau(x.hist, x.metric !== 'e1rm') && <Plateau x={x} />}
     <SetBySet x={x} />
     <Section title={t('מה השיאים שלי?', 'What are my bests?')}>{r.heaviest ? <div className="card stack"><div className="pg-stats"><Big v={setLabel(x, r.heaviest)} label={`${x.metric === 'reps' ? t('הסט הטוב ביותר', 'Best set') : t('הכבד ביותר', 'Heaviest')} · ${fmtDate(r.heaviest.date)}`} />{est && x.metric === 'e1rm' && <Big v={num(toUnit(est.value), 1)} unit={unitName()} label={`${t('1RM משוער', 'Estimated 1RM')} · ${fmtDate(est.date)}`} />}</div>
       <details><summary className="link">{t('הכי הרבה חזרות בכל משקל', 'Most reps at each load')}</summary><table className="tbl"><tbody>{reps.slice(0, 30).map(([kg, v]) => <tr key={kg}><td><bdi>{x.load === 'bodyweight' && !kg ? t('משקל גוף', 'Bodyweight') : w(kg)}</bdi></td><td><Num className="b">{v.reps}</Num></td><td className="cap" style={{ textAlign: 'end' }}>{fmtDate(v.date, { day: 'numeric', month: 'short', year: '2-digit' })}</td></tr>)}</tbody></table></details>{unsure && <p className="cap">{t('סטים במשקל משוער או לא ידוע לא נספרים כשיא.', 'Sets with an estimated or unknown load don’t count as records.')}</p>}</div> : <Missing>{t('אין עדיין סט עם משקל מאומת. אפשר לאמת משקל דרך עריכת הסט באימון.', 'No set with a confirmed load yet. Confirm one by editing the set in its workout.')}</Missing>}</Section>

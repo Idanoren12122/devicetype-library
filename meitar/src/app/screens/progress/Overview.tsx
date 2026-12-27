@@ -7,24 +7,24 @@ import { t } from '../../lib/i18n';
 import { Forward, Num, Page, Section } from '../../ui/kit';
 import { Spark } from './charts';
 import { Change, PeriodBar, STATUS, TrackName, trackPath, useLog, usePeriod } from './data';
-import { type Data, type Period, type Track, type Trend, periodStart, trendOf, trendStart } from './model';
+import { type Data, type Period, type Track, type Trend, periodStart, trendFrom, trendOf } from './model';
 import { VolumeGlance } from './Volume';
 
 export interface Judged { x: Track; tr: Trend }
 /** Exercises trained in the period, each with its trend. */
 export function judge(d: Data, p: Period): Record<Trend['status'], Judged[]> {
-  const from = periodStart(p, d.today, d.first), ts = trendStart(p, d.today, d.first); const out: Record<Trend['status'], Judged[]> = { up: [], flat: [], down: [], insufficient: [] };
-  for (const x of d.tracks) if (x.last >= from) { const tr = trendOf(x, ts); out[tr.status].push({ x, tr }); }
+  const from = periodStart(p, d.today, d.first); const out: Record<Trend['status'], Judged[]> = { up: [], flat: [], down: [], insufficient: [] };
+  for (const x of d.tracks) if (x.last >= from) { const tr = trendOf(x); out[tr.status].push({ x, tr }); }
   const size = (j: Judged) => Math.abs(j.tr.change); for (const k of ['up', 'down'] as const) out[k].sort((a, b) => size(b) - size(a)); return out;
 }
 export function Tally({ j }: { j: ReturnType<typeof judge> }) {
   const S = STATUS(); const k = (['up', 'flat', 'down'] as const).filter((x) => j[x].length); if (!k.length) return null;
   return <div className="stack-s"><div className="pg-tally" aria-hidden>{k.map((x) => <i key={x} className={x} style={{ flex: j[x].length }} />)}</div><div className="row wrap sub" style={{ gap: '2px 16px' }}>{(['up', 'flat', 'down'] as const).map((x) => <span key={x}><Num className="b">{j[x].length}</Num> {S[x]}</span>)}</div></div>;
 }
-export const TrackRow = ({ x, tr, from }: Judged & { from: string }) => <Link to={trackPath(x)}><span className="grow"><TrackName x={x} /></span><Spark ys={x.pts.filter((p) => p.date >= from).map((p) => p.y)} hue={tr.status === 'down' ? 'var(--s2)' : 'var(--s1)'} /><Change x={x} tr={tr} /></Link>;
+export const TrackRow = ({ x, tr }: Judged) => <Link to={trackPath(x)}><span className="grow"><TrackName x={x} /></span><Spark ys={x.pts.filter((p) => p.date >= trendFrom(x)).map((p) => p.y)} hue={tr.status === 'down' ? 'var(--s2)' : 'var(--s1)'} /><Change x={x} tr={tr} /></Link>;
 
 export default function Overview() {
-  const d = useLog(); const { prefs, profile } = useApp(); const nav = useNavigate(); const [p, setP] = usePeriod(); const j = useMemo(() => judge(d, p), [d, p]); const from = trendStart(p, d.today, d.first);
+  const d = useLog(); const { prefs, profile } = useApp(); const nav = useNavigate(); const [p, setP] = usePeriod(); const j = useMemo(() => judge(d, p), [d, p]);
   const week = weekStart(d.today); const done = d.sessions.filter((s) => s.date >= week).length, best = d.events.filter((e) => e.date >= week).length;
   const head = <Link to="/history" className="icon-btn tint" aria-label={t('היסטוריית אימונים', 'Workout history')}><HistoryIcon size={21} /></Link>;
   const row = (to: string, I: LucideIcon, label: string, hint: string) => <Link to={to} key={to}><I size={20} className="acc" aria-hidden /><span className="grow"><span className="b">{label}</span><span className="cap" style={{ display: 'block' }}>{hint}</span></span><Forward /></Link>;
@@ -45,7 +45,7 @@ export default function Overview() {
     <Link to="/progress/week" className="card row between" style={{ color: 'inherit' }}><span className="grow"><span className="b">{t('הסיכום השבועי', 'Weekly summary')}</span><span className="sub" style={{ display: 'block' }}><Num>{done}{profile ? ` / ${profile.daysPerWeek}` : ''}</Num> {t('אימונים', 'workouts')}{best > 0 && <> · <Num>{best}</Num> {best === 1 ? t('שיא', 'record') : t('שיאים', 'records')}</>}</span></span><Forward /></Link>
     <PeriodBar value={p} onChange={setP} />
     <Section title={t('האם אני מתחזק?', 'Am I getting stronger?')}><div className="card stack"><p className="pg-big">{verdict}</p><Tally j={j} />{!count && <p className="sub">{t('צריך ארבעה אימונים של אותו תרגיל באותה מכונה, לאורך שבועיים לפחות.', 'It takes four sessions of the same exercise on the same machine, over two weeks or more.')}</p>}</div>
-      {top.length > 0 && <div className="list">{top.map((q) => <TrackRow key={q.x.key} {...q} from={from} />)}</div>}
+      {top.length > 0 && <div className="list">{top.map((q) => <TrackRow key={q.x.key} {...q} />)}</div>}
       <Link className="link" style={{ paddingInline: 4 }} to="/progress/strength">{t('כל התרגילים והשיאים', 'All exercises and records')} <Forward /></Link></Section>
     <VolumeGlance period={p} />
     {more}

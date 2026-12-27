@@ -1,10 +1,11 @@
 import type { L10n, LibraryExercise, Muscle, NutritionTarget, Profile, Recommendation, Session, WithId } from '../model';
-import { type Hypothesis, best, fractional, isPlateau, lastTrained, trend, volume } from './analytics';
+import { type Hypothesis, best, fractional, isPlateau, lastTrained, series, trend, volume } from './analytics';
 import { prescribe } from './defaults';
 import { adviseLoad } from './progression';
 import { type Exposure, L, type SetRow, addDays, daysBetween, round1, toDate } from './util';
 import type { TargetProposal } from './nutrition';
 import { REFS } from '../content/refs';
+import { byReps } from '../content/flags';
 import { MUSCLE_NAMES as NAMES } from '../content/muscles';
 
 type Rec = Recommendation; type New = Omit<Rec, 'status' | 'respondedAt' | 'outcome' | 'createdAt'>;
@@ -23,12 +24,12 @@ export function loadRecommendation(e: ExerciseHistory, plan: { sets: number; rep
     alternatives: [L('להישאר במשקל ולהוסיף חזרה', 'Keep the load and add a rep')], baseline: { weight: from, repMin: plan.repMin, target: a.weight } });
 }
 /** From the day the best was first reached to the last workout. */
-export function daysSinceBest(hist: Exposure[]): number {
-  const v = hist.map((e) => ({ date: e.date, v: best(e)?.e1rm ?? 0 })); const top = Math.max(0, ...v.map((x) => x.v)); const first = v.filter((x) => x.v * 1.005 >= top).at(-1);
+export function daysSinceBest(hist: Exposure[], reps = false): number {
+  const v = series(hist, reps).pts; const top = Math.max(0, ...v.map((x) => x.y)); const first = v.find((x) => x.y * 1.005 >= top);
   return first && hist[0] ? daysBetween(first.date, hist[0].date) : 0;
 }
 export function plateauRecommendation(e: ExerciseHistory, why: Hypothesis[]): New | null {
-  if (!isPlateau(e.hist)) return null; const n = label(e); const tr = trend(e.hist); const since = daysSinceBest(e.hist); const top = why.filter((h) => h.support === 'supported' && h.key !== 'noise');
+  const reps = byReps(e.ex); if (!isPlateau(e.hist, reps)) return null; const n = label(e); const tr = trend(e.hist, reps); const since = daysSinceBest(e.hist, reps); const top = why.filter((h) => h.support === 'supported' && h.key !== 'noise');
   return base({ kind: 'plateau', key: `plateau:${e.ex.id}:${e.machineId ?? ''}`, title: L(`${n.he}: אין שיא חדש ${since} ימים`, `${n.en}: no new best in ${since} days`),
     reason: top.length ? L(`הסבר אפשרי שנתמך בנתונים: ${top.map((h) => h.title.he).join(', ')}.`, `Possible explanation supported by your data: ${top.map((h) => h.title.en).join(', ')}.`) : L('לא נמצא הסבר ברור בנתונים. ייתכן שזו תנודה רגילה, ולכן אין סיבה לשנות תוכנית כבר עכשיו.', 'Your data shows no clear explanation. It may be normal fluctuation, so there is no reason to change the plan yet.'),
     data: [{ label: L('אימונים להשוואה', 'Comparable sessions'), value: String(tr.n) }, { label: L('מגמה שבועית', 'Weekly trend'), value: `${tr.pctPerWeek ?? 0}%` }, ...why.filter((h) => h.support !== 'unknown').slice(0, 5).map((h) => ({ label: h.title, value: h.support === 'supported' ? '✓' : '–' }))],

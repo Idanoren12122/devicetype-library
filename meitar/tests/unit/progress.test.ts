@@ -17,9 +17,9 @@ describe('tracks', () => {
   it('bodyweight counts reps, only at the current load', () => { const d = mk([['2026-12-01', [{ weight: 0, reps: 12 }]], ['2026-12-04', [{ weight: 10, reps: 6 }]], ['2026-12-08', [{ weight: 10, reps: 7 }]], ['2026-12-12', [{ weight: 10, reps: 8 }]]].map(([a, l]) => [a, (l as object[]).map((s) => ({ ...s, exerciseId: BW, load: 'bodyweight' }))]) as never); const t = d.tracks[0]!; expect(t.metric).toBe('reps'); expect(t.atLoad).toBe(10); expect(t.pts.map((p) => p.y)).toEqual([6, 7, 8]); });
 });
 describe('trend', () => {
-  it('needs four sessions over two weeks', () => { expect(trendOf(run([100, 105, 110]).tracks[0]!, '2026-01-01').status).toBe('insufficient'); expect(trendOf(run([100, 105, 110, 115]).tracks[0]!, '2026-01-01').status).toBe('up'); });
-  it('wobble is steady, a slide is a decline', () => { expect(trendOf(run([100, 104, 99, 103, 98, 102, 101]).tracks[0]!, '2026-01-01').status).toBe('flat'); expect(trendOf(run([110, 108, 106, 103, 101]).tracks[0]!, '2026-01-01').status).toBe('down'); });
-  it('one bad day can’t turn a steady line into a decline', () => expect(trendOf(run([100, 100, 100, 100, 100, 100, 80]).tracks[0]!, '2026-01-01').status).toBe('flat'));
+  it('needs four sessions over two weeks', () => { expect(trendOf(run([100, 105, 110]).tracks[0]!).status).toBe('insufficient'); expect(trendOf(run([100, 105, 110, 115]).tracks[0]!).status).toBe('up'); });
+  it('wobble is steady, a slide is a decline', () => { expect(trendOf(run([100, 104, 99, 103, 98, 102, 101]).tracks[0]!).status).toBe('flat'); expect(trendOf(run([110, 108, 106, 103, 101]).tracks[0]!).status).toBe('down'); });
+  it('one bad day can’t turn a steady line into a decline', () => expect(trendOf(run([100, 100, 100, 100, 100, 100, 80]).tracks[0]!).status).toBe('flat'));
 });
 describe('records', () => {
   it('the first session is a baseline, not a record', () => { const d = mk([['2026-12-01', [{ weight: 100, reps: 5 }]], ['2026-12-05', [{ weight: 100, reps: 6 }, { weight: 100, reps: 6 }]], ['2026-12-09', [{ weight: 100, reps: 6 }]]]); expect(recordEvents('k', d.tracks[0]!.hist)).toEqual([{ date: '2026-12-05', sessionId: 'S1', key: 'k', kind: 'e1rm', weight: 100, reps: 6, before: { weight: 100, reps: 5 } }]); });

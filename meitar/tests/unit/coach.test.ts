@@ -235,3 +235,19 @@ describe('everyday phrasing', () => {
   });
   it('what to improve without data says what is missing and invents nothing', async () => { const r = await say('מה כדאי לשפר?'); expect(r.text).toMatch(/אין מספיק נתונים/); expect(r.text).toMatch(/צריך 4 אימונים/); expect(r.text).not.toMatch(/%/); });
 });
+
+describe('gaps found by the coverage review', () => {
+  it('a set without a name does not land on the previous exercise while the coach waits for one', async () => {
+    await begin('leg-press', 'machine-curl'); for (let i = 0; i < 3; i++) await say('115 ל־5'); const r = await say('שש חזרות'); expect(r.text).toMatch(/לאיזה תרגיל/); const again = await say('שש שוב'); expect(again.text).toMatch(/לאיזה מהם/); expect(await sets()).toHaveLength(3);
+    await pick(/בייספס|יד קדמית|כפיפת/); const l = await sets(); expect(l).toHaveLength(4); expect(l[3]).toMatchObject({ exerciseId: 'machine-curl', reps: 6 });
+  });
+  it.each(['לתרגיל הבא', 'תעבור לתרגיל הבא', 'נעבור הלאה'])('%s offers to move on, and only a tap moves', async (x) => {
+    await begin('leg-press', 'machine-curl'); await say('115 ל־5'); const r = await say(x); expect(r.text).toMatch(/נשאר עוד בלחיצת רגליים \(1\/3\)/); expect((await activeSession())!.items[0]!.skipped).toBeFalsy(); await pick(/לעבור/); expect((await activeSession())!.items[0]!.skipped).toBe(true); expect(await sets()).toHaveLength(1);
+  });
+  it('a correction for sets that do not exist names the exercise cleanly', async () => { await begin('leg-press'); await say('115 ל־5'); const r = await say('לא, 70 ביד קדמית ו־45 בכתף'); expect(r.text).toMatch(/לא נרשמו היום סטים של יד קדמית\. לא שיניתי/); });
+  it('a rep-range question is answered from the active program', async () => {
+    await put('program', 'P', { ...program, days: program.days.map((d) => ({ ...d, items: d.items.map((i) => ({ ...i, repMin: 4, repMax: 6 })) })) }); expect((await say('למה אתה ממליץ על טווח החזרות הזה?')).text).toMatch(/^4–6 בכל התוכנית\. כך זה נקבע בתוכנית שלך/);
+  });
+  it('lateral raises with dumbbells are a lateral raise, not a shoulder press', async () => { await begin('leg-press'); await say('הרחקת כתפיים במשקולות 10 ל־12'); expect((await sets())[0]).toMatchObject({ exerciseId: 'dumbbell-lateral-raise', weight: 10, reps: 12 }); });
+  it('lateral raises without the equipment ask which one', async () => { await begin('leg-press'); await say('הרחקת כתפיים 10 ל־12'); expect((await pending())!.options.every((o) => /הרחק|כתף/.test(o.label))).toBe(true); expect(await sets()).toHaveLength(0); });
+});

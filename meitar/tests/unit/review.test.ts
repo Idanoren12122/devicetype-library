@@ -1,3 +1,4 @@
+import { parseFood } from '../../src/shared/engine/parse';
 /** One test per defect found by the independent review, so none can come back. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { daysSinceBest, plateauRecommendation } from '../../src/shared/engine/recommend';
@@ -96,4 +97,20 @@ describe('on the device', () => {
     const day = addDays(toDate(Date.now()), -20); await put('body', 'old', { date: day, weightKg: 80, fatPct: null, fatMethod: null, girths: {} }); const was = { kg: 80, date: day }; const d = { ...draftOf(mkProfile(), was as never, false), ...reweigh(82, was, null) };
     await save(d, ['weight'], was as never, async () => {}, await all('body')); expect((await all('body')).map((b) => [b.date, b.weightKg]).sort()).toEqual([[day, 80], [toDate(Date.now()), 82]]); expect(reweigh(80, was, null)).toEqual(was); expect(reweigh(82, was, '2026-01-02').date).toBe('2026-01-02');
   });
+});
+
+describe('Hebrew food text', () => {
+  const f = (x: string) => parseFood(x).map((i) => [i.name, i.grams ?? i.count, i.unit]);
+  it.each([
+    ['חצי פיתה וטחינה', [['פיתה', 0.5, null], ['טחינה', null, null]]],
+    ['שתי ביצים וסלט', [['ביצים', 2, null], ['סלט', null, null]]],
+    ['כוס אורז ושניצל', [['אורז', 1, 'כוס'], ['שניצל', null, null]]],
+    ['כוס וחצי אורז', [['אורז', 1.5, 'כוס']]],
+    ['פיתה וחצי עם חומוס', [['פיתה', 1.5, null], ['חומוס', null, null]]],
+    ['200 גרם עוף וחצי אבוקדו', [['עוף', 200, null], ['אבוקדו', 0.5, null]]],
+    ['אכלתי ביצה אחת, שלוש פרוסות לחם ו-2 כפות גבינה', [['ביצה', 1, null], ['לחם', 3, 'פרוסות'], ['גבינה', 2, 'כפות']]],
+    ['גלידת וניל ווופל', [['גלידת וניל', null, null], ['וופל', null, null]]],
+    ['שלושת רבעי כוס קוטג׳', [['קוטג׳', 0.75, 'כוס']]],
+    ['half a pita and tahini', [['pita', 0.5, null], ['tahini', null, null]]],
+  ])('%s', (x, y) => expect(f(x)).toEqual(y));
 });

@@ -2,10 +2,10 @@
 import type { GoalLog, LibraryExercise, Machine, Meal, Muscle, NutritionTarget, Session, WithId } from '../../../shared/model';
 import { MUSCLES } from '../../../shared/model';
 import { isTimed } from '../../../shared/content/flags';
-import { type MuscleVolume, type Records, type WeekVolume, best, records, weeklyVolume } from '../../../shared/engine/analytics';
+import { type MuscleVolume, type Records, type WeekVolume, TREND_DAYS, type Trend, fit, records, series, weeklyVolume } from '../../../shared/engine/analytics';
 import { exposures } from '../../../shared/engine/history';
 import { mealTotal, sum } from '../../../shared/engine/nutrition';
-import { type Exposure, type SetRow, type WorkSet, addDays, daysBetween, e1rm, linreg, mean, median, weekStart } from '../../../shared/engine/util';
+import { type Exposure, type SetRow, type WorkSet, addDays, daysBetween, e1rm, median, weekStart } from '../../../shared/engine/util';
 
 export type Period = 'week' | 'month' | 'quarter' | 'year' | 'all';
 export const DAYS_IN: Record<Exclude<Period, 'all'>, number> = { week: 7, month: 30, quarter: 91, year: 365 };
@@ -26,20 +26,9 @@ export interface Data {
 }
 export const trackKey = (ex: string, m: string | null) => `${ex}|${m ?? ''}`;
 
-const pick = (e: Exposure): WorkSet | null => { const b = best(e); return b ? (e.sets.find((s) => s.weight === b.weight && s.reps === b.reps) ?? null) : null; };
-const mode = (a: (number | null)[]) => { const c = new Map<number | null, number>(); for (const x of a) c.set(x, (c.get(x) ?? 0) + 1); return [...c].sort((p, q) => q[1] - p[1])[0]?.[0] ?? null; };
-
 function track(ex: LibraryExercise, m: WithId<Machine> | undefined, machineId: string | null, hist: Exposure[]): Track {
-  const load = m?.load ?? ex.load; const top = hist.map((e) => ({ e, s: pick(e) })); const strong = top.filter((x) => x.s && x.s.weight !== null && e1rm(x.s.weight, x.s.reps) !== null).length;
-  const metric: Metric = isTimed(ex.id) ? 'seconds' : load !== 'bodyweight' && strong >= top.length * 0.6 && strong > 0 ? 'e1rm' : 'reps';
-  // Reps mean something only at the same load, so sessions at another load are left out rather than mixed in.
-  const atLoad = metric === 'e1rm' ? null : mode(top.slice(0, 3).map((x) => x.s?.weight ?? null)); const pts: TrackPt[] = [];
-  for (const { e, s } of top) {
-    const c = metric === 'e1rm' ? s : (e.sets.filter((x) => x.weight === atLoad).sort((a, b) => b.reps - a.reps)[0] ?? null); if (!c) continue;
-    const y = metric === 'e1rm' ? (c.weight === null ? null : e1rm(c.weight, c.reps)) : c.reps; if (y === null) continue;
-    pts.push({ date: e.date, at: e.at, sessionId: e.sessionId, y, set: c, hollow: c.certainty !== 'exact' });
-  }
-  return { key: trackKey(ex.id, machineId), ex, machineId, machine: m?.name ?? null, increment: m?.increment ?? ex.increment, load, hist, pts: pts.reverse(), metric, atLoad, records: records(hist), first: hist.at(-1)!.date, last: hist[0]!.date };
+  const load = m?.load ?? ex.load; const timed = isTimed(ex.id); const { metric, atLoad, pts } = series(hist, timed || load === 'bodyweight');
+  return { key: trackKey(ex.id, machineId), ex, machineId, machine: m?.name ?? null, increment: m?.increment ?? ex.increment, load, hist, pts, metric: timed ? 'seconds' : metric, atLoad, records: records(hist), first: hist.at(-1)!.date, last: hist[0]!.date };
 }
 
 /** A best is news only against an earlier session on the same machine, and only with a confirmed weight. */
@@ -74,21 +63,10 @@ export function analyze(allSets: SetRow[], allSessions: WithId<Session>[], machi
 }
 
 /* ----------------------------------------------------------------- trends */
-export interface Trend { status: 'insufficient' | 'up' | 'flat' | 'down'; /** Change along the fitted line, % for e1RM and reps/seconds otherwise. */ change: number; n: number; days: number }
-export const MIN_POINTS = 4, MIN_DAYS = 14;
-/** Up or down only when the slope stands out from the session-to-session scatter (about two standard errors). */
-export function trendOf(t: Pick<Track, 'pts' | 'metric'>, from: string): Trend {
-  const p = t.pts.filter((x) => x.date >= from); const n = p.length; const days = n ? daysBetween(p[0]!.date, p.at(-1)!.date) : 0;
-  if (n < MIN_POINTS || days < MIN_DAYS) return { status: 'insufficient', change: 0, n, days };
-  const x = p.map((q) => daysBetween(p[0]!.date, q.date)), y = p.map((q) => q.y); const { slope, intercept } = linreg(x, y); const mx = mean(x), my = mean(y);
-  const sse = x.reduce((s, v, i) => s + (y[i]! - intercept - slope * v) ** 2, 0); const se = Math.sqrt(sse / (n - 2) / x.reduce((s, v) => s + (v - mx) ** 2, 0));
-  const total = slope * days; const rel = (total / my) * 100; const clear = Math.abs(slope) >= 2 * se;
-  // One rep moves an estimated max by about 2.5%, so anything smaller is not called a change.
-  const size = t.metric === 'e1rm' ? rel / 2.5 : total;
-  return { status: clear && size >= 1 ? 'up' : clear && size <= -1 ? 'down' : 'flat', change: t.metric === 'e1rm' ? rel : total, n, days };
-}
-/** A week or a month is too short to judge strength, so the trend always looks at three months or more. */
-export const trendStart = (p: Period, today: string, first: string) => { const s = periodStart(p, today, first), q = addDays(today, -90); return s < q ? s : q; };
+export { MIN_DAYS, MIN_POINTS, type Trend } from '../../../shared/engine/analytics';
+/** The same verdict the coach and the suggestions give, whatever period is on screen. */
+export const trendOf = (t: Pick<Track, 'pts' | 'metric'>): Trend => fit(t.pts, t.metric === 'e1rm' ? 'e1rm' : 'reps');
+export const trendFrom = (x: Pick<Track, 'last'>) => addDays(x.last, -TREND_DAYS);
 
 /* ----------------------------------------------------------------- volume */
 export interface VolumeRow { muscle: Muscle; direct: number; indirect: number; /** Direct plus half of indirect, the scale the target range is written in. */ total: number }

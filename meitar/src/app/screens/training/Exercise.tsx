@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Star } from 'lucide-react';
 import { GOALS, type SetLog } from '../../../shared/model';
-import { best, records, trend } from '../../../shared/engine/analytics';
+import { byReps } from '../../../shared/content/flags';
+import { best, current, records, trend } from '../../../shared/engine/analytics';
 import { prescribe } from '../../../shared/engine/defaults';
 import { affects, alternativesFor } from '../../../shared/engine/planner';
 import { useApp, useByA } from '../../lib/app';
@@ -20,7 +21,7 @@ export default function ExercisePage() {
   const { id = '' } = useParams(); const { ex, library, profile, setProfile } = useApp(); const e = ex(id); const nav = useNavigate(); const own = useByA('machine', id) ?? []; const [m, setM] = useState<string | null | undefined>(undefined); const [edit, setEdit] = useState(false); const custom = !!e && /^[0-9a-f]{8}-/.test(id);
   const groups = useLiveQuery(async () => (await allExposures()).filter((g) => g.exerciseId === id), [id]); const alts = useMemo(() => (profile ? alternativesFor(id, profile, library, 6) : []), [id, profile, library]);
   if (!e || !profile) return <Page title={t('תרגיל', 'Exercise')} back><p className="empty">{t('התרגיל לא נמצא.', 'Exercise not found.')}</p></Page>;
-  const g = m === undefined ? groups?.slice().sort((a, b) => b.hist.length - a.hist.length)[0] : groups?.find((x) => x.machineId === m); const hist = g?.hist ?? []; const r = records(hist); const tr = trend(hist); const lim = profile.limitations.filter((l) => affects(l, e)); const rx = prescribe(profile, e, id); const fav = profile.favorites.includes(id), dis = profile.dislikes.includes(id); const mName = (x: string | null) => own.find((o) => o.id === x)?.name ?? t('כללי', 'General');
+  const g = m === undefined ? groups && current(groups) : groups?.find((x) => x.machineId === m); const hist = g?.hist ?? []; const r = records(hist); const tr = trend(hist, byReps(e)); const lim = profile.limitations.filter((l) => affects(l, e)); const rx = prescribe(profile, e, id); const fav = profile.favorites.includes(id), dis = profile.dislikes.includes(id); const mName = (x: string | null) => own.find((o) => o.id === x)?.name ?? t('כללי', 'General');
   const pts = hist.map((h) => ({ h, b: best(h) })).filter((x) => x.b?.e1rm).map(({ h, b }) => ({ date: h.date, y: Math.round(toUnit(b!.e1rm!) * 10) / 10, label: `${wNum(b!.weight)} × ${b!.reps}`, hollow: h.sets.some((s) => s.certainty !== 'exact') })).reverse();
   const T = { insufficient: t(`צריך עוד אימונים כדי לראות מגמה (יש ${tr.n}).`, `More sessions needed for a trend (${tr.n} so far).`), up: t('המגמה עולה.', 'Trending up.'), flat: t('יציב, בלי שינוי ברור.', 'Stable, no clear change.'), down: t('המגמה יורדת.', 'Trending down.') };
   const setGoal = (x: (typeof GOALS)[number]) => { const next = { ...profile.exerciseGoals }; if (next[id] === x) delete next[id]; else next[id] = x; void setProfile({ exerciseGoals: next }); };

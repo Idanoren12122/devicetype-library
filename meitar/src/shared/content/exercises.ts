@@ -584,7 +584,7 @@ export const EXERCISES: LibraryExercise[] = [
       alt: ['cable-lateral-raise', 'dumbbell-lateral-raise', 'band-lateral-raise'],
     }),
   ex('cable-lateral-raise', 'lateral_raise', 'הרחקת כתף בכבל', 'Cable lateral raise',
-    ['כתף צידית בכבל', 'כתף צידית בפולי', 'הרחקה לצד בפולי', 'cable lateral', 'cable side raise'], {
+    ['הרחקת כתפיים בכבל', 'הרחקת כתפיים בפולי', 'כתף צידית בכבל', 'כתף צידית בפולי', 'הרחקה לצד בפולי', 'cable lateral', 'cable side raise'], {
       eq: ['cable'], p: ['side_delts'], s: ['front_delts', 'traps'], st: ['shoulder'], stab: 3, load: 'total', inc: 1.25, uni: true,
       cues: [
         ['לכוון את הגלגלת בין הברך לגובה כף היד', 'Set the pulley between knee and hand height'],
@@ -598,7 +598,7 @@ export const EXERCISES: LibraryExercise[] = [
       alt: ['machine-lateral-raise', 'dumbbell-lateral-raise', 'band-lateral-raise'],
     }),
   ex('dumbbell-lateral-raise', 'lateral_raise', 'הרחקת כתפיים עם משקולות', 'Dumbbell lateral raise',
-    ['הרחקות', 'הרחקה לצדדים', 'כתף צידית משקולות', 'כתף צידית עם משקולות', 'lateral raise', 'side raise', 'lateral raises', 'db lateral raise'], {
+    ['הרחקות', 'הרחקה לצדדים', 'הרחקת כתפיים במשקולות', 'הרחקות לצדדים במשקולות', 'כתף צידית משקולות', 'כתף צידית עם משקולות', 'lateral raise', 'side raise', 'lateral raises', 'db lateral raise'], {
       eq: ['dumbbell'], p: ['side_delts'], s: ['front_delts', 'traps'], st: ['shoulder'], stab: 2, load: 'perSide', inc: 1,
       cues: [
         ['להרים לצדדים ומעט קדימה, מרפקים כפופים קלות', 'Raise out and slightly forward with soft elbows'],

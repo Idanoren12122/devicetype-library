@@ -1,5 +1,6 @@
 import type { LibraryExercise, Muscle, Recommendation } from '../../shared/model';
-import { explainPlateau, fractional, isPlateau, weeklyVolume } from '../../shared/engine/analytics';
+import { current, explainPlateau, fractional, isPlateau, weeklyVolume } from '../../shared/engine/analytics';
+import { byReps } from '../../shared/content/flags';
 import { prescribe } from '../../shared/engine/defaults';
 import { calibrate } from '../../shared/engine/nutrition';
 import { recentSleep } from '../../shared/engine/recovery';
@@ -26,10 +27,10 @@ export async function refreshInsights(now = Date.now()) {
   const library = await loadLibrary(); const lib = new Map(library.map((e) => [e.id, e])); const look = (id: string) => lib.get(id); const [profile, prefs, program, existing, hist] = await Promise.all([loadProfile(), loadPrefs(), activeProgram(), all('recommendation'), histories(library)]);
   const today = toDate(now); const seen = new Set(existing.map((r) => r.key)); const items = program?.days.flatMap((d) => d.items) ?? []; const found = []; const out: Write[] = [];
   const trains = prefs.modules.training !== false;
-  for (const h of trains ? hist : []) {
+  for (const h of trains ? hist.filter((x) => current(hist.filter((o) => o.ex.id === x.ex.id)) === x) : []) { // a machine that was left behind raises no alerts
     const it = items.find((i) => i.exerciseId === h.ex.id && i.machineId === h.machineId) ?? items.find((i) => i.exerciseId === h.ex.id); if (!it) continue;
     const r = loadRecommendation(h, it, today); if (r) found.push(r);
-    if (isPlateau(h.hist)) { const p = plateauRecommendation(h, await plateauReasons(h, library)); if (p) found.push(p); }
+    if (isPlateau(h.hist, byReps(h.ex))) { const p = plateauRecommendation(h, await plateauReasons(h, library)); if (p) found.push(p); }
   }
   const [sets, sessions] = await Promise.all([all('set'), all('session')]); const planned = new Set<Muscle>(items.flatMap((i) => { const e = lib.get(i.exerciseId); return e && e.pattern !== 'mobility' ? e.primary.slice(0, 1) : []; }));
   if (trains) found.push(...gapRecommendations(profile, sets as SetRow[], sessions, look, planned, now), ...volumeRecommendations(profile, sets as SetRow[], sessions, look, today));

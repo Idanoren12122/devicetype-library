@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { activeTarget } from '../../../shared/engine/nutrition';
+import { current } from '../../../shared/engine/analytics';
 import { toDate, addDays, mean, weekStart } from '../../../shared/engine/util';
 import { recentSleep } from '../../../shared/engine/recovery';
 import { localName } from '../../../shared/engine/planner';
@@ -13,12 +14,12 @@ import { MUSCLE } from '../../lib/names';
 import { Forward, Num, Page, Section } from '../../ui/kit';
 import { RecCard } from '../Recommendations';
 import { Big, TrackName, setLabel, trackName, trackPath, useLog } from './data';
-import { foodDays, side, trendOf, trendStart } from './model';
+import { foodDays, side, trendOf } from './model';
 
 export default function Week() {
   const d = useLog(); const { prefs, profile } = useApp(); const [q, setQ] = useSearchParams(); const cur = weekStart(d.today); const raw = q.get('w'); const from = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) && raw <= cur ? weekStart(raw) : cur; const to = addDays(from, 6); const now = from === cur; const firstW = weekStart(d.first);
   const s = useMemo(() => side(d, from, to), [d, from, to]); const prev = useMemo(() => side(d, addDays(from, -7), addDays(from, -1)), [d, from]); const ses = d.sessions.filter((x) => x.date >= from && x.date <= to); const best = d.events.filter((e) => e.date >= from && e.date <= to);
-  const drops = useMemo(() => d.tracks.filter((x) => x.last >= from && trendOf(x, trendStart('quarter', d.today, d.first)).status === 'down'), [d, from]);
+  const drops = useMemo(() => d.tracks.filter((x) => x.last >= from && trendOf(x).status === 'down' && current(d.tracks.filter((y) => y.ex.id === x.ex.id)) === x), [d, from]);
   const o = useLiveQuery(async () => { const [sl, meals, marks, targets, recs] = await Promise.all([range('sleep', from, to), range('meal', from, to), all('diaryDay'), all('nutritionTarget'), byB('recommendation', 'open')]); return { sleep: recentSleep(sl, to, 7), food: foodDays(meals, new Map(marks.map((m) => [m.date, m.complete]))), target: activeTarget(targets, profile, toDate(Date.now()), to), recs }; }, [from, to, profile]);
   const gaps = profile ? profile.priorityMuscles.filter((m) => (d.weeks.find((w) => w.week === from)?.volume[m].direct ?? 0) === 0) : []; const go = (n: number) => setQ({ w: addDays(from, n * 7) }, { replace: true }); const [P, N] = getLang() === 'he' ? [ChevronRight, ChevronLeft] : [ChevronLeft, ChevronRight];
   const full = (o?.food ?? []).filter((x) => x.complete !== false); const goal = profile?.daysPerWeek ?? 0; const steady = d.tracks.filter((x) => x.last >= from).length - drops.length;

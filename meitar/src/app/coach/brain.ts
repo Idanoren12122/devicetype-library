@@ -56,6 +56,8 @@ async function answerPending(text: string, p: Pending, other: { ask: boolean; in
   const n = normalize(text); if (NO.test(n)) return { text: t('בסדר, לא נרשם כלום.', 'Fine, nothing was recorded.') };
   const hit = p.options.find((o) => normalize(o.label) === n) ?? (YES.test(n) && p.options.length === 1 ? p.options[0] : undefined); if (hit) return exec(hit.cmd, op, env);
   if (p.need === 'weight' && p.cmd?.do === 'weight') { const m = n.match(/^(?:ב ?|היה |זה היה )?(\d+(?:\.\d+)?)(?: ?(?:קג|קילו|kg|lb))?$/); if (m) { const kg = /lb/.test(n) || (getUnits() === 'lb' && !/קג|קילו|kg/.test(n)) ? lb(+m[1]!) : +m[1]!; return exec({ ...p.cmd, kg }, op, env); } }
+  // A set without a name can't settle which exercise the one before it was for, and must not land on the wrong one.
+  if (p.need === 'exercise' && p.cmd?.do === 'log' && other?.intent?.type === 'log' && !other.ask) { const i = other.intent; if (!i.exercise && !i.ambiguous.length && !i.muscles.length) return which(t('עוד לא רשמתי את הסט הקודם, כי לא ידוע לאיזה תרגיל. לאיזה מהם?', 'The previous set isn’t logged yet, because the exercise is unknown. Which one was it?'), p.options, p.cmd); }
   // A complete new instruction replaces the open question.
   if (other?.ask || (other?.intent && !(other.intent.type === 'log' && !other.intent.reps.length))) return null;
   if (p.need === 'exercise' && p.cmd) {
@@ -307,7 +309,8 @@ async function onNext(env: Env): Promise<Reply> {
   const cur = currentItem(l); if (!cur) return { text: t('כל התרגילים הושלמו.', 'All exercises are done.'), ask: { need: 'choice', options: [{ label: t('לסיים אימון', 'Finish workout'), cmd: { do: 'finish' } }] } };
   const n = l.done(cur.id).length; const next = n ? openItem(l, cur.id) : cur; const show = next && next.id !== cur.id ? next : cur; const e = env.ex(show.exerciseId); if (!e) return { text: exName(undefined) }; const b = await brief(l.session, show, e, env.profile, env.ex);
   const plan = t(`${show.sets} סטים של ${show.repMin}–${show.repMax}${b.advice.weight ? `, ${w(b.advice.weight)}` : ''}`, `${show.sets} sets of ${show.repMin}–${show.repMax}${b.advice.weight ? ` at ${w(b.advice.weight)}` : ''}`);
-  return { text: (show.id !== cur.id ? t(`נשאר עוד ב${exName(env.ex(cur.exerciseId))} (${n}/${cur.sets}). אחר כך `, `${exName(env.ex(cur.exerciseId))} first (${n}/${cur.sets}). Then `) : '') + `${tl(e.name)}: ${plan}.`, details: tl(b.advice.reason) };
+  return { text: (show.id !== cur.id ? t(`נשאר עוד ב${exName(env.ex(cur.exerciseId))} (${n}/${cur.sets}). אחר כך `, `${exName(env.ex(cur.exerciseId))} first (${n}/${cur.sets}). Then `) : '') + `${tl(e.name)}: ${plan}.`, details: tl(b.advice.reason),
+    ...(show.id !== cur.id ? { ask: { need: 'choice' as const, options: [{ label: t(`לעבור ל${tl(e.name)} עכשיו`, `Move to ${tl(e.name)} now`), cmd: { do: 'skip' as const, item: cur.id } }] } } : {}) };
 }
 async function onStart(): Promise<Reply> {
   const l = await live(); if (l) return { text: t(`כבר פתוח אימון: ${localName(l.session.name, getLang())}.`, `A workout is already open: ${localName(l.session.name, getLang())}.`), chips: [chip('go', '/workout', t('למסך האימון', 'Open workout'))] };
