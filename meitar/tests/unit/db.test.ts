@@ -85,3 +85,11 @@ it('quiet hours cross midnight and exclude their end', () => {
   expect([at(22, 29), at(22, 30), at(3), at(6, 59), at(7)].map((x) => inQuiet(x, q))).toEqual([false, true, true, true, false]);
   expect(inQuiet(at(3), { ...q, on: false })).toBe(false); expect(inQuiet(at(13), { on: true, from: '12:00', to: '14:00' })).toBe(true); expect(inQuiet(at(3), { on: true, from: '08:00', to: '08:00' })).toBe(false);
 });
+
+describe('who hears about a write', () => {
+  it('a listener is told only after the outermost transaction is saved', async () => {
+    const { db, onWrite, openDb, put, get } = await import('../../src/app/lib/db'); await openDb(`t-${crypto.randomUUID()}`); const d = db(); let inside = true; const heard: boolean[] = []; const off = onWrite(() => heard.push(inside)); const water = { date: '2026-01-01', ml: 250, at: 1 };
+    await d.transaction('rw', d.rec, d.kv, async () => { await d.transaction('rw', d.rec, d.kv, async () => { await put('water', 'w1', water); }); await put('water', 'w2', water); await get('water', 'w1'); inside = false; });
+    await new Promise((ok) => { setTimeout(ok, 20); }); off(); expect(heard.length).toBeGreaterThan(0); expect(heard).not.toContain(true); expect(await get('water', 'w2')).toBeTruthy();
+  });
+});

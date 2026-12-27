@@ -12,12 +12,12 @@ test('beginner and advanced users get different programs, with nothing personal 
 });
 
 test('sets survive closing the app offline; the rest timer is restored', async ({ page, context }) => {
-  await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await more(page, 4);
+  await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await more(page, 4); const kg = Number(await page.getByRole('textbox', { name: 'משקל', exact: true }).inputValue()); expect(kg).toBeGreaterThan(0);
   await context.setOffline(true); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await expect(page.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible();
   await page.close(); const p = await context.newPage(); await p.goto('/workout');
   await expect(p.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible(); await expect(p.getByText(/^[12]:\d\d$/).first()).toBeVisible();
   await p.getByRole('button', { name: 'לרשום סט 2' }).click(); await expect.poll(async () => (await rows(p, 'set')).length).toBe(2);
-  const s = await rows(p, 'set'); expect(s.every((x) => x.data.weight === 10 && x.data.kind === 'work')).toBe(true); expect(s.find((x) => x.data.restSec !== null)!.data.restMeasured).toBe(false);
+  const s = await rows(p, 'set'); expect(s.every((x) => x.data.weight === kg && x.data.kind === 'work')).toBe(true); expect(s.find((x) => x.data.restSec !== null)!.data.restMeasured).toBe(false);
 });
 
 test('marking the start of a set makes the rest measured', async ({ page }) => {

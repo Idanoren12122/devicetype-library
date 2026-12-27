@@ -64,8 +64,8 @@ export async function write(items: Write[]): Promise<void> {
     }
     await d.rec.bulkPut(rows); await d.kv.bulkPut([{ k: 'device', v: device }, { k: 'hlc', v: hlc }]);
   });
-  // Inside a caller's transaction nothing is saved until that one commits, and a listener's own reads would close it early.
-  const outer = Dexie.currentTransaction; if (outer) outer.on('complete', tell); else tell();
+  // Inside a caller's transaction nothing is saved until the outermost one commits (an inner one "completes" sooner), and a listener's own reads would close it early.
+  let outer = Dexie.currentTransaction as (typeof Dexie.currentTransaction & { parent?: typeof Dexie.currentTransaction }) | null; while (outer?.parent) outer = outer.parent; if (outer) outer.on('complete', tell); else tell();
 }
 const tell = () => listeners.forEach((f) => f());
 export const put = <T extends EntityType>(type: T, id: string, data: Entity<T>) => write([{ type, id, data } as Write]);
