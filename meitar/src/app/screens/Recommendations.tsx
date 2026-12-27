@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import type { NutritionTarget, Program, Recommendation, WithId } from '../../shared/model';
 import { get, patch, put, remove, withoutId } from '../lib/db';
 import { useAll, useApp } from '../lib/app';
-import { fmtDate, t, tl } from '../lib/i18n';
+import { fmtDate, inUnits, t, tl } from '../lib/i18n';
 import { CERT } from '../lib/names';
 import { useSources } from '../lib/science';
 import { saveProgram } from '../lib/training';
@@ -28,7 +28,7 @@ export function RecCard({ r }: { r: WithId<Recommendation> }) {
   return <><button className="card stack-s" onClick={() => setOpen(true)}><span className="b">{tl(r.title)}</span><span className="sub">{tl(r.reason)}</span>{r.outcome && <span className="cap">{t('בדיעבד', 'In hindsight')}: {tl(r.outcome.note)}</span>}</button>
     <Sheet open={open} onClose={() => setOpen(false)} title={tl(r.title)}><p>{tl(r.reason)}</p>
       <div className="row wrap"><span className="tag">{tl(CERT[r.certainty])}</span><span className="cap">{fmtDate(r.createdAt)}</span></div>
-      {r.data.length > 0 && <div className="stack-s"><h3>{t('על מה זה מבוסס', 'Based on')}</h3><table className="tbl"><tbody>{r.data.map((d, i) => <tr key={i}><td>{tl(d.label)}</td><td style={{ textAlign: 'end' }}><bdi dir="ltr" className="num">{d.value}</bdi></td></tr>)}</tbody></table></div>}
+      {r.data.length > 0 && <div className="stack-s"><h3>{t('על מה זה מבוסס', 'Based on')}</h3><table className="tbl"><tbody>{r.data.map((d, i) => <tr key={i}><td>{tl(d.label)}</td><td style={{ textAlign: 'end' }}><bdi dir="ltr" className="num">{inUnits(d.value)}</bdi></td></tr>)}</tbody></table></div>}
       {r.alternatives.length > 0 && <div className="stack-s"><h3>{t('אפשרויות אחרות', 'Other options')}</h3><ul className="sub stack-s">{r.alternatives.map((a) => <li key={a.en}>• {tl(a)}</li>)}</ul></div>}
       <SourceList ids={r.sourceIds} />
       {r.outcome && <p className="note">{t('בדיעבד', 'In hindsight')}: {tl(r.outcome.note)}</p>}
@@ -36,8 +36,9 @@ export function RecCard({ r }: { r: WithId<Recommendation> }) {
     </Sheet></>;
 }
 export default function Recommendations() {
-  useApp(); const all = (useAll('recommendation') ?? []).sort((a, b) => b.createdAt - a.createdAt); const open = all.filter((r) => r.status === 'open'), past = all.filter((r) => r.status !== 'open'); const S = { accepted: t('אושר', 'Accepted'), dismissed: t('נדחה', 'Dismissed'), undone: t('בוטל', 'Undone'), open: '' };
+  useApp(); const stored = useAll('recommendation'); const all = (stored ?? []).sort((a, b) => b.createdAt - a.createdAt); const open = all.filter((r) => r.status === 'open'), past = all.filter((r) => r.status !== 'open'); const S = { accepted: t('אושר', 'Accepted'), dismissed: t('נדחה', 'Dismissed'), undone: t('בוטל', 'Undone'), open: '' };
   const V = { helped: t('עזר', 'Helped'), no_change: t('בלי שינוי', 'No change'), worse: t('לא עבד', 'Didn’t work'), unclear: t('לא ברור', 'Unclear') };
+  if (!stored) return <main className="page" aria-busy="true" />;
   return <Page title={t('המלצות', 'Suggestions')} back><Section title={t('פתוחות', 'Open')}>{open.length ? open.map((r) => <RecCard key={r.id} r={r} />) : <p className="card sub">{t('אין כרגע המלצות. הן מופיעות רק כשיש מספיק נתונים.', 'Nothing right now. Suggestions appear only when there is enough data.')}</p>}</Section>
     {past.length > 0 && <Section title={t('מה קרה עם הקודמות', 'What happened with past ones')}>{past.slice(0, 40).map((r) => <div key={r.id} className="stack-s"><RecCard r={r} /><p className="cap" style={{ paddingInline: 6 }}>{S[r.status]}{r.respondedAt ? ` · ${fmtDate(r.respondedAt)}` : ''}{r.outcome ? ` · ${V[r.outcome.verdict]}` : ''}</p></div>)}</Section>}</Page>;
 }

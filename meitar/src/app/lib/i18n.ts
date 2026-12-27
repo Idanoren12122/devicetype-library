@@ -3,7 +3,9 @@ let lang: Lang = 'he'; let units: Prefs['units'] = 'kg';
 export const setLocale = (l: Lang, u: Prefs['units']) => { lang = l; units = u; document.documentElement.lang = l; document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr'; };
 /** Both languages live next to the UI that uses them, so none can be missing. */
 export const t = (he: string, en: string) => (lang === 'he' ? he : en);
-export const tl = (x: L10n) => x[lang];
+/** Sentences written by the rules carry kilograms; someone who uses pounds reads the same sentence in pounds. */
+export const inUnits = (s: string) => (units === 'lb' ? s.replace(/(\d+(?:\.\d+)?)(?:([–-])(\d+(?:\.\d+)?))? (?:ק״ג|kg)(?![\p{L}/])/gu, (_m, a: string, dash?: string, b?: string) => `${toUnit(+a)}${b ? `${dash}${toUnit(+b)}` : ''} lb`) : s);
+export const tl = (x: L10n) => inUnits(x[lang]);
 export const getLang = () => lang; export const getUnits = () => units;
 const LB = 0.45359237;
 const trim = (n: number, d = 2) => String(Math.round(n * 10 ** d) / 10 ** d);

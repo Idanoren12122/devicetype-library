@@ -23,7 +23,8 @@ const name = (s: string) => localName(s, getLang());
 const range = (i: Pick<ProgramItem, 'sets' | 'repMin' | 'repMax'>) => `${i.sets} × ${i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}`;
 
 function Home() {
-  const { ex, profile, catalog } = useApp(); const nav = useNavigate(); const programs = (useAll('program') ?? []).sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt - a.createdAt); const templates = useAll('template') ?? []; const [add, setAdd] = useState(false); const active = programs.find((p) => p.active);
+  const { ex, profile, catalog } = useApp(); const nav = useNavigate(); const saved = useAll('program'); const programs = (saved ?? []).sort((a, b) => Number(b.active) - Number(a.active) || b.createdAt - a.createdAt); const templates = useAll('template'); const [add, setAdd] = useState(false); const active = programs.find((p) => p.active);
+  if (!saved || !templates) return <main className="page" aria-busy="true" />;
   const newer = active?.source?.kind === 'template' ? catalog?.templates.find((x) => x.id === active.source!.id && x.version > active.source!.version) : undefined;
   return <Page title={t('אימונים', 'Training')} action={<button className="icon-btn tint" aria-label={t('תוכנית חדשה', 'New program')} onClick={() => setAdd(true)}><Plus size={22} /></button>}>
     {active ? <section className="card stack"><div className="row between"><div><p className="sub">{t('התוכנית הפעילה', 'Active program')}</p><h2>{name(active.name)}</h2></div><Link className="btn small" to={`/training/program/${active.id}`}>{t('עריכה', 'Edit')}</Link></div>
