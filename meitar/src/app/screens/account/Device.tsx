@@ -79,7 +79,7 @@ function Ai() {
       <Toggle label={t('תזונה', 'Food')} on={p.aiShare.nutrition} onChange={(x) => share({ nutrition: x })} /><Toggle label={t('שינה והתאוששות', 'Sleep and recovery')} on={p.aiShare.recovery} onChange={(x) => share({ recovery: x })} /><Toggle label={t('משקל ומדידות גוף', 'Body weight and measurements')} on={p.aiShare.body} onChange={(x) => share({ body: x })} /><Toggle label={t('מגבלות וכאבים', 'Limitations and pain')} on={p.aiShare.limitations} onChange={(x) => share({ limitations: x })} /></div><Foot>{t('תמונות התקדמות לא נשלחות לעולם.', 'Progress photos are never sent.')}</Foot></Section>}
     <Section title={t('מה נשמר ואיפה', 'What is kept, and where')}><div className="card stack sub">
       <p><b>{t('אצלך. ', 'With you. ')}</b>{t('השיחות נשמרות במכשיר ובחשבון שלך, ואפשר למחוק אותן.', 'Conversations are kept on your device and in your account, and you can delete them.')}</p>
-      <p><b>{t('בשרת של Meitar. ', 'On the Meitar server. ')}</b>{t('הבקשה והתמונה עוברות דרכו בלי להישמר. נספר רק כמה בקשות נעשו ביום.', 'Requests and photos pass through without being stored. Only a daily request count is kept.')}</p>
+      <p><b>{t('בשרת של Meitar. ', 'On the Meitar server. ')}</b>{t('הבקשה והתמונה עוברות דרכו בלי להישמר. נספרות רק הבקשות שלך ביום, והעלות החודשית של כל המשתמשים יחד, בלי שמות.', 'Requests and photos pass through without being stored. Only your daily request count is kept, and one monthly cost total for all users together, without names.')}</p>
       <p><b>{t('אצל Anthropic. ', 'With Anthropic. ')}</b>{t('בקשות ותשובות נמחקות תוך 30 יום. תוכן שסומן כחשד להפרת כללי השימוש עשוי להישמר עד שנתיים. ביטול ההסכמה לא מוחק מה שכבר נשלח. העיבוד עשוי להיעשות מחוץ לישראל.', 'Requests and replies are deleted within 30 days. Content flagged as a possible breach of the usage policy may be kept for up to 2 years. Withdrawing consent doesn’t erase what was already sent. Processing may happen outside your country.')} <a className="txt" href="https://privacy.anthropic.com" target="_blank" rel="noreferrer">{t('למדיניות של Anthropic', 'Anthropic’s policy')}<ExternalLink size={13} aria-hidden style={{ marginInlineStart: 4, verticalAlign: '-1px' }} /></a></p></div></Section>
     <button className="link danger" style={{ justifySelf: 'start', paddingInline: 4 }} onClick={() => setWipe(true)}>{t('מחיקת כל השיחות עם המאמן', 'Delete all coach conversations')}</button>
     <Confirm open={wipe} onClose={() => setWipe(false)} title={t('למחוק את כל השיחות?', 'Delete all conversations?')} body={t('הן יימחקו מהמכשיר ומהחשבון, בלי אפשרות לשחזר. אימונים וארוחות שנרשמו דרך השיחה נשארים.', 'They are removed from this device and your account and can’t be restored. Workouts and meals logged through chat stay.')} action={t('מחיקה', 'Delete')} danger onConfirm={() => void erase()} />
@@ -99,9 +99,13 @@ const LICENCES: [string, string, string, string][] = [
   ['USDA FoodData Central', 'CC0 1.0', 'מזון כללי, כשמוגדר בשרת|General foods, when set up on the server', 'https://fdc.nal.usda.gov'],
   ['body-highlighter', 'MIT © 2020 GV79', 'ציור מפת השרירים|Muscle map artwork', 'https://github.com/giavinh79/react-body-highlighter'],
   ['Lucide', 'ISC', 'סמלים|Icons', 'https://lucide.dev'],
+  ['Karantina', 'SIL OFL 1.1', 'גופן הכותרות|Heading typeface', 'https://fonts.google.com/specimen/Karantina'],
+  ['Three.js, Lenis', 'MIT', 'דף הפתיחה|Opening page', 'https://threejs.org'],
+  ['GSAP', 'Standard no-charge', 'תנועה בדף הפתיחה|Motion on the opening page', 'https://gsap.com/standard-license'],
   ['React, React Router, Hono, Zod, Workbox', 'MIT', 'קוד|Code', 'https://react.dev'],
   ['Dexie', 'Apache-2.0', 'אחסון במכשיר|On-device storage', 'https://dexie.org'],
   ['barcode-detector, zxing-wasm', 'MIT', 'קריאת ברקודים|Barcode reading', 'https://github.com/Sec-ant/barcode-detector'],
+  ['נוסחי הרישיונות|Licence texts', '', 'קובץ אחד עם הנוסחים המלאים|One file with the full texts', '/licenses.txt'],
 ];
 function About() {
   const { catalog, features } = useApp(); const two = (x: string) => { const [he, en] = x.split('|'); return t(he!, en ?? he!); };

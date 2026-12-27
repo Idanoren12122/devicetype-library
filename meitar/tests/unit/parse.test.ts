@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parse, parseFood } from '../../src/shared/engine/parse';
+import { parse, parseAsk, parseFood, portions, saidNumbers } from '../../src/shared/engine/parse';
 import { EXERCISES } from '../../src/shared/content/exercises';
 const A = EXERCISES.map((e) => ({ id: e.id, names: [e.name.he, e.name.en, ...e.aliases] }));
 const p = (s: string) => parse(s, A);
@@ -21,4 +21,19 @@ describe('natural language logging', () => {
   });
   it('gibberish and lone numbers are not guessed', () => { expect(p('115')).toBeNull(); expect(p('שלום')).toBeNull(); });
   it('food text', () => expect(parseFood('אכלתי 200 גרם חזה עוף, 2 ביצים ו-1 כוס אורז')).toEqual([{ name: 'חזה עוף', grams: 200, count: null, unit: null }, { name: 'ביצים', grams: null, count: 2, unit: null }, { name: 'אורז', grams: null, count: 1, unit: 'כוס' }]));
+});
+
+const ask = (s: string) => parseAsk(s, A);
+describe('more ways to say it', () => {
+  it.each<[string, object]>([
+    ['115 קילו ל־5', { weight: 115, reps: [5] }], ['מאה וחמש עשרה ל חמש', { weight: 115, reps: [5] }], ['שש חזרות', { reps: [6] }], ['100 ל 5–6', { weight: 100, sets: [{ reps: 5, repsMax: 6, partials: 0 }] }], ['100 ל 5.5', { weight: 100, sets: [{ reps: 5, repsMax: null, partials: 1 }] }],
+  ])('%s', (s, o) => expect(p(s)).toMatchObject({ type: 'log', ...o }));
+  it.each(['מה האימון הבא?', 'מה התרגיל הבא?', 'next workout'])('next: %s', (s) => expect(p(s)).toEqual({ type: 'next' }));
+  it.each<[string, object]>([
+    ['יש לי רק יומיים השבוע', { type: 'week', days: 2 }], ['למה אני תקוע ביד קדמית?', { type: 'why_stuck', muscles: ['biceps'] }], ['כמה לאכול במסה לעומת ניטרלי?', { type: 'compare_goals' }], ['למה אתה ממליץ על טווח החזרות הזה?', { type: 'why_reps' }],
+    ['תמחק את הסט האחרון', { type: 'delete_set' }], ['לא, 70 ביד קדמית ו־45 בכתף', { type: 'correct', parts: [{ amount: 70, muscles: ['biceps'] }, { amount: 45 }] }], ['יש לי לחץ בחזה', { type: 'pain', urgent: true }], ['כמה לנוח?', { type: 'rest' }],
+  ])('%s', (s, o) => expect(ask(s)).toMatchObject(o));
+  it('a finished fact about this week is not a request to change the plan', () => expect(ask('התאמנתי רק 2 אימונים השבוע')).toBeNull());
+  it('shares of a meal', () => expect(portions('אכלתי חצי אורז, כל העוף ובלי רוטב')).toMatchObject([{ name: 'אורז', fraction: 0.5 }, { name: 'עוף', fraction: 1 }, { name: 'רוטב', fraction: 0 }]));
+  it('numbers the user really said', () => { const n = [...saidNumbers('115 ל־5')]; expect(n).toEqual(expect.arrayContaining([115, 5])); expect(n).not.toContain(200); });
 });

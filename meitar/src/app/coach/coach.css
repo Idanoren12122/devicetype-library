@@ -1,0 +1,30 @@
+/* coach: the conversation is the page. The user speaks in a bubble, the coach in plain text. */
+.coach { padding-bottom: calc(var(--sab) + 196px); min-height: 100dvh; }
+.coach .tight { gap: 0; margin-inline-end: -8px; }
+.thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.mine { justify-self: end; max-width: 84%; padding: 10px 16px; border-radius: 20px; border-end-end-radius: 6px; background: var(--surface-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.talk { display: grid; gap: 6px; justify-items: start; overflow-wrap: anywhere; animation: coach-in .32s var(--ease) both; }
+.coach .n, .hero .n { white-space: nowrap; } .talk > p { font-size: 1.06rem; line-height: 1.5; max-width: 34em; } .talk strong { font-weight: 660; } .talk .li { padding-inline-start: 1.1em; text-indent: -1.1em; }
+@keyframes coach-in { from { opacity: 0; translate: 0 8px; } }
+.talk .more { display: grid; justify-items: start; width: 100%; } .more .body { display: grid; gap: 5px; padding: 4px 0 8px; padding-inline-start: 14px; border-inline-start: 2px solid var(--line); color: var(--ink-2); font-size: .94rem; } .more .body strong { color: var(--ink); } .more .body p:has(> strong:only-child):not(:first-child) { margin-top: 8px; }
+.quiet { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: .92rem; font-weight: 600; text-align: start; } .quiet svg { flex: none; transition: rotate .25s var(--ease); } .quiet[aria-expanded=true] svg { rotate: 180deg; }
+.recs { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; row-gap: 0; }
+.rcpt { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: .92rem; font-weight: 560; text-align: start; } .rcpt svg { flex: none; color: var(--good); } .rcpt span:not(.sr) { border-bottom: 1px solid var(--line); padding-bottom: 2px; } .rcpt.off { color: var(--ink-3); } .rcpt.off svg { color: inherit; } .rcpt.off span:not(.sr) { text-decoration: line-through; border-color: transparent; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
+.opt { min-height: 46px; padding: 8px 18px; border-radius: 23px; box-shadow: inset 0 0 0 1px var(--line); font-size: .98rem; font-weight: 560; text-align: start; transition: scale .2s var(--ease), background .2s; } .opt:active { scale: .97; background: var(--surface-2); } .opt.first { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+.status { color: var(--ink-2); font-size: .95rem; animation: coach-breathe 1.8s ease-in-out infinite; } @keyframes coach-breathe { 50% { opacity: .45; } }
+.draft { width: 100%; display: grid; gap: 12px; padding: 16px 0; border-block: 1px solid var(--line); } .draft ul { display: grid; gap: 8px; } .draft li { display: flex; gap: 12px; } .draft li.gone { color: var(--ink-3); text-decoration: line-through; } .draft .fig { display: flex; align-items: baseline; gap: 6px; font: 600 2.5rem/1 var(--display, inherit); letter-spacing: -.02em; } .draft .fig small { font: 560 .95rem/1 var(--font); letter-spacing: 0; color: var(--ink-2); }
+.hero { display: grid; gap: 8px; justify-items: start; padding-top: min(9vh, 72px); animation: coach-in .5s var(--ease) both; } .hero .eyebrow { color: var(--accent); font-weight: 600; font-size: .95rem; } .hero .say { font: 600 clamp(2.6rem, 12vw, 4.4rem)/1.04 var(--display, inherit); letter-spacing: -.025em; text-wrap: balance; } .hero .opts { padding-top: 22px; }
+.composer { bottom: max(calc(var(--sab) * .6 + 86px), calc(var(--kb, 0px) + 8px)); } .typing-on .tabs { visibility: hidden; }
+.composer textarea { line-height: 24px; } .composer .send { width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); transition: opacity .2s, scale .2s var(--ease); } .composer .send:active { scale: .92; } .composer .send:disabled { opacity: .35; }
+.to-end { position: fixed; z-index: 14; inset-inline: 0; margin-inline: auto; bottom: max(calc(var(--sab) * .6 + 152px), calc(var(--kb, 0px) + 74px)); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--ink); box-shadow: var(--shadow-lift); }
+.convo { padding-block: 0 !important; } .convo > .grow { min-height: 58px; display: grid; align-content: center; gap: 1px; text-align: start; min-width: 0; } .convo > [aria-current] .trunc { font-weight: 660; }
+@media (min-width: 900px) { .coach { padding-bottom: 130px; } .composer { bottom: 24px; } .to-end { bottom: 92px; } }
+@media (prefers-reduced-motion: reduce) { .talk, .hero, .status { animation: none; } }
+/* Text fades out before it reaches the composer and the tab bar. */
+.coach::after { content: ''; position: fixed; z-index: 12; inset-inline: 0; bottom: 0; height: calc(var(--sab) + 172px); pointer-events: none; background: linear-gradient(to top, var(--bg) 74%, transparent); }
+@media (min-width: 900px) { .coach::after { height: 120px; } }
+/* science library */
+.sci-list { border-block: 1px solid var(--line); } .sci-list > li + li { border-top: 1px solid var(--line); } .sci-list a { display: grid; gap: 5px; padding: 18px 0; color: inherit; min-height: 44px; } .sci-list .who { color: var(--ink-2); font-size: .86rem; } .sci-list .what { font-size: 1.04rem; line-height: 1.42; }
+.sci .lead { font-size: clamp(1.2rem, 5vw, 1.45rem); line-height: 1.42; font-weight: 560; letter-spacing: -.005em; text-wrap: pretty; } .sci dl { display: grid; border-block: 1px solid var(--line); } .sci dl > div { padding: 15px 0; display: grid; gap: 3px; } .sci dl > div + div { border-top: 1px solid var(--line); } .sci dt { color: var(--ink-2); font-size: .86rem; font-weight: 600; } .sci .paper { font-size: .98rem; line-height: 1.45; } .topics { overflow-x: auto; display: flex; gap: 8px; margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad); scrollbar-width: none; } .topics::-webkit-scrollbar { display: none; } .topics > * { flex: none; }
+.opts.soft .opt { color: var(--ink-2); font-size: .92rem; min-height: 44px; padding-inline: 15px; }

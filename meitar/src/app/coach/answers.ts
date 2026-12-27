@@ -1,10 +1,10 @@
 /** Answers about the user's own data. Read only. Each has a short text and, behind a tap, the detail and sources. */
 import type { Muscle, ProgramItem, SessionItem } from '../../shared/model';
-import { isPlateau, lastTrained, trend, weeklyVolume } from '../../shared/engine/analytics';
+import { fractional, isPlateau, lastTrained, records, trend, weeklyVolume } from '../../shared/engine/analytics';
 import { prescribe } from '../../shared/engine/defaults';
 import { CARE_TEXT, type GoalOption, activeTarget, calibrationOf, compareGoals, mealTotal, sum } from '../../shared/engine/nutrition';
 import { localName } from '../../shared/engine/planner';
-import { readiness, sleepDays } from '../../shared/engine/recovery';
+import { readiness, recentSleep, sleepDays } from '../../shared/engine/recovery';
 import { type SetRow, addDays, fromDate, round1, toDate, weekStart } from '../../shared/engine/util';
 import { all, byA, byB, range } from '../lib/db';
 import { clock, fmtDate, getLang, hm, num, t, tl, w } from '../lib/i18n';
@@ -66,7 +66,7 @@ export async function answerReps(id: string | null, env: Env): Promise<Reply> {
   const why = own && rx.personal ? t('זו העדפה ששמרת, והיא קובעת.', 'It is a preference you saved, and it decides.') : rx.goal === 'strength' || rx.goal === 'performance' ? t('כי המטרה היא כוח, ומשקל כבד יחסית מתאמן ישירות עליו.', 'Because the goal is strength, and heavier loads train it directly.') : rx.goal === 'endurance' ? t('כי המטרה היא סיבולת, והיא נבנית בסטים ארוכים.', 'Because the goal is endurance, which is built with longer sets.') : t('כי זה טווח נוח לצבור בו סטים קשים. לשריר עצמו גם טווחים אחרים עובדים.', 'Because it is a practical range for hard sets. Other ranges build muscle too.');
   return { text: `${where}${lo}–${hi}. ${why}`, chips: [src('reps'), chip('go', '/coach?view=about', t('לשנות העדפה', 'Change preference'))], details: [
     `**${t('העדפה', 'Preference')}**\n${own ? t(`${repsText({ reps: p.principles.repMin ?? lo, repsMax: p.principles.repMax ?? hi, partials: 0 })} חזרות, כפי ששמרת. זו בחירה אישית ולא מסקנה מדעית.`, `${repsText({ reps: p.principles.repMin ?? lo, repsMax: p.principles.repMax ?? hi, partials: 0 })} reps, as you saved. A personal choice, not a scientific conclusion.`) : t('לא שמרת העדפה, אז זו ברירת המחדל למטרה ולניסיון שלך.', 'None saved, so this is the default for your goal and experience.')}`,
-    `**${t('היומן שלך', 'Your log')}**\n${!e ? t('לא נבחר תרגיל.', 'No exercise chosen.') : !tr || tr.status === 'insufficient' ? t(`${n} אימונים להשוואה. מעט מדי כדי לדעת מה עובד לך יותר.`, `${n} comparable sessions. Too few to know what works better for you.`) : t(`מגמה של ${isolate(`${tr.pctPerWeek}%`)} בשבוע ב־${tr.n} אימונים. זה לא משווה בין טווחים.`, `Trend of ${tr.pctPerWeek}% a week over ${tr.n} sessions. That does not compare ranges.`)}`,
+    `**${t('היומן שלך', 'Your log')}**\n${!e ? t('לא נבחר תרגיל.', 'No exercise chosen.') : !tr || tr.status === 'insufficient' ? t(`${n === 1 ? 'אימון אחד' : `${n} אימונים`} להשוואה. מעט מדי כדי לדעת מה עובד לך יותר.`, `${n} comparable session${n === 1 ? '' : 's'}. Too few to know what works better for you.`) : t(`מגמה של ${isolate(`${tr.pctPerWeek}%`)} בשבוע ב־${tr.n} אימונים. זה לא משווה בין טווחים.`, `Trend of ${tr.pctPerWeek}% a week over ${tr.n} sessions. That does not compare ranges.`)}`,
     `**${t('מחקר', 'Research')}**\n${t('כשהסטים קרובים לכשל, צמיחת השריר דומה בטווח רחב של חזרות. לכוח מרבי, משקל כבד עדיף. אלה ממוצעים של קבוצות, לא תחזית אישית.', 'When sets are taken close to failure, muscle growth is similar across a wide range of reps. For maximal strength, heavier loads do better. These are group averages, not a personal forecast.')}`,
   ].join('\n\n') };
 }
@@ -89,6 +89,45 @@ export async function answerVolume(muscles: Muscle[], env: Env): Promise<Reply> 
   const show = m.length ? m : (Object.keys(now) as Muscle[]).filter((x) => now[x].direct).sort((a, b) => now[b].direct - now[a].direct).slice(0, 8); if (!show.length) return { text: t('השבוע עוד לא נרשמו סטי עבודה.', 'No work sets logged this week yet.') };
   const line = (x: Muscle) => t(`${tl(MUSCLE[x])}: ${round1(now[x].direct)} סטים ישירים${now[x].indirect ? ` ו־${round1(now[x].indirect)} עקיפים` : ''}`, `${tl(MUSCLE[x])}: ${round1(now[x].direct)} direct sets${now[x].indirect ? ` and ${round1(now[x].indirect)} indirect` : ''}`);
   return { text: `${t('השבוע:', 'This week:')}\n${show.map(line).join('\n')}`, details: past.length ? show.map((x) => t(`${tl(MUSCLE[x])}: ממוצע ${round1(past.reduce((s, y) => s + y.volume[x].direct, 0) / past.length)} ישירים בשבוע`, `${tl(MUSCLE[x])}: averaging ${round1(past.reduce((s, y) => s + y.volume[x].direct, 0) / past.length)} direct a week`)).join('\n') + `\n${t(`לפי ${past.length} שבועות קודמים עם אימונים.`, `Over ${past.length} earlier weeks with workouts.`)}` : undefined, chips: [chip('go', '/progress', t('כל השרירים', 'All muscles')), src('volume')] };
+}
+
+export async function answerRecord(id: string, env: Env): Promise<Reply> {
+  const e = env.ex(id); if (!e) return gone(); const l = (await histories(env.library)).filter((x) => x.ex.id === id).sort((a, b) => b.hist.length - a.hist.length); const go = chip('go', `/exercise/${id}`, t('גרף והיסטוריה', 'Chart and history'));
+  const lines = l.flatMap((h) => { const r = records(h.hist); if (!r.heaviest) return []; const at = h.machineName ? `${h.machineName}: ` : ''; const b = r.bestE1rm; return [`${at}${w(r.heaviest.weight)} × ${r.heaviest.reps}, ${fmtDate(r.heaviest.date)}.${b && (b.weight !== r.heaviest.weight || b.reps !== r.heaviest.reps) ? t(` הסט החזק ביותר לפי הערכה: ${w(b.weight)} × ${b.reps}, ${fmtDate(b.date)}.`, ` Strongest set by estimate: ${w(b.weight)} × ${b.reps}, ${fmtDate(b.date)}.`) : ''}`]; });
+  return lines.length ? { text: `${tl(e.name)}\n${lines.join('\n')}`, chips: [go] } : { text: t(`אין עדיין משקל מאומת ב${tl(e.name)}.`, `No verified load on ${tl(e.name)} yet.`) };
+}
+interface Finding { line: string; step: string; ref?: string; stuck?: { id: string; name: string } }
+/** "What should I improve?" Only what the log supports, largest first, and one step. Areas without enough data are named, not guessed. */
+export async function answerImprove(env: Env): Promise<Reply> {
+  const d = today(); const from = addDays(d, -28); const [hist, sets, sessions, plan] = await Promise.all([histories(env.library), all('set'), all('session'), planned()]); const pct = (n: number) => isolate(`${n > 0 ? '+' : ''}${n}%`);
+  const out: Finding[] = [], missing: string[] = [], rising: string[] = []; const recent = hist.filter((h) => h.hist[0] && h.hist[0].date >= from).map((h) => ({ h, tr: trend(h.hist), name: `${tl(h.ex.name)}${h.machineName ? ` · ${h.machineName}` : ''}` }));
+  const known = recent.filter((x) => x.tr.status !== 'insufficient'); if (!known.length) missing.push(t('מגמה בתרגילים: צריך 4 אימונים לפחות של אותו תרגיל, לאורך שבועיים', 'Lift trends: at least 4 sessions of the same exercise over two weeks'));
+  for (const x of known.filter((y) => y.tr.status === 'down').sort((a, b) => a.tr.pctPerWeek! - b.tr.pctPerWeek!)) out.push({ line: t(`${x.name}: ירידה, ${pct(x.tr.pctPerWeek!)} בשבוע, ${x.tr.n} אימונים ב־${x.tr.days} ימים`, `${x.name}: falling, ${pct(x.tr.pctPerWeek!)} a week, ${x.tr.n} sessions in ${x.tr.days} days`), step: t(`לבדוק מה השתנה ב${x.name}`, `Check what changed on ${x.name}`), ref: 'plateau', stuck: { id: x.h.ex.id, name: x.name } });
+  for (const x of known.filter((y) => y.tr.status !== 'down' && isPlateau(y.h.hist)).sort((a, b) => a.tr.pctPerWeek! - b.tr.pctPerWeek!)) out.push({ line: t(`${x.name}: אין שיא חדש, ${pct(x.tr.pctPerWeek!)} בשבוע, ${x.tr.n} אימונים ב־${x.tr.days} ימים`, `${x.name}: no new best, ${pct(x.tr.pctPerWeek!)} a week, ${x.tr.n} sessions in ${x.tr.days} days`), step: t(`לבדוק למה אין שיא חדש ב${x.name}`, `Check why ${x.name} has no new best`), ref: 'plateau', stuck: { id: x.h.ex.id, name: x.name } });
+  for (const x of known) if (x.tr.status === 'up') rising.push(`${x.name} ${pct(x.tr.pctPerWeek!)}`);
+  // Whole weeks only: a week that has just begun always looks low.
+  const weeks = weeklyVolume(sets as SetRow[], sessions, env.ex, d, 5).slice(0, 4); const active = weeks.filter((x) => x.sessions).length;
+  if (active < 3) missing.push(t('סטים לשריר: צריך 3 שבועות מלאים עם אימונים', 'Sets per muscle: 3 full weeks with workouts'));
+  else {
+    const care = new Set<Muscle>([...env.profile.priorityMuscles, ...(plan?.program.days.flatMap((x) => x.items) ?? []).flatMap((i) => { const e = env.ex(i.exerciseId); return e && e.pattern !== 'mobility' ? e.primary.slice(0, 1) : []; })]);
+    const low = [...care].map((m) => ({ m, n: round1(weeks.reduce((s, x) => s + fractional(x.volume[m]), 0) / weeks.length), r: prescribe(env.profile, { primary: [m], compound: true }, '').weekly })).filter((x) => x.n < x.r[0]).sort((a, b) => a.n / a.r[0] - b.n / b.r[0]);
+    for (const x of low) out.push({ line: t(`${tl(MUSCLE[x.m])}: ${x.n} סטים בשבוע ב־4 השבועות האחרונים. הטווח המומלץ ${isolate(`${x.r[0]}–${x.r[1]}`)}`, `${tl(MUSCLE[x.m])}: ${x.n} sets a week over the last 4 weeks. The suggested range is ${x.r[0]}–${x.r[1]}`), step: t(`להוסיף סט אחד או שניים בשבוע ל${tl(MUSCLE[x.m])}`, `Add one or two weekly sets for ${tl(MUSCLE[x.m])}`), ref: 'volume' });
+  }
+  if (env.prefs.modules.nutrition) {
+    const meals = await range('meal', addDays(d, -14), addDays(d, -1)); const days = new Map<string, number>(); for (const m of meals) days.set(m.date, (days.get(m.date) ?? 0) + mealTotal(m).protein); const goal = activeTarget(await all('nutritionTarget'), env.profile, d)?.macros.protein;
+    if (days.size < 5 || !goal) missing.push(goal ? t(`חלבון: ${days.size} ימים רשומים בשבועיים, צריך 5`, `Protein: ${days.size} logged days in two weeks, 5 needed`) : t('חלבון: אין עדיין יעד יומי', 'Protein: no daily target yet'));
+    else { const avg = Math.round([...days.values()].reduce((a, b) => a + b, 0) / days.size); if (avg < goal * 0.9) out.push({ line: t(`חלבון: ${avg} ג׳ ביום מול יעד ${Math.round(goal)}, לפי ${days.size} ימים רשומים בשבועיים`, `Protein: ${avg} g a day against a target of ${Math.round(goal)}, from ${days.size} logged days in two weeks`), step: t(`להוסיף כ־${Math.round((goal - avg) / 5) * 5} ג׳ חלבון ביום, אם הרישום מלא`, `Add about ${Math.round((goal - avg) / 5) * 5} g of protein a day, if the diary is complete`) }); }
+  }
+  if (env.prefs.modules.recovery) {
+    const s = recentSleep(await range('sleep', addDays(d, -13), d), d, 14); if (s.n < 5) missing.push(t(`שינה: ${s.n} לילות רשומים בשבועיים, צריך 5`, `Sleep: ${s.n} logged nights in two weeks, 5 needed`));
+    else if (s.avg! < 420) out.push({ line: t(`שינה: ${hm(s.avg!)} שעות בממוצע, ${s.n} לילות בשבועיים`, `Sleep: ${hm(s.avg!)} hours on average, ${s.n} nights in two weeks`), step: t('להקדים את השינה בחצי שעה בשבוע הקרוב', 'Go to bed half an hour earlier this week') });
+  }
+  const part = (title: string, x: string[]) => (x.length ? `**${title}**\n${x.map((y) => `• ${y}`).join('\n')}` : ''); const top = out[0]; const chips = [chip('go', '/progress', t('כל ההתקדמות', 'All progress'))];
+  if (!top) return known.length || active >= 3 ? { text: t(`לא בולט משהו שצריך לשנות. ${rising.length} מתוך ${known.length} תרגילים עם מספיק נתונים עולים. הצעד הבא: להמשיך באותה תוכנית.`, `Nothing stands out. ${rising.length} of ${known.length} lifts with enough data are rising. Next step: keep the same program.`), details: [part(t('עולים', 'Rising'), rising), part(t('עוד אין מספיק נתונים', 'Not enough data yet'), missing)].filter(Boolean).join('\n\n') || undefined, chips } : { text: t('עוד אין מספיק נתונים לתשובה טובה. הצעד הבא: לרשום את האימון הקרוב.', 'There isn’t enough data for a good answer yet. Next step: log the coming workout.'), details: part(t('מה חסר', 'What is missing'), missing) };
+  // One of each kind before a second of the same kind, so ten flat lifts do not hide a short night.
+  const lifts = out.filter((x) => x.stuck), rest = out.filter((x) => !x.stuck); const show = [...lifts.slice(0, rest.length ? 2 : 3), ...rest].slice(0, 3); const more = out.filter((x) => !show.includes(x));
+  return { text: `${show.map((x) => `• ${x.line}`).join('\n')}\n**${t('הצעד הבא', 'Next step')}:** ${top.step}.`, details: [part(t('עוד', 'Also'), more.slice(0, 8).map((x) => x.line)), part(t('עולים', 'Rising'), rising.slice(0, 8)), part(t('עוד אין מספיק נתונים', 'Not enough data yet'), missing)].filter(Boolean).join('\n\n') || undefined, chips: [...chips, ...(top.ref ? [src(top.ref)] : [])],
+    ...(top.stuck ? { ask: { need: 'choice' as const, options: [{ label: t(`לבדוק את ${top.stuck.name}`, `Check ${top.stuck.name}`), cmd: { do: 'ask' as const, q: 'stuck' as const, exercise: top.stuck.id } }] } } : {}) };
 }
 
 /* -------------------------------------------------------------- the week */

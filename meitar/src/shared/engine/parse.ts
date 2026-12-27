@@ -92,7 +92,7 @@ export function matchExercise(text: string, aliases: Alias[]): { ids: string[]; 
 const GENERIC: [string, Muscle[]][] = [
   ['(?:יד|היד) (?:ה)?קדמית|בייספס|ביספס|biceps?', ['biceps']], ['(?:יד|היד) (?:ה)?אחורית|טרייספס|triceps?', ['triceps']], ['כתף (?:ה)?צידית|כתף צדדית|side delts?', ['side_delts']], ['כתף (?:ה)?אחורית|rear delts?', ['rear_delts']],
   ['כתף|כתפיים|shoulders?|delts', ['side_delts', 'rear_delts', 'front_delts']], ['חזה (?:ה)?עליון|upper chest', ['chest_upper']], ['חזה|chest', ['chest', 'chest_upper']], ['גב עליון|upper back', ['upper_back']], ['גב תחתון|lower back', ['lower_back']], ['גב|back|lats?', ['lats', 'upper_back']],
-  ['ירך אחורית|hamstrings?', ['hamstrings']], ['ארבע ראשי|quads?', ['quads']], ['רגליים|legs?', ['quads', 'hamstrings', 'glutes']], ['ישבן|glutes?', ['glutes']], ['תאומים|calves|calf', ['calves']], ['בטן|abs', ['abs']], ['אמות|forearms?', ['forearms']],
+  ['ירך אחורית|hamstrings?', ['hamstrings']], ['ארבע ראשי|quads?', ['quads']], ['רגליים|legs?', ['quads', 'hamstrings', 'glutes']], ['ישבן|glutes?', ['glutes']], ['תאומים|calves|calf', ['calves']], ['בטן|abs', ['abs']], ['אמות|forearms?', ['forearms']], ['ידיים|זרועות|arms', ['biceps', 'triceps']],
 ];
 /** "יד קדמית" names a muscle; which exercise is meant depends on what was actually trained. */
 export function matchMuscles(text: string): { muscles: Muscle[]; phrase: string } { const t = normalize(text); for (const [re, muscles] of GENERIC) { const m = t.match(new RegExp(`(?<![\\p{L}])(?:ו)?[בהל]{0,2}(?:${re})${E}`, 'u')); if (m) return { muscles, phrase: m[0] }; } return { muscles: [], phrase: '' }; }
@@ -114,9 +114,9 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   const question = isQuestion(input); const plain = normalize(ranges(input).replace(/(\d)\s*\/\s*(?=\d)/g, '$1 ')); const t = clean(input);
 
   if (word('בטל|תבטל|מחק|תמחק|undo|delete last|remove last').test(t) && t.split(' ').length <= 5) return { type: 'undo' };
-  if (word('(?:ה)?תרגיל הבא|מה הבא|next exercise|whats next').test(t)) return { type: 'next' };
-  if (word('סיימתי (?:את )?(?:ה)?אימון|(?:ל)?סיים (?:את )?(?:ה)?אימון|finish (?:the |my )?workout|end (?:the |my )?workout').test(t)) return { type: 'finish' };
-  if (word('(?:תתחילי?|התחל|התחילי) (?:את )?(?:ה)?אימון|להתחיל (?:את )?(?:ה)?אימון|מתחילים? אימון|בוא נתחיל|start (?:the |my |a )?workout').test(t)) return { type: 'start' };
+  if (word('(?:ה)?(?:תרגיל|אימון) הבא|מה הבא|מה (?:יש לי |עושים |האימון )היום|next (?:exercise|workout)|whats next|whats (?:my workout )?today').test(t)) return { type: 'next' };
+  if (/^סיימתי(?: להיום)?$/.test(t) || word('סיימתי (?:את )?(?:ה)?אימון|(?:ל)?סיים (?:את )?(?:ה)?אימון|finish (?:the |my )?workout|end (?:the |my )?workout').test(t)) return { type: 'finish' };
+  if (word('(?:תתחילי?|התחל|התחילי) (?:את )?(?:ה)?אימון|(?:יאללה|בואי?|קדימה) (?:נתחיל|מתחילים|מתחיל|מתחילה)|להתחיל (?:את )?(?:ה)?אימון|מתחילים? אימון|בוא נתחיל|start (?:the |my |a )?workout').test(t)) return { type: 'start' };
 
   if (word('ישנתי|slept').test(t)) {
     const m = t.match(/(\d+(?:\.\d+)?)(?: (?:שעות|שעה|hours?|h))?(?: (?:ו|and) ?(חצי|\d+))?/); const hm = input.match(/(\d{1,2}):([0-5]\d)/);
@@ -126,14 +126,14 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   }
   if (word('שקלתי|נשקלתי|משקל גוף|i weigh|weighed|body weight').test(t)) { const m = t.match(/(\d{2,3}(?:\.\d+)?)( lb)?/); if (m) return { type: 'body', kg: Math.round(+m[1]! * (m[2] || (units === 'lb' && !t.includes('kg')) ? LB : 1) * 10) / 10 }; return null; }
   if (word('שתיתי|drank').test(t) && word('מים|water|ליטר|כוס|כוסות|מל|ml|liters?|litres?|glass(?:es)?').test(t)) {
-    const m = t.match(/(\d+(?:\.\d+)?)/); const half = word('חצי ליטר|half a? ?lit(?:er|re)').test(t); const v = half ? 0.5 : m ? +m[1]! : 1;
+    const m = t.match(/(\d+(?:\.\d+)?)/); const half = word('חצי ליטר|half a? ?lit(?:er|re)').test(t); const v = half ? 0.5 : m ? +m[1]! : word('שתי|שני').test(t) ? 2 : 1;
     const ml = word('ליטר|liters?|litres?|l').test(t) || half ? v * 1000 : word('כוס|כוסות|glass(?:es)?').test(t) ? v * 240 : v; return ml >= 20 && ml <= 5000 ? { type: 'water', ml: Math.round(ml) } : null;
   }
-  if (word('אכלתי|שתיתי|ate|had|drank').test(t)) { const items = parseFood(input); return items.length ? { type: 'food', items } : null; }
+  if (!question && word('אכלתי|שתיתי|ate|had|drank').test(t)) { const items = parseFood(input); return items.length ? { type: 'food', items } : null; }
 
   // Names are matched before number words are converted: "חתירה יד אחת" is a name, not a count.
   const found = target(plain, aliases); const { ids, muscles } = found; const exercise = ids.length === 1 ? ids[0]! : null; const ambiguous = ids.length > 1 ? ids : [];
-  if (word('[במה]?(?:פעם|אימון) (?:ה)?(?:שעברה|קודמת|קודם|שעבר)|last time|previous(?:ly)?').test(t)) return { type: 'previous', exercise, ...(muscles.length ? { muscles } : {}), ...(ambiguous.length ? { ambiguous } : {}) };
+  if (word('[במה]{0,2}(?:פעם|אימון) (?:ה)?(?:שעברה|קודמת|קודם|שעבר|אחרונה|אחרון)|last time|previous(?:ly)?').test(t)) return { type: 'previous', exercise, ...(muscles.length ? { muscles } : {}), ...(ambiguous.length ? { ambiguous } : {}) };
   if (question) return null;
 
   let s = ids.length || muscles.length ? clean(found.rest) : t; let m: RegExpMatchArray | null;
@@ -171,6 +171,7 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
   const unit = s.match(/(\d+(?:\.\d+)?) (kg|lb)/); const bare = unit ? s.replace(unit[0], ' ') : s; const nums = specs(bare);
   const pure: Intent = { type: 'log', exercise, ambiguous, muscles, weight: null, reps: [], sets: [], partials, side, rir, failure, warmup, eachSide, load, again: true, approx };
   if (AGAIN.test(plain)) return pure; // "עוד אחת" is another set, not one rep
+  if (isEdit && !unit) { const n = bare.match(/(?<![\d.~])\d+(?:\.\d+)?(?![\d.~])/g); if (n?.length === 1 && +n[0] > 30 && !/חזר|reps?/.test(bare)) return fix(w(+n[0]), null); } // nobody corrects a set to 112 reps
   if (/\d/.test(bare.replace(new RegExp(R, 'g'), ''))) return null; // a number that is not a plausible rep count
   if (isEdit) {
     if (unit) return fix(w(+unit[1]!, unit[2]), /(?:חזרות|חזרה|reps?)/.test(bare) ? nums[0] ?? null : null);
@@ -188,11 +189,11 @@ export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'
 export interface Part { name: string; fraction: number | null; grams: number | null }
 export interface Fix { ids: string[]; muscles: Muscle[]; name: string; amount: number; unit: 'kg' | 'reps' | null; reps: number | null }
 export type Ask =
-  | { type: 'why_stuck' | 'why_reps' | 'advice' | 'rest' | 'warmup' | 'skip' | 'volume'; ids: string[]; muscles: Muscle[] }
+  | { type: 'why_stuck' | 'why_reps' | 'advice' | 'rest' | 'warmup' | 'skip' | 'volume' | 'record'; ids: string[]; muscles: Muscle[] }
   | { type: 'correct'; parts: Fix[] }
   | { type: 'swap'; from: string[]; fromMuscles: Muscle[]; to: string[] }
   | { type: 'add'; ids: string[] }
-  | { type: 'week'; days: number }
+  | { type: 'week'; days: number } | { type: 'improve' } | { type: 'short' } | { type: 'feel'; level: 'good' | 'ok' | 'bad' }
   | { type: 'compare_goals' } | { type: 'delete_set' } | { type: 'today_food' } | { type: 'help' } | { type: 'missed' }
   | { type: 'portion'; parts: Part[] }
   | { type: 'prefer'; ids: string[]; like: boolean } | { type: 'prefer_reps'; min: number; max: number }
@@ -206,33 +207,40 @@ export function parseAsk(input: string, aliases: Alias[]): Ask | null {
   if (word('כואב|כואבת|כאב|כאבים|נתפס|נתפסה|נקרע|hurts?|pain|painful|tweaked').test(n) && !word('שרירים|soreness').test(n)) return { type: 'pain', urgent: false, ...on() };
 
   if (word('(?:תמחק|מחק|למחוק|תוריד|delete|remove) (?:את )?(?:(?:ה)?סט (?:ה)?אחרון|(?:the |my )?last set)').test(n)) return { type: 'delete_set' };
-  if (word('תקוע|תקועה|נתקעתי|לא (?:מתקדם|מתקדמת|עולה|מצליח להתקדם)|plateau(?:ed)?|stuck|stall(?:ed|ing)?|not progressing').test(n)) return { type: 'why_stuck', ...on() };
+  if (word('תקוע|תקועה|נתקעתי|לא (?:גדלה?|גדלים|גדלות|משתפרת?|מתחזקת?|מתקדם|מתקדמת|עולה|מצליח להתקדם)|plateau(?:ed)?|stuck|stall(?:ed|ing)?|not (?:progressing|growing)').test(n)) return { type: 'why_stuck', ...on() };
   if (word('למה|מדוע|why').test(n) && word('טווח|חזרות|rep range|reps').test(n)) return { type: 'why_reps', ...on() };
   if (word('[בל]?(?:ה)?(?:מסה|עלייה)|bulk(?:ing)?|gain(?:ing)?').test(n) && word('[בל]?(?:ה)?(?:ניטרלי|תחזוקה|שמירה|חיטוב)|maintenance|maintain|cut(?:ting)?').test(n) || (word('[בל]?(?:ה)?חיטוב|cut(?:ting)?').test(n) && word('[בל]?(?:ה)?(?:ניטרלי|תחזוקה|שמירה)|maintenance').test(n))) return { type: 'compare_goals' };
-  if (word('פספסתי|החמצתי|פיספסתי|missed').test(n) && word('אימון|אימונים|יום|workouts?|sessions?|day').test(n)) return { type: 'missed' };
+  if (word('פספסתי|החמצתי|פיספסתי|לא הספקתי|לא התאמנתי|missed|didnt (?:train|work ?out)').test(n) && word('(?:ה)?אימון|אימונים|יום|להתאמן|אתמול|השבוע|workouts?|sessions?|day|yesterday').test(n)) return { type: 'missed' };
+  if (!/\d/.test(t) && word('(?:אני )?(?:עייף|עייפה|(?:חלש|חלשה) היום|מותשת?|גמורה?|סחוטה?|בלי כוח)|אין לי כוח|ישנתי (?:רע|גרוע|לא טוב|מעט)|tired|exhausted|slept (?:badly|poorly)').test(n)) return { type: 'feel', level: 'bad' };
+  if (!/\d/.test(t) && word('(?:מה|איפה|במה) (?:כדאי|אפשר|צריך|עוד|אני יכולה?)? ?(?:לי )?(?:לשפר|להשתפר)|(?:מה|על מה) (?:כדאי |צריך )?(?:לי )?(?:לעבוד|להתמקד|לשים דגש)|במה (?:כדאי )?להתמקד|(?:הכי|ה)? ?(?:חלש|חלשה)|נקודות? (?:ה)?(?:חולשה|תורפה)|איך אני (?:מתקדם|מתקדמת|בהתקדמות|עומדת?)|אני (?:מתקדם|מתקדמת)|(?:ה)?צעד הבא|what (?:should|can|could) i (?:improve|work on|focus on|do better)|how am i (?:doing|progressing)|weak(?:est)? (?:points?|spots?)|(?:my )?next step|am i (?:progressing|improving)').test(n) && !on().ids.length && !on().muscles.length) return { type: 'improve' };
+  if (word('(?:ה)?שיא|(?:ה)?שיאים|הכי הרבה שהרמתי|pr|personal best|my (?:best|record|max)').test(n) && !/\d/.test(t)) return { type: 'record', ...on() };
   if (word('השבוע|this week').test(n)) {
     const d = word('יומיים').test(n) ? 2 : word('יום אחד|יום 1|one day|פעם אחת').test(n) ? 1 : +(t.match(/([1-6]) (?:ימים|אימונים|פעמים|days|workouts|sessions|times)/)?.[1] ?? 0);
     if (d && word('רק|יש לי|אפשר|מספיק|יכול|יכולה|only|just|have|can').test(n) && !word('עשיתי|התאמנתי|did|trained').test(n)) return { type: 'week', days: d };
   }
+  if (word('כמה זמן|how long').test(n) && word('לחכות|להמתין|בין (?:ה)?סטים|between sets|wait').test(n)) return { type: 'rest', ...on() };
   if (word('כמה').test(n) && word('סטים').test(n) || (word('how many').test(n) && word('sets').test(n))) return { type: 'volume', ...on() };
+  if (word('מה אכלתי|what did i eat|what have i eaten').test(n)) return { type: 'today_food' };
   if ((word('כמה|נשאר|נשארו').test(n) && word('קלוריות|חלבון|אכלתי|פחמימות|שומן').test(n)) || (word('how (?:much|many)').test(n) && word('calories|protein|eat(?:en)?|ate').test(n) && word('today|left').test(n))) return word('לאכול|[בל]?מסה|[בל]?חיטוב|should').test(n) && !word('היום|נשאר').test(n) ? { type: 'compare_goals' } : { type: 'today_food' };
   if (word('כמה|מה').test(n) && word('חימום|להתחמם|warm ?up').test(n) || word('what(?:s| is)? (?:the |my )?warm ?up|how (?:do i|should i) warm ?up').test(n)) return { type: 'warmup', ...on() };
   if (word('כמה|how long').test(n) && word('לנוח|מנוחה|rest').test(n)) return { type: 'rest', ...on() };
   if (word('כמה (?:לשים|להעמיס|להרים|קילו לשים)|(?:איזה|באיזה|מה) (?:ה)?משקל|להעלות (?:ב)?משקל|what weight|how (?:heavy|much weight)|should i (?:go up|add weight)').test(n)) return { type: 'advice', ...on() };
 
   const fixes = corrections(input, aliases); if (fixes) return { type: 'correct', parts: fixes };
+  if (word('(?:ה)?(?:מכונה|מתקן|ספסל|מוט) (?:תפוסה?|לא פנויה?|מקולקלת?|שבורה?)|תפוס|תפוסה|(?:machine|bench|rack) (?:is )?(?:taken|busy|broken|occupied)').test(n)) return { type: 'swap', from: on().ids, fromMuscles: on().muscles, to: [] };
   if (word('תחליף|להחליף|החלף|תחליפי|במקום|swap|replace|instead of').test(n)) {
     const swap = n.match(/(?:swap|replace) (.+?) (?:for|with|to) (.+)|(?:תחליף|תחליפי|להחליף|החלף) (?:את )?(.+?) (?:ל|ב|עם )(?=\S{2})(.+)/u), instead = n.match(/(.*?)(?:במקום|instead of) (.+)/u);
     const a = swap ? (swap[1] ?? swap[3])! : instead ? instead[2]! : n, b = swap ? (swap[2] ?? swap[4])! : instead ? instead[1]! : ''; const from = target(a, aliases);
     let to = b ? matchExercise(b, aliases).ids : []; let f = from; if (swap && !to.length) { to = []; f = target(n, aliases); }
     return { type: 'swap', from: f.ids, fromMuscles: f.muscles, to: to.filter((x) => !f.ids.includes(x)) };
   }
-  if (word('דלג|תדלג|תדלגי|לדלג|מדלג|מדלגת|skip').test(n)) return { type: 'skip', ...on() };
+  if (word('דלג|תדלג|תדלגי|לדלג|מדלג|מדלגת|לוותר על|מוותרת? על|skip').test(n)) return { type: 'skip', ...on() };
   if (word('(?:אני )?(?:לא אוהב|לא אוהבת|שונא|שונאת|לא רוצה לעשות|hate|dont like|do not like)').test(n)) { const x = matchExercise(n, aliases); if (x.ids.length) return { type: 'prefer', ids: x.ids, like: false }; }
   if (word('(?:אוהב|אוהבת) (?:את )?|תרגיל מועדף|i (?:really )?(?:like|love)').test(n) || /אוהבת? /.test(n)) { const x = matchExercise(n, aliases); if (x.ids.length) return { type: 'prefer', ids: x.ids, like: true }; }
   if (word('מעדיף|מעדיפה|תזכור|prefer|remember').test(n)) { const r = t.match(/(\d+)~(\d+)/) ?? t.match(/(\d+) (?:to|עד) (\d+)/); if (r && +r[2]! <= 50) return { type: 'prefer_reps', min: +r[1]!, max: +r[2]! }; }
   if (word('תוסיף|תוסיפי|להוסיף|add').test(n) && !/\d/.test(t)) { const x = matchExercise(n, aliases); if (x.ids.length) return { type: 'add', ids: x.ids }; }
   const parts = portions(input); if (parts) return { type: 'portion', parts };
+  if (word('(?:רק )?(?:חצי שעה|שעה|(?:1[05]|[2-5]\\d) דק(?:ות)?)|(?:half an hour|(?:1[05]|[2-5]\\d) min(?:utes)?)').test(n) && word('יש לי|רק|אין לי זמן|have|only|just').test(n) || word('אין לי (?:הרבה )?זמן|short on time|no time').test(n)) return { type: 'short' };
   if (word('עזרה|help|מה אתה יודע לעשות|what can you do').test(n)) return { type: 'help' };
   return null;
 }

@@ -19,15 +19,15 @@ const STEPS: Step[] = ['goal', 'exp', 'time', 'gear', 'limits', 'focus', 'method
 
 export default function Onboarding() {
   const { profile, setProfile, library, catalog, account } = useApp(); const nav = useNavigate();
-  const [i, setI] = useState(-1); const [p, setP] = useState<Profile>(() => ({ ...DEFAULT_PROFILE, ...profile, name: profile?.name || account?.name || '', goals: profile?.onboardedAt ? profile.goals : [] })); const [method, setMethod] = useState('evidence'); const [busy, setBusy] = useState(false); const [done, setDone] = useState(0);
-  // Leave only once the saved profile is what the app sees; the route guard would send us back otherwise.
-  useEffect(() => { if (done && profile?.onboardedAt === done) nav('/', { replace: true }); }, [done, profile?.onboardedAt, nav]);
+  const [i, setI] = useState(-1); const [p, setP] = useState<Profile>(() => ({ ...DEFAULT_PROFILE, ...profile, name: profile?.name || account?.name || '', goals: profile?.onboardedAt ? profile.goals : [] })); const [method, setMethod] = useState('evidence'); const [busy, setBusy] = useState(false);
+  // Leave as soon as the app sees a finished profile: after the last step, or when an existing account's data arrives late.
+  useEffect(() => { if (profile?.onboardedAt) nav('/', { replace: true }); }, [profile?.onboardedAt, nav]);
   const set = (c: Partial<Profile>) => setP({ ...p, ...c });
   const step = STEPS[i]; const full = useMemo<Profile>(() => ({ ...p, goals: p.goals.length ? p.goals : ['health'], principles: METHODS.find((m) => m.id === method)?.principles ?? {} }), [p, method]);
   const program = useMemo<Program | null>(() => (step === 'plan' ? generateProgram(full, { library, catalog: method === 'evidence' ? catalog?.principles : undefined, uid, now: Date.now() }) : null), [step, full, library, catalog, method]);
   const finish = async (withProgram: boolean) => {
     if (busy) return; setBusy(true); const now = Date.now(); const { id: _, ...clean } = { id: '', ...full };
-    if (withProgram && program) await addProgram(program); await put('goalLog', uid(), { date: toDate(now), at: now, goals: full.goals, bodyGoal: full.bodyGoal, note: '' }); await setProfile({ ...clean, onboardedAt: now }); setDone(now);
+    if (withProgram && program) await addProgram(program); await put('goalLog', uid(), { date: toDate(now), at: now, goals: full.goals, bodyGoal: full.bodyGoal, note: '' }); await setProfile({ ...clean, onboardedAt: now });
   };
   if (i < 0) return <Intro onStart={() => setI(0)} />;
 

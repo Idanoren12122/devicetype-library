@@ -16,8 +16,12 @@ export const PRESCRIPTIONS: Record<Goal, Record<Exp, Prescription>> = {
   mobility: { beginner: P(2, 10, 15, 3, 90, 60, 2, 8), intermediate: P(2, 8, 15, 3, 90, 60, 2, 8), advanced: P(3, 8, 15, 2, 90, 60, 2, 10) },
 };
 
+/** The administrator's published defaults. Held here so that every screen, rule and coach answer uses the same ones. */
+let published: Partial<Principles> = {};
+export const setPublished = (p: Partial<Principles>) => { published = p; };
+
 /** Personal > per-exercise goal > per-muscle goal > ranked profile goal > catalog default. */
-export function prescribe(profile: Pick<Profile, 'goals' | 'muscleGoals' | 'exerciseGoals' | 'experience' | 'principles'>, ex: Pick<Exercise, 'primary' | 'compound'>, exerciseId: string, catalog: Partial<Principles> = {}): Prescription & { goal: Goal; personal: boolean } {
+export function prescribe(profile: Pick<Profile, 'goals' | 'muscleGoals' | 'exerciseGoals' | 'experience' | 'principles'>, ex: Pick<Exercise, 'primary' | 'compound'>, exerciseId: string, catalog: Partial<Principles> = published): Prescription & { goal: Goal; personal: boolean } {
   const specific = profile.exerciseGoals[exerciseId] ?? profile.muscleGoals[ex.primary[0] as Muscle]?.[0];
   const goal = specific ?? profile.goals[0] ?? 'health';
   const base = PRESCRIPTIONS[goal][profile.experience];

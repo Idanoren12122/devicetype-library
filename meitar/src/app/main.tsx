@@ -39,7 +39,7 @@ function ActiveBar() {
   const s = useLiveQuery(activeSession); const { rest, left, done } = useRest(); const nav = useNavigate(); if (!s) return null;
   return <button className="active-bar" onClick={() => nav('/workout')}><span className="bead now done" aria-hidden /><span className="grow trunc b">{localName(s.name, getLang())}</span><Num>{rest && !done ? clock(Math.ceil(left)) : t('להמשיך', 'Continue')}</Num></button>;
 }
-const OPEN = /^\/(welcome|login|register|recover|i\/|s\/|settings\/data)/, BARE = /^\/(welcome|login|register|recover|i\/|s\/|workout)/;
+const OPEN = /^\/(welcome|login|register|recover|i\/|s\/|settings\/(data|app|ai|account))/, BARE = /^\/(welcome|login|register|recover|i\/|s\/|workout)/;
 function Shell() {
   const { profile } = useApp(); const { pathname } = useLocation(); const nav = useNavigate(); const ready = !!profile?.onboardedAt;
   useEffect(() => { const f = (e: MessageEvent) => { const go = (e.data as { go?: string } | null)?.go; if (typeof go === 'string' && go.startsWith('/')) nav(go); }; navigator.serviceWorker?.addEventListener('message', f); return () => navigator.serviceWorker?.removeEventListener('message', f); }, [nav]);

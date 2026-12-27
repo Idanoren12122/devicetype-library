@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { Catalog, Entity, EntityType, Exercise, LibraryExercise, Prefs, Profile, WithId } from '../../shared/model';
 import { EXERCISES } from '../../shared/content/exercises';
 import type { Alias } from '../../shared/engine/parse';
+import { setPublished } from '../../shared/engine/defaults';
 import { api } from './api';
 import { all, byA, get, getKv, openDb, patch, put, setKv } from './db';
 import { setLocale } from './i18n';
@@ -30,7 +31,7 @@ export const readAccount = (): Account | null => { try { return JSON.parse(local
 /** Moves on-device work into the account that was just created or signed in to. Newer record wins. */
 async function adoptGuest(a: Account, isNew: boolean) {
   const guest = await openDb('guest'); const recs = await guest.rec.toArray(); const photos = await guest.photos.toArray(); const kv = await guest.kv.toArray();
-  const d = await openDb(a.id); if (!recs.length) return;
+  const d = await openDb(a.id); if (!recs.length && !photos.length) return;
   // An existing account keeps its own profile, settings and active program; guest workouts are still added.
   await d.transaction('rw', d.rec, d.photos, d.kv, async () => {
     for (const r of recs) { if (!isNew && (r.type === 'profile' || r.type === 'prefs')) continue; if (!isNew && r.type === 'program' && r.data) r.data = { ...(r.data as object), active: false }; const o = await d.rec.get(r.id); if (!o || o.hlc < r.hlc) await d.rec.put({ ...r, dirty: 1 }); }
@@ -80,7 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [ready]);
   const value = useMemo<AppCtx | null>(() => {
     if (!data) return null;
-    setLocale(data.prefs.lang, data.prefs.units); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme); document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
+    setLocale(data.prefs.lang, data.prefs.units); setPublished(data.catalog?.principles ?? {}); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme); document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     const library = mergeLibrary(data.catalog, data.own); const m = new Map(library.map((e) => [e.id, e]));
     return {
       account, features, prefs: data.prefs, profile: data.profile, catalog: data.catalog, library, ex: (id) => m.get(id),

@@ -52,10 +52,10 @@ export const Num = ({ children, className = '' }: { children: ReactNode; classNa
 
 /** The signature element: a string that swings when `beat` changes (a set was saved). Decoration only, so it never carries information alone. */
 export function StringLine({ beat, sag = 0 }: { beat?: number | string; sag?: number }) {
-  const a = useRef<SVGPathElement>(null), b = useRef<SVGPathElement>(null); const first = useRef(true); const d = (y: number) => `M0 20 Q150 ${20 + y} 300 20`;
+  const a = useRef<SVGPathElement>(null), b = useRef<SVGPathElement>(null); const first = useRef(true); const rest = useRef(sag); rest.current = sag; const d = (y: number) => `M0 20 Q150 ${20 + y} 300 20`;
   useEffect(() => {
     if (first.current) { first.current = false; return; } if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; let id = 0; const t0 = performance.now();
-    const f = (now: number) => { const t = Math.max(0, now - t0) / 1000; const y = sag + (t < 0.09 ? (t / 0.09) * 24 : 24 * Math.exp(-(t - 0.09) * 5) * Math.cos((t - 0.09) * 46)); const p = d(t > 0.9 ? sag : y); a.current?.setAttribute('d', p); b.current?.setAttribute('d', p); if (t <= 0.9) id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
-  }, [beat, sag]);
+    const f = (now: number) => { const t = Math.max(0, now - t0) / 1000; const y = rest.current + (t < 0.09 ? (t / 0.09) * 24 : 24 * Math.exp(-(t - 0.09) * 5) * Math.cos((t - 0.09) * 46)); const p = d(t > 0.9 ? rest.current : y); a.current?.setAttribute('d', p); b.current?.setAttribute('d', p); if (t <= 0.9) id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
+  }, [beat]);
   return <svg className="string" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden><path ref={a} d={d(sag)} /><path ref={b} className="core" d={d(sag)} /></svg>;
 }

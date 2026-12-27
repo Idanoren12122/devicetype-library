@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, getLang, num, t, tl } from '../lib/i18n';
 import { MUSCLE } from '../lib/names';
 import type { Muscle } from '../../shared/model';
@@ -7,22 +7,26 @@ import { fromDate } from '../../shared/engine/util';
 
 export interface Pt { date: string; y: number; label?: string; hollow?: boolean }
 export interface Series { name: string; pts: Pt[]; faint?: boolean }
-const W = 640, H = 230, L = 44, R = 14, T = 16, B = 28;
+const H = 210, L = 42, R = 10, T = 14, B = 26;
 function ticks(lo: number, hi: number) { const raw = (hi - lo) / 3 || 1; const p = 10 ** Math.floor(Math.log10(raw)); const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw)!; const out: number[] = []; for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Math.round(v * 1000) / 1000); return out; }
 
+const runs = (pts: Pt[], gap: number) => { const s = [...pts].sort((a, b) => a.date.localeCompare(b.date)); const out: Pt[][] = []; for (const p of s) { const r = out.at(-1); if (r && (fromDate(p.date) - fromDate(r.at(-1)!.date)) / 864e5 <= gap) r.push(p); else out.push([p]); } return out; };
+
 /** One axis, time always left→right (numbers read LTR in Hebrew too). Hollow points are estimated or not comparable. */
-export function LineChart({ series, unit, band, summary, zero }: { series: Series[]; unit: string; band?: [number, number]; summary: string; zero?: boolean }) {
-  const [hover, setHover] = useState<number | null>(null); const [table, setTable] = useState(false); const ref = useRef<SVGSVGElement>(null);
+export function LineChart({ series, unit, band, summary, zero, maxGap = 45 }: { /** A longer hole, in days, breaks the line. */ maxGap?: number; series: Series[]; unit: string; band?: [number, number]; summary: string; zero?: boolean }) {
+  const [hover, setHover] = useState<number | null>(null); const [table, setTable] = useState(false); const ref = useRef<SVGSVGElement>(null); const box = useRef<HTMLElement>(null); const [W, setW] = useState(350);
+  // Drawn at the real width, so labels keep their size on a phone.
+  useLayoutEffect(() => { const e = box.current; if (!e) return; const f = () => setW(Math.max(220, Math.round(e.clientWidth))); f(); const o = new ResizeObserver(f); o.observe(e); return () => o.disconnect(); }, []);
   const g = useMemo(() => {
     const all = series.flatMap((s) => s.pts); const xs = all.map((p) => fromDate(p.date)); const ys = [...all.map((p) => p.y), ...(band ?? [])];
     const x0 = Math.min(...xs), x1 = Math.max(...xs); const lo = zero ? 0 : Math.min(...ys), hi = Math.max(...ys); const pad = zero ? 0 : (hi - lo) * 0.12 || Math.max(1, hi * 0.03); const tk = ticks(lo - pad, hi + pad); const y0 = tk[0]!, y1 = tk.at(-1)!;
     return { x: (d: string) => (x1 === x0 ? (L + W - R) / 2 : L + ((fromDate(d) - x0) / (x1 - x0)) * (W - L - R)), y: (v: number) => H - B - ((v - y0) / (y1 - y0 || 1)) * (H - T - B), tk, dates: [...new Set(all.map((p) => p.date))].sort() };
-  }, [series, band, zero]);
+  }, [series, band, zero, W]);
   if (!g.dates.length) return null;
   const at = hover === null ? null : g.dates[hover]!; const col = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
   const move = (cx: number) => { const r = ref.current!.getBoundingClientRect(); const x = ((cx - r.left) / r.width) * W; let b = 0; g.dates.forEach((d, i) => { if (Math.abs(g.x(d) - x) < Math.abs(g.x(g.dates[b]!) - x)) b = i; }); setHover(b); };
   const vals = at ? series.flatMap((s, i) => { const p = s.pts.find((q) => q.date === at); return p ? [{ s, p, i }] : []; }) : [];
-  return <figure className="stack-s">
+  return <figure className="stack-s" ref={box}>
     <div className="row between wrap" style={{ minHeight: 26 }}>
       {at ? <span className="sub"><b>{fmtDate(at)}</b> {vals.map((v) => <span key={v.s.name}> · {series.length > 1 && `${v.s.name} `}<bdi dir="ltr" className="num b">{v.p.label ?? `${num(v.p.y, 1)} ${unit}`}</bdi></span>)}</span>
         : <div className="row wrap">{series.length > 1 && series.map((s, i) => <span key={s.name} className="cap row" style={{ gap: 5 }}><svg width="14" height="8" aria-hidden><line x1="0" x2="14" y1="4" y2="4" stroke={col[i]} strokeWidth={s.faint ? 1.5 : 3} strokeDasharray={s.faint ? '2 3' : undefined} /></svg>{s.name}</span>)}{series.length === 1 && <span className="cap">{series[0]!.name}</span>}</div>}
@@ -34,7 +38,7 @@ export function LineChart({ series, unit, band, summary, zero }: { series: Serie
         {g.tk.map((v) => <g key={v}><line className="grid" x1={L} x2={W - R} y1={g.y(v)} y2={g.y(v)} /><text x={L - 8} y={g.y(v) + 4} textAnchor="end">{num(v, 1)}</text></g>)}
         {(g.dates.length === 1 ? [g.dates[0]!] : [g.dates[0]!, g.dates.at(-1)!]).map((d, i) => <text key={d} x={g.x(d)} y={H - 7} textAnchor={g.dates.length === 1 ? 'middle' : i ? 'end' : 'start'}>{fmtDate(d)}</text>)}
         {at && <line x1={g.x(at)} x2={g.x(at)} y1={T} y2={H - B} stroke="var(--ink-3)" strokeWidth="1" />}
-        {series.map((s, i) => <g key={s.name}>{(!s.faint || series.length === 1) && s.pts.length > 1 && <polyline fill="none" stroke={col[i]} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" points={s.pts.map((p) => `${g.x(p.date)},${g.y(p.y)}`).join(' ')} />}{(s.faint || s.pts.length <= 26) && s.pts.map((p, k) => <circle key={k} cx={g.x(p.date)} cy={g.y(p.y)} r={s.faint ? 2.6 : at === p.date ? 6 : 4.2} fill={p.hollow ? 'var(--surface)' : col[i]} stroke={p.hollow ? col[i] : 'var(--surface)'} strokeWidth="2" opacity={s.faint ? 0.65 : 1} />)}</g>)}
+        {series.map((s, i) => <g key={s.name}>{(!s.faint || series.length === 1) && runs(s.pts, maxGap).map((r) => r.length > 1 && <polyline key={r[0]!.date} fill="none" stroke={col[i]} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" points={r.map((p) => `${g.x(p.date)},${g.y(p.y)}`).join(' ')} />)}{(s.faint || s.pts.length <= 26) && s.pts.map((p, k) => <circle key={k} cx={g.x(p.date)} cy={g.y(p.y)} r={s.faint ? 2.6 : at === p.date ? 6 : 4.2} fill={p.hollow ? 'var(--surface)' : col[i]} stroke={p.hollow ? col[i] : 'var(--surface)'} strokeWidth="2" opacity={s.faint ? 0.65 : 1} />)}</g>)}
       </svg>}
   </figure>;
 }

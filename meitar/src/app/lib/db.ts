@@ -57,8 +57,10 @@ export async function write(items: Write[]): Promise<void> {
     }
     await d.rec.bulkPut(rows); await d.kv.bulkPut([{ k: 'device', v: device }, { k: 'hlc', v: hlc }]);
   });
-  listeners.forEach((f) => f());
+  // Inside a caller's transaction nothing is saved until that one commits, and a listener's own reads would close it early.
+  const outer = Dexie.currentTransaction; if (outer) outer.on('complete', tell); else tell();
 }
+const tell = () => listeners.forEach((f) => f());
 export const put = <T extends EntityType>(type: T, id: string, data: Entity<T>) => write([{ type, id, data } as Write]);
 export const remove = (type: EntityType, id: string) => write([{ type, id, data: null } as Write]);
 export async function patch<T extends EntityType>(type: T, id: string, change: Partial<Entity<T>>) { const old = await get(type, id); if (old) await put(type, id, { ...(strip(old) as object), ...change } as Entity<T>); }

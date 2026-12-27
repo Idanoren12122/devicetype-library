@@ -5,7 +5,7 @@ import { nextDay } from '../../shared/engine/planner';
 import { prescribe } from '../../shared/engine/defaults';
 import { learnRest, recommendRest } from '../../shared/engine/rest';
 import { planWarmup, type WarmupSet } from '../../shared/engine/warmup';
-import { readiness } from '../../shared/engine/recovery';
+import { mergeSleep, readiness } from '../../shared/engine/recovery';
 import { type Exposure, type SetRow, toDate } from '../../shared/engine/util';
 import type { Muscle, Profile } from '../../shared/model';
 import { all, byA, byB, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
@@ -13,7 +13,11 @@ import { isTimed } from '../../shared/content/flags';
 import { startRest, stopRest } from './rest-timer';
 
 export const uid = () => crypto.randomUUID();
+/** Which exercise was last in view, kept on this device only. */
+export interface Focus { session: string; item: string; at: number }
 export type Active = WithId<Session>;
+/** The exercise last in view, kept on this device only. */
+export interface Focus { session: string; item: string; at: number }
 export type Row = WithId<SetLog>;
 
 export const activeSession = async (): Promise<Active | null> => (await byB('session', 'active')).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
@@ -82,7 +86,7 @@ export async function brief(session: Active, item: SessionItem, ex: LibraryExerc
   const sessions = new Map<string, WithId<Session>>(); for (const id of ids) { const s = await get('session', id); if (s) sessions.set(id, s); }
   const history = exposures(sets, sessions, item.exerciseId, item.machineId, session.id); const last = history[0] ?? null;
   const machine = item.machineId ? ((await get('machine', item.machineId)) ?? null) : null; const increment = machine?.increment ?? ex.increment; const load = machine?.load ?? ex.load;
-  const ready = readiness((await byA('sleep', session.date))[0] ?? null, (await byA('recovery', session.date))[0] ?? null);
+  const ready = readiness(mergeSleep(await byA('sleep', session.date)), (await byA('recovery', session.date))[0] ?? null);
   const advice = adviseLoad({ repMin: item.repMin, repMax: item.repMax, sets: item.sets, history, increment, today: session.date, lowReadiness: ready.level === 'low', bodyweight: load === 'bodyweight' });
   const here = (await byB('set', session.id)) as SetRow[]; const mine = here.filter((s) => s.itemId === item.id && s.kind === 'work').sort((a, b) => b.at - a.at)[0] ?? null;
   const rx = prescribe(profile, ex, ex.id); const rest = recommendRest(rx, ex, mine, learnRest(sets), item.restSec);

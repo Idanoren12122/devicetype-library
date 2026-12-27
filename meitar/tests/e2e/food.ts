@@ -6,7 +6,7 @@ const dated = new Set(['meal', 'water', 'diaryDay', 'supplementLog', 'scan', 'nu
 /** Opens the app as a guest or as a signed-in account with these records on the device. All values are made up. */
 export async function seed(p: Page, o: { rows?: Seed[]; prefs?: Record<string, unknown>; signedIn?: boolean; ai?: boolean; path?: string } = {}) {
   const db = o.signedIn ? 'meitar-u1' : 'meitar-guest';
-  await p.route('**/api/**', (r: Route) => { const u = new URL(r.request().url()).pathname; if (u === '/api/health') return r.fulfill({ json: { ok: true, features: { ai: o.ai ?? true, usda: false, push: false } } }); if (u === '/api/catalog') return r.fulfill({ json: { version: 0, exercises: {}, templates: [], contraindications: [], announcement: null } }); return r.fulfill({ status: o.signedIn ? 503 : 401, json: { error: o.signedIn ? 'mock' : 'unauthorized' } }); });
+  await p.route('**/api/**', (r: Route) => { const u = new URL(r.request().url()).pathname; if (u === '/api/health') return r.fulfill({ json: { ok: true, features: { ai: o.ai ?? true, usda: false, push: false } } }); if (u === '/api/catalog') return r.fulfill({ json: { version: 0, exercises: {}, templates: [], contraindications: [], announcement: null } }); return r.fulfill({ status: o.signedIn ? 503 : 401, json: { error: { code: o.signedIn ? 'mock' : 'unauthorized', message: '' } } }); });
   if (o.signedIn) await p.addInitScript(() => localStorage.setItem('meitar.account', JSON.stringify({ id: 'u1', username: 'demo', name: 'Demo', role: 'user' })));
   await p.goto('/science'); await p.waitForFunction(async (db) => (await indexedDB.databases()).some((d) => d.name === db), db);
   const rows: Seed[] = [{ type: 'profile', id: 'profile', data: PROFILE }, { type: 'prefs', id: 'prefs', data: { ...PREFS, ...o.prefs } }, ...(o.rows ?? [])];
@@ -23,9 +23,10 @@ export const target = (date: string): Seed => ({ type: 'nutritionTarget', id: 'n
 /** A plate drawn on a canvas, saved as a JPEG that also carries Exif with a GPS position. */
 export async function photo(p: Page, o: { gps?: boolean; text?: string; blur?: boolean; w?: number; h?: number } = {}): Promise<Buffer> {
   const bytes = await p.evaluate(async (o) => {
-    const c = document.createElement('canvas'); c.width = o.w ?? 1600; c.height = o.h ?? 1200; const g = c.getContext('2d')!; g.fillStyle = '#8a6b4f'; g.fillRect(0, 0, c.width, c.height); if (o.blur) g.filter = 'blur(60px)';
+    const c = document.createElement('canvas'); c.width = o.w ?? 1600; c.height = o.h ?? 1200; const g = c.getContext('2d')!; g.fillStyle = '#8a6b4f'; g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#eee'; g.beginPath(); g.arc(c.width / 2, c.height / 2, c.height * 0.42, 0, 7); g.fill(); for (let i = 0; i < 900; i++) { g.fillStyle = `hsl(${30 + (i % 40)} 70% ${40 + (i % 45)}%)`; g.fillRect(c.width * (0.32 + ((i * 37) % 100) / 280), c.height * (0.25 + ((i * 61) % 100) / 200), 16, 9); }
-    if (o.text) { g.filter = 'none'; g.fillStyle = '#000'; g.font = '40px sans-serif'; g.fillText(o.text, 80, 80); } const b = await new Promise<Blob>((ok) => c.toBlob((x) => ok(x!), 'image/jpeg', 0.92)); return [...new Uint8Array(await b.arrayBuffer())];
+    if (o.blur) { const s = document.createElement('canvas'); s.width = 24; s.height = 18; s.getContext('2d')!.drawImage(c, 0, 0, 24, 18); g.imageSmoothingQuality = 'high'; g.drawImage(s, 0, 0, c.width, c.height); }
+    if (o.text) { g.fillStyle = '#000'; g.font = '40px sans-serif'; g.fillText(o.text, 80, 80); } const b = await new Promise<Blob>((ok) => c.toBlob((x) => ok(x!), 'image/jpeg', 0.92)); return [...new Uint8Array(await b.arrayBuffer())];
   }, o);
   const jpeg = Buffer.from(bytes); return o.gps === false ? jpeg : Buffer.concat([jpeg.subarray(0, 2), exif(), jpeg.subarray(2)]);
 }

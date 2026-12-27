@@ -67,8 +67,8 @@ test('calibration: asks first, then a small step; decline, accept and undo', asy
   await open(page, [profile({ bodyGoal: 'lose' }), target(28), ...weeks()]); const no = page.getByRole('radio', { name: 'לא', exact: true }); await expect(no).toHaveCount(4); for (let i = 0; i < 4; i++) await no.nth(i).click();
   await expect(page.getByText('2,270')).toBeVisible(); // 5% of 2,390 = 119.5 → 120
   await page.getByRole('button', { name: 'להשאיר את היעד הנוכחי' }).click(); await expect(page.getByText(/היעד נשאר לפי הבחירה שלך/)).toBeVisible(); await page.getByRole('button', { name: 'ביטול' }).click();
-  await page.getByRole('button', { name: 'לאשר את השינוי' }).click(); await expect.poll(async () => (await rows(page, 'nutritionTarget')).map((x) => x.data.macros.kcal).sort()).toEqual([2270, 2390]); expect((await rows(page, 'recommendation'))[0]!.data.status).toBe('accepted');
-  await page.getByRole('button', { name: 'ביטול' }).click(); await expect.poll(async () => (await rows(page, 'nutritionTarget')).map((x) => x.data.macros.kcal)).toEqual([2390]); expect((await rows(page, 'recommendation'))[0]!.data.status).toBe('undone');
+  await page.getByRole('button', { name: 'לאשר את השינוי' }).click(); await expect.poll(async () => (await rows(page, 'nutritionTarget')).map((x) => x.data.macros.kcal).sort()).toEqual([2270, 2390]); await expect.poll(async () => (await rows(page, 'recommendation'))[0]?.data.status).toBe('accepted');
+  await page.getByRole('button', { name: 'ביטול' }).click(); await expect.poll(async () => (await rows(page, 'nutritionTarget')).map((x) => x.data.macros.kcal)).toEqual([2390]); await expect.poll(async () => (await rows(page, 'recommendation'))[0]?.data.status).toBe('undone');
 });
 test('calibration: a yes holds the target, photos alone never change it', async ({ page }) => {
   await open(page, [profile({ bodyGoal: 'lose' }), target(28), ...weeks()]); const no = page.getByRole('radio', { name: 'לא', exact: true }); await expect(no).toHaveCount(4); await no.nth(0).click(); await page.getByRole('radio', { name: 'כן', exact: true }).nth(1).click(); await no.nth(2).click(); await no.nth(3).click();

@@ -22,7 +22,7 @@ async function answer(conv: string, id: string, r: Reply) {
   await setPending(conv, r.ask && r.ask.options.length + (r.ask.cmd ? 1 : 0) ? { ...r.ask, id } : null);
 }
 const notUnderstood = (off: Ai['off']): Reply => {
-  const h = help().text; if (off === 'consent') return { text: t('את זה המאמן במכשיר לא יודע לענות. אפשר להפעיל AI לשאלות פתוחות, או לכתוב אחרת.', 'The on-device coach can’t answer that. Turn on AI for open questions, or word it differently.'), details: h, chips: [chip('go', '/settings', t('הגדרות AI', 'AI settings'))] };
+  const h = help().text; if (off === 'consent') return { text: t('את זה המאמן במכשיר לא יודע לענות. אפשר להפעיל AI לשאלות פתוחות, או לכתוב אחרת.', 'The on-device coach can’t answer that. Turn on AI for open questions, or word it differently.'), details: h, chips: [chip('go', '/settings/ai', t('הגדרות AI', 'AI settings'))] };
   if (off === 'signed_out') return { text: t('את זה המאמן במכשיר לא יודע לענות. שאלות פתוחות דורשות חשבון והפעלת AI.', 'The on-device coach can’t answer that. Open questions need an account with AI turned on.'), details: h, chips: [chip('go', '/login', t('התחברות', 'Sign in'))] };
   return { text: t('לא הבנתי. אפשר לכתוב אחרת, למשל:', 'I didn’t get that. Try another wording, for example:') + h.slice(h.indexOf('\n')) };
 };

@@ -12,7 +12,7 @@ import { DEFAULT_PROFILE } from '../lib/app';
 import { fmtDate, fromUnit, getLang, getUnits, hm, t, tl, w } from '../lib/i18n';
 import { refreshInsights } from '../lib/insights';
 import { type Active, activeSession, addExercise, brief, deleteSet, editItems, finishWorkout, logSet, startWorkout, swapExercise, updateItem } from '../lib/training';
-import { answerAdvice, answerCompare, answerFeel, answerPrevious, answerReps, answerRest, answerSleep, answerStuck, answerToday, answerVolume, answerWarmup, answerWeek } from './answers';
+import { answerAdvice, answerCompare, answerImprove, answerRecord, answerFeel, answerPrevious, answerReps, answerRest, answerSleep, answerStuck, answerToday, answerVolume, answerWarmup, answerWeek } from './answers';
 import { type Share, applyShares, portion, textMeal } from './food';
 import { atomic, getOp, lastOp, pendingKey, run, toggleOp } from './ops';
 import { type Env, type Live, byMuscle, currentItem, doubt, exName, exposureText, findItems, live, openItem, planned, repsText, setText } from './state';
@@ -26,7 +26,7 @@ export interface Reply { text: string; /** Shown behind "more". */ details?: str
 
 export type Log = Extract<Intent, { type: 'log' }>;
 interface Edit { set: string; weight: number | null; reps: number | null; repsMax?: number | null; partials?: number }
-export type Question = 'stuck' | 'previous' | 'reps' | 'advice' | 'rest' | 'warmup';
+export type Question = 'stuck' | 'previous' | 'reps' | 'advice' | 'rest' | 'warmup' | 'record';
 export type Cmd =
   | { do: 'log'; log: Log; item: string | null; exercise: string | null; sure?: boolean } | { do: 'weight'; item: string; kg: number }
   | { do: 'fix'; edits: Edit[]; parts?: Fix[] } | { do: 'delete'; ids: string[] }
@@ -103,6 +103,10 @@ async function onAsk(a: NonNullable<ReturnType<typeof parseAsk>>, text: string, 
     case 'why_reps': return question('reps', a, env);
     case 'advice': return question('advice', a, env);
     case 'rest': return question('rest', a, env);
+    case 'record': return question('record', a, env);
+    case 'short': { const p = await planned(); if ((await live()) || !p) return answerFeel('ok', env); return { text: t(`אפשר גרסה קצרה של ${localName(p.day.name, getLang())}. מה שלא ייכנס לא נחשב פספוס.`, `A short version of ${localName(p.day.name, getLang())} works. Leaving things out is not a miss.`), ask: { need: 'choice', options: [{ label: t('להתחיל גרסה קצרה', 'Start the short version'), cmd: { do: 'light' } }, { label: t('את כל האימון', 'The full workout'), cmd: { do: 'start', day: p.day.id } }] } }; }
+    case 'improve': return answerImprove(env);
+    case 'feel': return exec({ do: 'feel', level: a.level }, op, env);
     case 'warmup': return question('warmup', a, env);
     case 'volume': return answerVolume(a.muscles.length ? a.muscles : a.ids.flatMap((id) => env.ex(id)?.primary[0] ?? []), env);
     case 'week': return answerWeek(a.days, false, env);
@@ -135,7 +139,7 @@ async function question(q: Question, a: { ids: string[]; muscles: Muscle[] }, en
   }
   const id = a.ids[0]; return id ? answer(q, id, env) : { text: t('אין עדיין אימונים רשומים לשריר הזה.', 'No workouts are logged for that muscle yet.') };
 }
-const answer = (q: Question, id: string, env: Env): Promise<Reply> => ({ stuck: answerStuck, previous: answerPrevious, reps: answerReps, advice: answerAdvice, rest: answerRest, warmup: answerWarmup })[q](id, env);
+const answer = (q: Question, id: string, env: Env): Promise<Reply> => ({ stuck: answerStuck, previous: answerPrevious, reps: answerReps, advice: answerAdvice, rest: answerRest, warmup: answerWarmup, record: answerRecord })[q](id, env);
 
 /* ---------------------------------------------------------------- logging */
 async function onLog(i: Log, op: string, env: Env): Promise<Reply> {

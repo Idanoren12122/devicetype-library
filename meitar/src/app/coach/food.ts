@@ -5,7 +5,7 @@ import { sum } from '../../shared/engine/nutrition';
 import { toDate } from '../../shared/engine/util';
 import { editAmount, household } from '../../shared/food/calc';
 import { type Indexed, matchFood } from '../../shared/food/match';
-import { draftFromScan, toMealItems } from '../../shared/food/scan';
+import { draftFromScan, toMealItems, unresolved } from '../../shared/food/scan';
 import { queryWords, words } from '../../shared/food/text';
 import { MealScanResult } from '../../shared/meal-scan';
 import { all, get, getKv, patch, put, setKv } from '../lib/db';
@@ -29,6 +29,8 @@ export async function foodIndex(): Promise<Indexed[]> { const own = indexOwn(awa
 export async function draftItems(s: WithId<Scan>): Promise<MealItem[]> {
   if (s.items.length) return s.items; const r = MealScanResult.safeParse(s.reading); return r.success ? toMealItems(draftFromScan(r.data, await foodIndex(), getLang())) : [];
 }
+/** Things in a photo that still have no amount or no values. They would be missing from the diary, so the card names them. */
+export async function draftGaps(s: WithId<Scan>): Promise<string[]> { const r = MealScanResult.safeParse(s.reading); return r.success ? unresolved(draftFromScan(r.data, await foodIndex(), getLang())).map((i) => i.name) : []; }
 export async function createDraft(id: string, items: MealItem[], model: string, slot: Meal['slot'] = slotNow()) { await put('scan', id, { date: toDate(Date.now()), at: Date.now(), status: 'needs_review', kind: 'plate', model, reading: null, items: items.slice(0, 40), corrections: [], mealId: null }); await setKv(slotKey(id), slot); }
 export const totalText = (items: MealItem[], hide: boolean) => { const m = sum(items.map((i) => i.macros)); return `${hide ? '' : t(`${num(Math.round(m.kcal))} קק״ל, `, `${num(Math.round(m.kcal))} kcal, `)}${t(`${Math.round(m.protein)} ג׳ חלבון`, `${Math.round(m.protein)} g protein`)}`; };
 

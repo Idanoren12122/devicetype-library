@@ -8,12 +8,12 @@ import { localName } from '../../shared/engine/planner';
 import { pairSets, type SetRow } from '../../shared/engine/util';
 import { isTimed } from '../../shared/content/flags';
 import { useApp } from '../lib/app';
-import { byB, get, patch, put, remove } from '../lib/db';
+import { byB, get, getKv, patch, put, remove, setKv } from '../lib/db';
 import { clock, fmtDate, getLang, t, tl, unitName, w, wNum } from '../lib/i18n';
 import { refreshInsights } from '../lib/insights';
 import { MUSCLE } from '../lib/names';
 import { adjustRest, beginSet, togglePause, useRest, useWakeLock } from '../lib/rest-timer';
-import { type Active, type Brief, type Row, activeSession, addExercise, brief, deleteSet, deleteWorkout, editItems, finishWorkout, logSet, restoreSet, swapExercise, uid, updateItem } from '../lib/training';
+import { type Active, type Brief, type Focus, type Row, activeSession, addExercise, brief, deleteSet, deleteWorkout, editItems, finishWorkout, logSet, restoreSet, swapExercise, uid, updateItem } from '../lib/training';
 import { Confirm, Field, Num, NumInput, Seg, Sheet, Stepper, StringLine, Toaster, WeightStepper, toast } from '../ui/kit';
 import { ExercisePicker } from './ExercisePicker';
 import { MachineSheet } from './MachineSheet';
@@ -25,10 +25,10 @@ const NONE: Extra = { partials: 0, rir: null, failure: false, technique: null, r
 
 export function RestBar() {
   const { rest, left, done, elapsed } = useRest(); if (!rest) return null;
-  const p = done ? 1 : Math.min(1, Math.max(0, 1 - left / Math.max(1, rest.target))); const sag = 26 * (1 - p);
+  const p = done ? 1 : Math.min(1, Math.max(0, 1 - left / Math.max(1, rest.target))); const sag = Math.round(34 * (1 - p));
   return <div className={`rest${done ? ' done' : ''}`} aria-label={t('טיימר מנוחה', 'Rest timer')} role="timer">
+    <div className="rest-line"><StringLine sag={sag} beat={done ? 'ready' : 'rest'} /></div>
     <span className="time"><Num>{done ? clock(elapsed) : clock(Math.ceil(left))}</Num></span>
-    <div className="row" style={{ gap: 2 }}><svg viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden><path d={`M1 5 Q50 ${5 + sag * 2} 99 5`} /></svg></div>
     <div className="row" style={{ gap: 0 }}>{done ? <button className="btn small" onClick={() => void beginSet()}>{t('להתחיל סט', 'Start set')}</button> : <><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('פחות 15 שניות', 'Minus 15 seconds')} onClick={() => void adjustRest(-15)}><bdi dir="ltr">−15</bdi></button><button className="icon-btn" aria-label={rest.pausedLeft === null ? t('השהיה', 'Pause') : t('המשך', 'Resume')} onClick={() => void togglePause()}>{rest.pausedLeft === null ? <Pause size={20} /> : <Play size={20} />}</button><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('עוד 15 שניות', 'Plus 15 seconds')} onClick={() => void adjustRest(15)}><bdi dir="ltr">+15</bdi></button><button className="icon-btn" aria-label={t('לסיים מנוחה ולהתחיל סט', 'End rest and start the set')} onClick={() => void beginSet()}><X size={19} /></button></>}</div>
   </div>;
 }
@@ -52,10 +52,14 @@ function Live({ session, onDone }: { session: Active; onDone: (id: string) => vo
   const firstOpen = session.items.find((i) => !i.skipped && workDone(i) < i.sets); const item = session.items.find((i) => i.id === cur) ?? (sets ? (firstOpen ?? session.items.at(-1)) : undefined);
   // Pin the exercise in view so it doesn't jump away the moment its last set is logged.
   useEffect(() => { if (!cur && item) setCur(item.id); }, [cur, item]);
+  // The coach, and this screen when it opens again, continue from the exercise that was in view.
+  const seen = useLiveQuery(async () => (await getKv<Focus>('focus')) ?? null); const back = useRef(false);
+  useEffect(() => { if (seen === undefined || !sets || back.current) return; back.current = true; if (seen?.session === session.id && session.items.some((i) => i.id === seen.item && !i.skipped && workDone(i) < i.sets)) setCur(seen.item); });
+  useEffect(() => { if (cur && back.current) void setKv('focus', { session: session.id, item: cur, at: Date.now() } satisfies Focus); }, [cur, session.id]);
   const nextOpen = item && [...session.items.slice(session.items.indexOf(item) + 1), ...session.items].find((i) => i.id !== item.id && !i.skipped && workDone(i) < i.sets);
   const finish = async () => { const r = await finishWorkout(session.id); if (r === 'discarded') { nav('/', { replace: true }); return; } onDone(session.id); void refreshInsights(); };
   if (!sets || !profile) return null; const left = session.items.filter((i) => !i.skipped && workDone(i) < i.sets).length;
-  return <div className="wo"><div className="wo-top">
+  return <main className="wo"><div className="wo-top">
     <div className="row between"><button className="icon-btn" aria-label={t('מזעור, האימון ממשיך', 'Minimise, workout keeps running')} onClick={() => nav('/')}><ChevronDown size={24} /></button><div className="center grow"><div className="b trunc">{localName(session.name, getLang())}</div><div className="cap"><Num>{clock(elapsed)}</Num></div></div><button className="btn small" onClick={() => (left ? setSheet('finish') : void finish())}>{t('סיום', 'Finish')}</button></div>
     {session.items.length > 0 && <nav className="strand" aria-label={t('תרגילי האימון', 'Workout exercises')} style={{ overflowX: 'auto', scrollbarWidth: 'none' }}><StringLine beat={sets.length} />{session.items.map((i, n) => { const d = workDone(i); const s = i.skipped ? 'skip' : d >= i.sets ? 'done' : d ? 'part' : ''; const e = ex(i.exerciseId); return <button key={i.id} aria-current={i.id === item?.id ? 'step' : undefined} aria-label={`${n + 1}. ${e ? tl(e.name) : ''}, ${d}/${i.sets}${i.skipped ? `, ${t('דולג', 'skipped')}` : ''}`} onClick={() => setCur(i.id)}><span className={`bead ${s}${i.id === item?.id ? ' now' : ''}`} /></button>; })}</nav>}
   </div>
@@ -76,7 +80,7 @@ function Live({ session, onDone }: { session: Active; onDone: (id: string) => vo
     {item && <MachineSheet open={sheet === 'machine'} onClose={() => setSheet(null)} exerciseId={item.exerciseId} value={item.machineId} onPick={async (m) => { setSheet(null); if (sets.some((s) => s.itemId === item.id)) toast(t('סטים שכבר נרשמו נשארים במכונה הקודמת', 'Sets already logged stay with the previous machine')); await updateItem(session.id, item.id, { machineId: m }); if (session.programId) toastProgram(session, item, m); }} />}
     <Confirm open={sheet === 'finish'} onClose={() => setSheet(null)} title={t('לסיים את האימון?', 'Finish workout?')} body={t(`${left} תרגילים עוד לא הושלמו. מה שנרשם נשמר, והתוכנית ממשיכה לאימון הבא.`, `${left} exercises aren’t complete. Everything logged is saved and the program moves on.`)} action={t('לסיים ולשמור', 'Finish and save')} onConfirm={() => void finish()} />
     <Confirm open={sheet === 'discard'} onClose={() => setSheet(null)} danger title={t('למחוק את האימון?', 'Discard workout?')} body={t(`${sets.length} סטים יימחקו.`, `${sets.length} sets will be deleted.`)} action={t('למחוק', 'Discard')} onConfirm={async () => { const undo = await deleteWorkout(session.id); nav('/', { replace: true }); toast(t('האימון נמחק', 'Workout discarded'), undo); }} />
-    <Toaster top /></div>;
+    <Toaster top /></main>;
 }
 /** Offer – never assume – that the program should remember this machine. */
 function toastProgram(session: Active, item: SessionItem, machineId: string | null) {

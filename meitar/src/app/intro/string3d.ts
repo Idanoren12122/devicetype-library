@@ -37,7 +37,7 @@ export class StringScene {
         float hash(float n) { return fract(sin(n * 91.17) * 43758.5); }
         void main() {
           float th = atan(ring.x, ring.y) / 6.28318; float w0 = fwidth(vu * turns) + fwidth(ring.x) * .16; float s = vu * turns + th; float id = floor(s); float x = fract(s) * 2. - 1.;
-          float near = 1. - smoothstep(.28, .75, w0);
+          float near = 1. - smoothstep(.16, .5, w0);
           vec3 N = normalize(vn), T = normalize(vt), v = normalize(-vp); float round_ = sqrt(max(1. - x * x * .93, .02));
           vec3 n = normalize(mix(N, N * round_ + T * x * .96, near));
           float groove = mix(.62, smoothstep(0., .5, 1. - abs(x)) * .85 + .15, near); float age = hash(id) * .5 + hash(floor(id / 7.)) * .5;

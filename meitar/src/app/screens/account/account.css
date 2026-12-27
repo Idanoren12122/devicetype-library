@@ -2,7 +2,7 @@
 .value { color: var(--ink-2); font-size: .92rem; text-align: end; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .savebar { position: sticky; z-index: 5; bottom: calc(var(--sab) * .6 + 90px); display: grid; gap: 8px; animation: in .3s var(--ease); } .savebar .btn { box-shadow: var(--shadow-lift); }
 @media (min-width: 900px) { .savebar { bottom: 24px; } }
-.hint { padding-inline: 4px; } .foot { padding-inline: 16px; margin-top: -2px; }
+.hint { padding-inline: 2px; } .field .cap.bad, .list .bad { color: var(--bad); } .foot { padding-inline: 2px; margin-top: -2px; }
 .list > .tall { align-items: flex-start; flex-direction: column; gap: 10px; padding-block: 14px; } .list > .tall > * { width: 100%; }
 .list input[type=time], .list select { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface-2); padding: 0 12px; font-size: max(1rem, 16px); font-variant-numeric: tabular-nums; }
 .auth { min-height: 100dvh; max-width: 440px; margin-inline: auto; padding: calc(var(--sat) + 14px) var(--pad) calc(var(--sab) + 24px); display: grid; gap: 26px; align-content: start; grid-template-columns: minmax(0, 1fr); }

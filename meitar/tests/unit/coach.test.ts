@@ -213,3 +213,20 @@ describe('the AI loop', () => {
   });
   it('a locally understood message never leaves the device', async () => { serve(); await begin('leg-press'); await send('115 ל־5', 'q', env, ai()); expect(requests).toHaveLength(0); });
 });
+
+describe('everyday phrasing', () => {
+  const day = async (k: number, list: Partial<SetLog>[]) => past(`h${k}`, k * 3, list);
+  it.each<[string, RegExp]>([
+    ['מה כדאי לשפר?', /הצעד הבא/], ['What should I improve?', /הצעד הבא/], ['איפה אני הכי חלש?', /הצעד הבא/], ['איך אני מתקדם?', /הצעד הבא/], ['מה הצעד הבא שלי?', /הצעד הבא/], ['על מה לעבוד?', /הצעד הבא/], ['מה השיא שלי בלחיצת רגליים?', /לחיצת רגליים\n.*× 6/], ['כמה הרמתי בלחיצת רגליים בפעם האחרונה?', /לחיצת רגליים/],
+    ['יש לי רק חצי שעה היום', /גרסה קצרה/], ['אני עייף היום', /אפשרויות/], ['אני חלשה היום', /אפשרויות/], ['ישנתי רע', /אפשרויות/], ['כמה חלבון נשאר לי להיום?', /אוכל/], ['מה אכלתי היום?', /עוד לא נרשם אוכל/], ['מה עושים היום?', /האימון הבא/], ['לא הספקתי להתאמן אתמול', /אין צורך להשלים/], ['כמה סטים עשיתי לחזה השבוע?', /חזה/], ['הגב התחתון שלי כואב', /לא להשלים/], ['למה הידיים לא גדלות?', /יד קדמית/], ['שתיתי שתי כוסות מים', /480/], ['יאללה מתחילים', /3 תרגילים|2 תרגילים|תרגיל/],
+  ])('%s', async (text, want) => {
+    await put('program', 'P', program); for (let k = 1; k <= 10; k++) await day(k, [{ exerciseId: 'leg-press', weight: 100 + k, load: lib.get('leg-press')!.load }, { exerciseId: 'machine-curl', weight: 50 }]); const r = await say(text); expect(r.text).toMatch(want); expect(r.text).not.toMatch(/לא הבנתי|לא נשמר/);
+  });
+  it.each<[string, RegExp]>([['המכונה תפוסה', /במקום לחיצת רגליים/], ['אפשר לוותר על התרגיל הזה?', /דילוג על לחיצת רגליים/], ['כמה זמן לחכות בין סטים?', /דקות/]])('in a workout: %s', async (text, want) => { await begin('leg-press', 'machine-curl'); expect((await say(text)).text).toMatch(want); });
+  it('"it was 112.5" corrects the weight, never the reps', async () => { await begin('leg-press'); await say('115 ל־5'); await say('טעיתי, זה היה 112.5'); expect(brief(await sets())).toEqual([['leg-press', 112.5, 5, 'both']]); });
+  it('a set logged with a remark about being tired is still logged', async () => { await begin('leg-press'); await say('115 ל־5 אני עייף'); expect(await sets()).toHaveLength(1); });
+  it('what to improve: a falling lift comes first with its numbers and period, and one step is offered', async () => {
+    for (let k = 1; k <= 10; k++) await day(k, [{ exerciseId: 'leg-press', weight: 100 + k * 2, load: lib.get('leg-press')!.load }]); const r = await say('מה כדאי לשפר?'); expect(r.text.split('\n')[0]).toMatch(/לחיצת רגליים: ירידה, .*-\d.*%.? בשבוע, 10 אימונים ב־27 ימים/); expect(r.text.match(/הצעד הבא/g)).toHaveLength(1); expect((await pending())!.options).toHaveLength(1);
+  });
+  it('what to improve without data says what is missing and invents nothing', async () => { const r = await say('מה כדאי לשפר?'); expect(r.text).toMatch(/אין מספיק נתונים/); expect(r.text).toMatch(/צריך 4 אימונים/); expect(r.text).not.toMatch(/%/); });
+});

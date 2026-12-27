@@ -13,17 +13,17 @@ export function SourceList({ ids }: { ids: string[] }) {
   const all = useSources() ?? []; const list = ids.flatMap((id) => { const s = all.find((x) => x.id === id); return s ? [s] : []; }); if (!list.length) return null;
   return <div className="stack-s"><h3>{t('מקורות', 'Sources')}</h3>{list.map((s) => <Link key={s.id} to={`/science/${s.id}`} className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>{s.authors.split(',')[0]} {s.year}, {s.journal}</span><span className="sub">{tl(s.finding)}</span></Link>)}</div>;
 }
-/** Applies what the user approved and returns an undo. */
-export async function accept(r: WithId<Recommendation>): Promise<() => Promise<void>> {
+/** Applies what the user approved and returns an undo, or null when the program changed since and the suggestion no longer fits it. */
+export async function accept(r: WithId<Recommendation>): Promise<(() => Promise<void>) | null> {
   const back = async () => { await patch('recommendation', r.id, { status: 'undone', respondedAt: Date.now() }); }; let undo = back; const a = r.action;
-  if (a.type === 'replace_program') { const p = await get('program', a.programId); if (p) { const before = withoutId(p) as Program; await saveProgram(a.programId, { days: a.days }, r.title.he, r.kind === 'program_change' ? 'coach' : 'engine'); undo = async () => { await saveProgram(a.programId, { days: before.days }, t('ביטול שינוי', 'Undo change')); await back(); }; } }
+  if (a.type === 'replace_program') { const p = await get('program', a.programId); if (!p || (r.baseline?.revision !== undefined && p.revision !== r.baseline.revision)) { await patch('recommendation', r.id, { status: 'dismissed', respondedAt: Date.now() }); return null; } { const before = withoutId(p) as Program; await saveProgram(a.programId, { days: a.days }, r.title.he, r.kind === 'program_change' ? 'coach' : 'engine'); undo = async () => { await saveProgram(a.programId, { days: before.days }, t('ביטול שינוי', 'Undo change')); await back(); }; } }
   if (a.type === 'set_target') { const id = `target-${a.target.from}`; const old = await get('nutritionTarget', id); await put('nutritionTarget', id, a.target); undo = async () => { if (old) await put('nutritionTarget', id, withoutId(old) as NutritionTarget); else await remove('nutritionTarget', id); await back(); }; }
   if (a.type === 'set_principles') { const p = await get('profile', 'profile'); if (p) { const old = p.principles; await patch('profile', 'profile', { principles: { ...old, ...a.principles } }); undo = async () => { await patch('profile', 'profile', { principles: old }); await back(); }; } }
   await patch('recommendation', r.id, { status: 'accepted', respondedAt: Date.now() }); return undo;
 }
 export function RecCard({ r }: { r: WithId<Recommendation> }) {
   const [open, setOpen] = useState(false);
-  const yes = async () => { setOpen(false); const undo = await accept(r); toast(t('אושר', 'Accepted'), undo); };
+  const yes = async () => { setOpen(false); const undo = await accept(r); if (undo) toast(t('אושר', 'Accepted'), undo); else toast(t('התוכנית השתנתה מאז, וההצעה כבר לא מתאימה', 'The program has changed since, so this suggestion no longer fits')); };
   const no = async () => { setOpen(false); await patch('recommendation', r.id, { status: 'dismissed', respondedAt: Date.now() }); toast(t('נדחה', 'Dismissed'), () => patch('recommendation', r.id, { status: 'open', respondedAt: null })); };
   return <><button className="card stack-s" onClick={() => setOpen(true)}><span className="b">{tl(r.title)}</span><span className="sub">{tl(r.reason)}</span>{r.outcome && <span className="cap">{t('בדיעבד', 'In hindsight')}: {tl(r.outcome.note)}</span>}</button>
     <Sheet open={open} onClose={() => setOpen(false)} title={tl(r.title)}><p>{tl(r.reason)}</p>

@@ -6,8 +6,11 @@ export const normFood = (s: string) => s.normalize('NFKC').toLowerCase().replace
   .replace(/(\d),(?=\d)/g, '$1.').replace(/[^\p{L}\p{N}.%]+/gu, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ').replace(/יי+/g, 'י').replace(/וו+/g, 'ו').replace(/\s+/g, ' ').trim();
 
 const HE = /[\u05d0-\u05ea]/;
+/** Different foods that a stem would merge: cauliflower is not cabbage, halva is not milk. */
+const OWN = new Set(['כרובית', 'חלבה']);
 /** Rough stem: enough to join ביצה/ביצים/ביצת and egg/eggs. Exact matches always score higher, so a wrong join (חלב/חלבה) never wins. */
 export function stem(w: string) {
+  if (OWN.has(w)) return w;
   if (HE.test(w)) { for (const e of ['יות', 'ימ', 'ות', 'יה', 'ית', 'ה', 'ת', 'י']) if (w.endsWith(e) && w.length - e.length >= 3) return w.slice(0, -e.length); return w; }
   if (w.length > 4 && w.endsWith('ies')) return `${w.slice(0, -3)}y`; if (w.length > 4 && /(?:[sxz]|ch|sh|to)es$/.test(w)) return w.slice(0, -2); return w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
 }
@@ -58,11 +61,12 @@ export function rank<T>(query: string, items: T[], get: (x: T) => Doc, limit = 3
 /* ------------------------------------------------------------ preparation */
 export type Prep = 'raw' | 'boiled' | 'baked' | 'grilled' | 'fried';
 const PREP: [Prep, RegExp][] = [
-  ['raw', /לא מבושל|(?:^|\s)(?:נא|נאה|חי|חיה|חיימ|טרי|טריה|טריימ|טריות|יבש|יבשה)(?=\s|$)|\braw\b|\bfresh\b|uncooked|\bdry\b/],
-  ['fried', /מטוגנ|מוקפצ|(?:^|\s)טיגונ|\bfried\b|\bfry\b|breaded|saut/],
+  ['raw', /(?:^|\s)לא מבושל|uncooked|\bnot cooked/],
+  ['fried', /מטוגנ|טוגנימ|(?:^|\s)ציפס|\bchips\b|מוקפצ|(?:^|\s)טיגונ|\bfried\b|\bfry\b|breaded|saut/],
   ['grilled', /גריל|על האש|צלוי|צלויה|צלויימ|צלוימ|grill|roast|barbec|\bbbq\b|broil/],
   ['baked', /אפוי|אפויה|בתנור|bake|oven|toast/],
-  ['boiled', /מבושל|מאוד|מאודה|חלוט|\bboil|steam|\bcooked\b|poach|stew/],
+  ['boiled', /מבושל|פירה|mashed|מאוד|מאודה|חלוט|\bboil|steam|\bcooked\b|poach|stew/],
+  ['raw', /(?:^|\s)(?:נא|נאה|חי|חיה|חיימ|טרי|טריה|טריימ|טריות|יבש|יבשה|יבשימ|יבשות)(?=\s|$)|\braw\b|\bfresh\b|\bdry\b/],
 ];
 /** Reads a way of cooking from a name or a short answer. null = not stated. */
 export function prepOf(s: string): Prep | null { const n = normFood(s); for (const [p, re] of PREP) if (re.test(n)) return p; return null; }
@@ -70,5 +74,10 @@ export function prepOf(s: string): Prep | null { const n = normFood(s); for (con
 export function prepFit(want: Prep | null, have: Prep | null): -1 | 0 | 1 {
   if (!want || !have) return 0; if (want === have) return 1; const dry = (p: Prep) => p === 'boiled' || p === 'baked' || p === 'grilled'; return dry(want) && dry(have) ? 0 : -1;
 }
-const PREP_WORDS = /לא מבושל\S*|מבושל\S*|מטוגנ\S*|מוקפצ\S*|אפוי\S*|צלוי\S*|מאוד(?:ה|ימ|ות)?(?=\s|$)|על האש|בגריל|בתנור|\braw\b|\bcooked\b|\bfried\b|\bgrilled\b|\bbaked\b|\bboiled\b|\bsteamed\b|\broasted\b/g;
+const PREP_WORDS = /(?<=^|\s)לא מבושל\S*|מבושל\S*|מטוגנ\S*|מוקפצ\S*|אפוי\S*|צלוי\S*|מאוד(?:ה|ימ|ות)?(?=\s|$)|על האש|בגריל|בתנור|\braw\b|\bcooked\b|\bfried\b|\bgrilled\b|\bbaked\b|\bboiled\b|\bsteamed\b|\broasted\b/g;
 export const withoutPrep = (s: string) => normFood(s).replace(PREP_WORDS, ' ').replace(/\s+/g, ' ').trim() || normFood(s);
+/** Words in a food's name that do not make it another food: "כרובית, מבושלת, קפואה, ללא תוספת שומן" is כרובית. */
+const NEUTRAL = /^(?:מבושל|מאוד|מטוגנ|מוקפצ|אפוי|צלוי|גריל|בגריל|תנור|בתנור|נא$|נאה$|חי$|חיה$|חיימ$|טרי|קפוא|משומר|יבש|שלמ|מלח$|בישול$|בבישול$|תוספת$|שומנ$|ללא$|עמ$|לא$|לפנ$|לצבע$|לסוג$)/, FRIED_IN = /^(?:ב?שמנ|בבלילה|ציפוי|סויה|קנולה|זית|תירס|חמניות)$/;
+export function core(ws: Word[], fried = false): Word[] { const kept = ws.filter((x) => !NEUTRAL.test(x.w) && !(fried && FRIED_IN.test(x.w))); return kept.length ? kept : ws; }
+/** Is the food itself what was asked for, apart from how it was cooked? */
+export const sameFood = (q: Word[], d: Doc, fried: boolean) => { const a = new Set(core(q).map((x) => x.s)); return d.phrases.some((p) => { const b = new Set(core(p, fried).map((x) => x.s)); return a.size === b.size && [...a].every((x) => b.has(x)); }); };

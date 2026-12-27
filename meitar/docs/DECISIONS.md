@@ -25,3 +25,5 @@ The rules engine and data model are plain TypeScript with no browser dependency,
 **7. Machine is part of an exercise's history.** The same number on another stack is not the same load, so histories never mix.
 
 **8. Volume is shown as direct and indirect.** A single blended number hides an assumption.
+
+**9. A 3D opening page, a flat app.** The opening page may impress; the app must be quick with one hand. Three.js, GSAP and Lenis are therefore loaded only on the opening page. Three.js and Lenis are MIT; GSAP uses its own no-charge licence, which allows commercial use but is not open source. Notices ship in `public/licenses.txt`.

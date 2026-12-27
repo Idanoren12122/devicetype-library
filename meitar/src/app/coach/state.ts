@@ -2,21 +2,23 @@ import type { Exercise, LibraryExercise, Muscle, Profile, Program, ProgramDay, S
 import type { SetSpec } from '../../shared/engine/parse';
 import { type SetRow, type WorkSet, pairSets } from '../../shared/engine/util';
 import type { AppCtx } from '../lib/app';
-import { byB, get } from '../lib/db';
+import { byB, get, getKv } from '../lib/db';
 import { t, tl, unitName, w, wNum } from '../lib/i18n';
-import { type Active, activeProgram, activeSession, upNext } from '../lib/training';
+import { type Active, type Focus, activeProgram, activeSession, upNext } from '../lib/training';
 
 /** What the coach may know about the app at the moment a message is handled. */
 export interface Env extends Pick<AppCtx, 'prefs' | 'library' | 'ex' | 'aliases' | 'catalog'> { profile: WithId<Profile>; conv: string }
-export interface Live { session: Active; sets: SetRow[]; done: (itemId: string) => WorkSet[]; last: SetRow | null }
+export interface Live { session: Active; sets: SetRow[]; done: (itemId: string) => WorkSet[]; last: SetRow | null; /** The exercise last opened on the workout screen. */ focus: Focus | null }
 export async function live(): Promise<Live | null> {
   const session = await activeSession(); if (!session) return null; const sets = ((await byB('set', session.id)) as SetRow[]).sort((a, b) => a.order - b.order);
   // Half a left/right pair is not a finished set.
-  return { session, sets, done: (id) => pairSets(sets.filter((s) => s.itemId === id)).filter((p) => !p.oneSided), last: [...sets].sort((a, b) => b.at - a.at || b.order - a.order)[0] ?? null };
+  return { session, sets, done: (id) => pairSets(sets.filter((s) => s.itemId === id)).filter((p) => !p.oneSided), last: [...sets].sort((a, b) => b.at - a.at || b.order - a.order)[0] ?? null, focus: await getKv<Focus>('focus').then((f) => (f?.session === session.id ? f : null)) };
 }
 export const openItem = (l: Live, after?: string) => { const i = l.session.items; const n = after ? i.findIndex((x) => x.id === after) + 1 : 0; return [...i.slice(n), ...i.slice(0, n)].find((x) => !x.skipped && l.done(x.id).length < x.sets) ?? null; };
-/** The exercise in hand: the one with the latest set while sets remain, otherwise the next open one. */
-export function currentItem(l: Live): SessionItem | null { const i = l.last && l.session.items.find((x) => x.id === l.last!.itemId); return i && !i.skipped && l.done(i.id).length < i.sets ? i : openItem(l, i?.id); }
+/** The exercise in hand: the one opened on screen since the last set, else the one with the latest set while sets remain, else the next open one. */
+export function currentItem(l: Live): SessionItem | null {
+  const f = l.focus && l.focus.at > (l.last?.at ?? 0) ? l.session.items.find((x) => x.id === l.focus!.item) : undefined; if (f && !f.skipped && l.done(f.id).length < f.sets) return f;
+  const i = l.last && l.session.items.find((x) => x.id === l.last!.itemId); return i && !i.skipped && l.done(i.id).length < i.sets ? i : openItem(l, i?.id); }
 export async function planned(): Promise<{ program: WithId<Program>; day: ProgramDay } | null> { const program = await activeProgram(); return program ? { program, day: await upNext(program) } : null; }
 
 export const exName = (e: Exercise | undefined) => (e ? tl(e.name) : t('תרגיל שנמחק', 'Deleted exercise'));

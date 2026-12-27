@@ -27,11 +27,11 @@ test('marking the start of a set makes the rest measured', async ({ page }) => {
 });
 
 test('a finished workout moves the queue on; a missed one does not reset it; history stays as logged', async ({ page }) => {
-  await onboard(page, { days: 2 }); const first = await page.locator('h2').first().textContent(); await start(page); await more(page, 4);
+  await onboard(page, { days: 2 }); const first = await page.locator('.hero h1').textContent(); await start(page); await more(page, 4);
   await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await page.getByRole('button', { name: 'סיום', exact: true }).click(); await page.getByRole('button', { name: 'לסיים ולשמור' }).click();
   await expect.poll(async () => (await rows(page, 'session'))[0]?.data.status).toBe('done'); const before = JSON.stringify([await rows(page, 'set'), (await rows(page, 'session'))[0]!.data.items]);
-  await page.goto('/'); await expect(page.locator('h2').first()).not.toHaveText(first!); const second = await page.locator('h2').first().textContent();
-  await page.clock.install({ time: new Date(Date.now() + 9 * 86_400_000) }); await page.reload(); await expect(page.locator('h2').first()).toHaveText(second!);
+  await page.goto('/'); await expect(page.locator('.hero h1')).not.toHaveText(first!); const second = await page.locator('.hero h1').textContent();
+  await page.clock.install({ time: new Date(Date.now() + 9 * 86_400_000) }); await page.reload(); await expect(page.locator('.hero h1')).toHaveText(second!);
   const id = (await rows(page, 'program'))[0]!.id; await page.goto(`/training/program/${id}`); await page.locator('.list button').first().click(); await page.getByRole('button', { name: 'להסיר', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'programRevision')).length).toBe(1); expect(JSON.stringify([await rows(page, 'set'), (await rows(page, 'session'))[0]!.data.items])).toBe(before);
 });
@@ -45,6 +45,11 @@ test('a program version can be restored', async ({ page }) => {
 test('warm-up sets are saved apart from work sets', async ({ page }) => {
   await onboard(page); await start(page); await more(page, 16); await page.getByRole('button', { name: /לסמן חימום/ }).first().click();
   await expect.poll(async () => (await rows(page, 'set')).map((s) => s.data.kind)).toEqual(['warmup']); await expect(page.getByRole('button', { name: 'לרשום סט 1' })).toBeVisible();
+});
+
+test('the exercise in view is still in view after leaving the workout', async ({ page }) => {
+  await onboard(page); await start(page); const name = page.locator('main h1').first(); const first = await name.textContent(); await page.locator('.strand button').nth(2).click(); await expect(name).not.toHaveText(first!); const third = (await name.textContent())!;
+  await page.goto('/'); await page.getByRole('button', { name: /להמשיך/ }).first().click(); await expect(name).toHaveText(third);
 });
 
 test('the core works with every network call failing', async ({ page }) => {

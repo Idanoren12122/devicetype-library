@@ -53,6 +53,13 @@ function fromReading(x: ScanItem, index: Indexed[], lang: 'he' | 'en', model: st
 /** A typed or searched food as a draft line. `amount: null` asks the user. */
 export const draftItem = (id: string, name: string, food: FoodRef | null, others: FoodRef[], amount: number | null, from: MealItem['amountSource']): DraftItem => ({ id, name, alternatives: [], preparation: '', unit: food?.basis ?? 'g', amount, low: null, high: null, from, fraction: 1, food, others, identity: food ? 'high' : 'low', portion: 'high', unknowns: [], whole: false, partOf: null, removed: false, added: true });
 
+/** A stored draft (typed text, or the coach) back into something that can be corrected. Values come from the snapshot on each line. */
+export const draftFromItems = (items: MealItem[]): Draft => ({ answers: {}, items: items.map((m, n) => {
+  const served = (m.grams ?? 0) * m.fraction; const per100 = m.per100 ?? (served > 0 ? portion(m.macros, 10_000 / served) : null);
+  const food: FoodRef | null = per100 && { id: m.foodId ?? `line-${n}`, name: m.name, per100, basis: m.unit, density: null, preparation: m.preparation || null, servings: [], source: m.source, sourceId: m.sourceId, sourceVersion: m.sourceVersion, estimated: m.estimated } as FoodRef | null;
+  return { ...draftItem(`i${n}`, m.name, food, [], m.grams, m.amountSource), unit: m.unit, low: m.range?.low ?? null, high: m.range?.high ?? null, fraction: m.fraction, preparation: m.preparation, added: false };
+}) });
+
 /* ----------------------------------------------------------------- totals */
 const HIDDEN_FAT = /oil|butter|dressing|sauce|tahini|mayo|cream|added_fat/;
 export const hiddenFat = (i: DraftItem) => i.unknowns.some((u) => HIDDEN_FAT.test(u)) && prepOf(i.preparation) !== 'fried';

@@ -8,7 +8,7 @@ import { prescribe } from '../../shared/engine/defaults';
 import { lastTrained } from '../../shared/engine/analytics';
 import { activeTarget, mealTotal, sum } from '../../shared/engine/nutrition';
 import { macrosUnknown } from '../../shared/food/calc';
-import { readiness } from '../../shared/engine/recovery';
+import { mergeSleep, readiness } from '../../shared/engine/recovery';
 import { type SetRow, toDate, weekStart } from '../../shared/engine/util';
 import { useApp } from '../lib/app';
 import { all, byA, byB, range } from '../lib/db';
@@ -31,7 +31,7 @@ export default function Today() {
   const d = useLiveQuery(async () => {
     const [program, active, weekSessions, sleep, rec, meals, target, recs, allSets, allSessions] = await Promise.all([activeProgram(), activeSession(), range('session', weekStart(today), today), byA('sleep', today), byA('recovery', today), byA('meal', today), all('nutritionTarget'), byB('recommendation', 'open'), all('set'), all('session')]);
     const day = program ? await upNext(program) : null; const last = allSessions.filter((s) => s.status === 'done').sort((a, b) => b.startedAt - a.startedAt)[0];
-    return { program, active, day, last, week: weekSessions.filter((s) => s.status === 'done').length, sleep: sleep[0] ?? null, rec: rec[0] ?? null, meals, targets: target, recs, trained: lastTrained(allSets as SetRow[], new Map(allSessions.map((s) => [s.id, s])), ex) };
+    return { program, active, day, last, week: weekSessions.filter((s) => s.status === 'done').length, sleep: mergeSleep(sleep), rec: rec[0] ?? null, meals, targets: target, recs, trained: lastTrained(allSets as SetRow[], new Map(allSessions.map((s) => [s.id, s])), ex) };
   }, [today, ex]);
   if (!d || !profile) return null;
   const h = new Date().getHours(); const hello = h < 5 ? t('לילה טוב', 'Good night') : h < 12 ? t('בוקר טוב', 'Good morning') : h < 18 ? t('צהריים טובים', 'Good afternoon') : t('ערב טוב', 'Good evening');
@@ -63,9 +63,9 @@ export default function Today() {
 
     <div className="pair">
       <Link to="/progress" className="card metric" style={{ color: 'inherit' }}><span className="sub">{t('אימונים השבוע', 'Workouts this week')}</span><span className="num"><bdi dir="ltr">{d.week}<span className="sub"> / {Math.min(6, profile.daysPerWeek)}</span></bdi></span></Link>
-      {prefs.modules.recovery && <Link to="/recovery" className="card metric" style={{ color: 'inherit' }}><span className="sub">{t('שינה', 'Sleep')}</span>{d.sleep ? <span className="num">{hm(d.sleep.minutes)}</span> : <span className="link">{t('לתעד', 'Log')} <Forward /></span>}</Link>}
+      {prefs.modules.recovery && <Link to="/recovery" className="card metric" style={{ color: 'inherit' }}><span className="sub">{d.sleep && !d.sleep.asleepKnown ? t('זמן במיטה', 'Time in bed') : t('שינה', 'Sleep')}</span>{d.sleep ? <span className="num">{hm(d.sleep.minutes)}</span> : <span className="link">{t('לתעד', 'Log')} <Forward /></span>}</Link>}
       {prefs.modules.nutrition && <div className="stack-s" style={{ gridColumn: '1 / -1' }}><Link to={of || track || d.meals.length > 0 ? '/nutrition' : '/nutrition/targets'} className="card stack-s" style={{ color: 'inherit' }}><div className="row between"><span className="sub">{t('תזונה היום', 'Nutrition today')}</span><Forward /></div>
-        {of || track || d.meals.length > 0 ? <><div className="row between"><span className="num" style={{ fontSize: '1.4rem', fontWeight: 660 }}><Num>{prefs.hideCalories && partial}{num(ate)}</Num> <span className="sub">{of ? `/ ${num(of)} ` : ''}{unit}</span></span>{!prefs.hideCalories && <span className="sub">{t('חלבון', 'Protein')} <Num>{partial}{num(eaten.protein)}{T?.protein ? `/${num(T.protein)}` : ''}</Num></span>}</div>{of ? <div className="bar"><i style={{ width: `${Math.min(100, (ate / of) * 100)}%` }} /></div> : null}</> : <span className="link">{t('כמה לאכול ביום?', 'How much should I eat?')}</span>}</Link>
+        {!d.meals.length && (of || track) ? <span className="row between"><span className="b">{t('עוד לא נרשם אוכל', 'No food logged yet')}</span>{of ? <span className="sub"><Num>{num(of)}</Num> {unit} {t('ליום', 'a day')}</span> : null}</span> : d.meals.length > 0 ? <><div className="row between"><span className="num" style={{ fontSize: '1.4rem', fontWeight: 660 }}><Num>{prefs.hideCalories && partial}{num(ate)}</Num> <span className="sub">{of ? `/ ${num(of)} ` : ''}{unit}</span></span>{!prefs.hideCalories && <span className="sub">{t('חלבון', 'Protein')} <Num>{partial}{num(eaten.protein)}{T?.protein ? `/${num(T.protein)}` : ''}</Num></span>}</div>{of ? <div className="bar"><i style={{ width: `${Math.min(100, (ate / of) * 100)}%` }} /></div> : null}</> : <span className="link">{t('כמה לאכול ביום?', 'How much should I eat?')}</span>}</Link>
         <Link to="/nutrition/scan" className="btn block"><Camera size={18} aria-hidden />{t('לצלם מנה', 'Photograph a meal')}</Link></div>}
     </div>
 

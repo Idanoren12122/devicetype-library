@@ -4,13 +4,13 @@ import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { type Pose, StringScene } from './string3d';
 
-/* One pose per scene: phone, then wide screen. x is mirrored for right-to-left. */
-const POSES: [Pose, Pose][] = [
-  [{ a: [-1.6, 0.1, 6.5], b: [1.7, -0.5, 2.5], r: 0.125, sag: 0, beads: 0, light: 1 }, { a: [-1.25, 0.3, 8], b: [1.35, -1.02, 2.7], r: 0.16, sag: 0, beads: 0, light: 1 }],
-  [{ a: [-1.7, -0.36, 2.6], b: [1.7, 0.08, 6.5], r: 0.1, sag: 0.17, beads: 0, light: 1 }, { a: [-1.35, -0.62, 2.8], b: [1.3, -0.2, 7.5], r: 0.13, sag: 0.2, beads: 0, light: 1 }],
-  [{ a: [-1.7, -0.14, 5], b: [1.7, -0.08, 5], r: 0.055, sag: 0.02, beads: 1, light: 1 }, { a: [-1.2, -0.46, 5], b: [1.2, -0.38, 5], r: 0.065, sag: 0.02, beads: 1, light: 1 }],
-  [{ a: [-1.8, 0.97, 5], b: [1.8, 0.93, 5], r: 0.026, sag: 0.02, beads: 0, light: 0.9 }, { a: [-1.2, 0.92, 5], b: [1.2, 0.86, 5], r: 0.03, sag: 0.02, beads: 0, light: 0.9 }],
-  [{ a: [-1.9, 0.06, 5], b: [1.9, -0.34, 2], r: 0.115, sag: 0, beads: 0, light: 1 }, { a: [-1.3, 0.14, 5.5], b: [1.5, -1.02, 1.9], r: 0.22, sag: 0, beads: 0, light: 1 }],
+/* One pose per scene: phone, wide screen, phone on its side. x is mirrored for right-to-left. */
+const POSES: [Pose, Pose, Pose][] = [
+  [{ a: [-1.6, 0.1, 6.5], b: [1.7, -0.5, 2.5], r: 0.125, sag: 0, beads: 0, light: 1 }, { a: [-1.25, 0.3, 8], b: [1.35, -1.02, 2.7], r: 0.16, sag: 0, beads: 0, light: 1 }, { a: [-1.2, 0.55, 6], b: [1.25, -1.05, 4], r: 0.13, sag: 0, beads: 0, light: 1 }],
+  [{ a: [-1.7, -0.36, 2.6], b: [1.7, 0.08, 6.5], r: 0.1, sag: 0.17, beads: 0, light: 1 }, { a: [-1.35, -0.62, 2.8], b: [1.3, -0.2, 7.5], r: 0.13, sag: 0.14, beads: 0, light: 1 }, { a: [-1.2, 0.75, 4], b: [1.25, -0.95, 6], r: 0.12, sag: 0.14, beads: 0, light: 1 }],
+  [{ a: [-1.7, -0.14, 5], b: [1.7, -0.08, 5], r: 0.055, sag: 0.02, beads: 1, light: 1 }, { a: [-1.2, -0.46, 5], b: [1.2, -0.38, 5], r: 0.065, sag: 0.02, beads: 1, light: 1 }, { a: [-1.2, 0.6, 5], b: [1.2, -1, 5], r: 0.06, sag: 0, beads: 1, light: 1 }],
+  [{ a: [-1.8, 0.97, 5], b: [1.8, 0.93, 5], r: 0.026, sag: 0.02, beads: 0, light: 0.9 }, { a: [-1.2, 0.92, 5], b: [1.2, 0.86, 5], r: 0.03, sag: 0.02, beads: 0, light: 0.9 }, { a: [-1.2, 1.2, 5], b: [1.2, 1.15, 5], r: 0.03, sag: 0, beads: 0, light: 0.9 }],
+  [{ a: [-1.9, 0.13, 5], b: [1.9, -0.22, 2], r: 0.1, sag: 0, beads: 0, light: 1 }, { a: [-1.3, 0.14, 5.5], b: [1.5, -1.02, 1.9], r: 0.22, sag: 0, beads: 0, light: 1 }, { a: [-1.2, 0.7, 6], b: [1.3, -1.1, 3], r: 0.14, sag: 0, beads: 0, light: 1 }],
 ];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t; const mix3 = (a: Pose['a'], b: Pose['a'], t: number) => a.map((x, i) => mix(x, b[i]!, t)) as Pose['a'];
 const between = (p: Pose, q: Pose, t: number): Pose => ({ a: mix3(p.a, q.a, t), b: mix3(p.b, q.b, t), r: mix(p.r, q.r, t), sag: mix(p.sag, q.sag, t), beads: Math.max(0, mix(p.beads, q.beads, t) * 1.6 - 0.6), light: mix(p.light, q.light, t) });
@@ -19,7 +19,7 @@ const between = (p: Pose, q: Pose, t: number): Pose => ({ a: mix3(p.a, q.a, t), 
 export function mount(root: HTMLElement, canvas: HTMLCanvasElement, rtl: boolean, onLost: () => void): () => void {
   // The live layout is taller, so it has to be in place before scroll positions are measured.
   root.classList.add('live'); gsap.registerPlugin(ScrollTrigger); const wide = () => innerWidth > innerHeight; const flip = (p: Pose): Pose => (rtl ? p : { ...p, a: [-p.a[0], p.a[1], p.a[2]], b: [-p.b[0], p.b[1], p.b[2]] });
-  const pose = (i: number) => flip(POSES[Math.min(i, POSES.length - 1)]![wide() ? 1 : 0]); const small = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+  const pose = (i: number) => flip(POSES[Math.min(i, POSES.length - 1)]![!wide() ? 0 : innerHeight < 520 ? 2 : 1]); const small = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
   const scene = new StringScene(canvas, pose(0), small); const scenes = [...root.querySelectorAll<HTMLElement>('[data-scene]')]; let at = 0; let pull = 0;
   // Scene 2 is the one that tightens: its slack follows the finger.
   const draw = () => { const i = Math.floor(at), p = between(pose(i), pose(i + 1), at - i); scene.set({ ...p, sag: p.sag * (1 - pull) }); };

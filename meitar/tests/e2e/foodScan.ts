@@ -1,5 +1,5 @@
 import type { MealScanResult } from '../../src/shared/meal-scan';
-const unknown = { id: 'unknown', label_he: 'לא יודע/ת', label_en: 'Don’t know' };
+const unknown = { id: 'unknown', label_he: 'לא ידוע', label_en: 'Don’t know' };
 const item = (id: string, he: string, en: string, preparation: string, low: number, estimate: number, high: number, x: Partial<MealScanResult['items'][number]> = {}): MealScanResult['items'][number] => ({ id, name_he: he, name_en: en, alternatives: [], preparation, portion: { unit: 'g', low, estimate, high, source: 'visual' }, identity_confidence: 'high', portion_confidence: 'medium', unknowns: [], is_whole_dish: false, estimate_per100: null, ...x });
 /** Made-up readings with the shape the server returns. */
 export const PLATE: MealScanResult = { status: 'needs_review', kind: 'plate', reason: null, model: 'mock', label: null,

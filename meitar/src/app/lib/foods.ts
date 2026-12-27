@@ -48,7 +48,7 @@ export async function complete(ref: FoodRef): Promise<FoodRef> {
 
 /* ------------------------------------------------------------------ search */
 export const refOf = (f: WithId<Food>): FoodRef => ({ id: f.id, name: f.name, brand: f.brand, barcode: f.barcode, per100: f.per100, basis: f.basis, density: f.density, preparation: f.preparation, servings: f.servings, source: f.source, sourceId: f.sourceId, sourceVersion: f.sourceVersion, estimated: f.estimated });
-export const indexOwn = (foods: WithId<Food>[]): Indexed[] => foods.map((f) => ({ ref: refOf(f), prep: prepOf(f.name), doc: doc([`${f.name} ${f.brand}`, f.name], 6 + (f.favorite ? 1 : 0)) }));
+export const indexOwn = (foods: WithId<Food>[]): Indexed[] => foods.map((f) => ({ ref: refOf(f), prep: prepOf(f.name), doc: doc([`${f.name} ${f.brand}`, f.name], 14 + (f.favorite ? 1 : 0)) }));
 /** Own and saved foods first, then the Israeli table. One list, no duplicates. */
 export function searchLocal(q: string, own: Indexed[], t: Table | null, limit = 40): FoodRef[] {
   const seen = new Set<string>(); const n = normFood(q); const typed = SPECIAL.test(n);

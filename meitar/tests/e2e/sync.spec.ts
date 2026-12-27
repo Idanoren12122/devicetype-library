@@ -4,18 +4,20 @@ import { change, client, context, hlc, local, person, profile, program, pull, pu
 test.setTimeout(90_000);
 const synced = (p: Page) => expect(p.locator('[data-sync=synced]')).toBeVisible({ timeout: 15_000 });
 const button = (p: Page, name: string | RegExp) => p.getByRole('button', { name });
+/** Screens open offline once the service worker has stored them, a few seconds into the very first visit. */
+const installed = (p: Page) => p.evaluate(async () => { await navigator.serviceWorker.ready; });
 /** Moves inside the app: a real reload needs the service worker, a link does not. */
 const rename = async (p: Page, name: string) => { await p.locator('a[href="/settings/profile"]').click(); await p.getByLabel('איך לקרוא לך?').fill(name); await p.getByLabel('איך לקרוא לך?').blur(); await p.waitForTimeout(300); await p.goBack(); };
 
 test('offline edits upload once, however often the connection returns', async ({ browser }) => {
-  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings/account'); await synced(page); await page.goto('/settings'); await page.evaluate(() => navigator.serviceWorker.ready); await ctx.setOffline(true); await rename(page, 'Offline Name'); await page.locator('a[href="/settings/account"]').first().click(); await expect(page.locator('[data-sync=device]')).toBeVisible(); await expect(page.locator('.state')).toContainText('נשמר במכשיר');
+  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings/account'); await synced(page); await page.goto('/settings'); await installed(page); await ctx.setOffline(true); await rename(page, 'Offline Name'); await page.locator('a[href="/settings/account"]').first().click(); await expect(page.locator('[data-sync=device]')).toBeVisible(); await expect(page.locator('.state')).toContainText('נשמר במכשיר');
   const pushes: string[] = []; page.on('request', (r) => { if (r.url().endsWith('/api/sync')) pushes.push(...(r.postDataJSON().changes as { id: string; hlc: string }[]).map((c) => `${c.id}@${c.hlc}`)); });
   await ctx.setOffline(false); await page.evaluate(() => { dispatchEvent(new Event('online')); dispatchEvent(new Event('online')); }); await synced(page); await page.evaluate(() => dispatchEvent(new Event('online'))); await page.waitForTimeout(1500);
   expect(pushes.length).toBe(new Set(pushes).size); expect((await pull(p)).filter((c) => c.id === 'profile').map((c) => (c.data as { name: string }).name)).toEqual(['Offline Name']); await ctx.close();
 });
 
 test('two devices edit the same item offline: both versions are kept until someone chooses', async ({ browser }) => {
-  const p = await settled(); const a = await context(browser), b = await context(browser); const A = await a.newPage(), B = await b.newPage(); await signIn(A, p); await signIn(B, p); await A.goto('/settings'); await B.goto('/settings'); await expect(A.locator('a[href="/settings/profile"]')).toBeVisible(); await expect(B.locator('a[href="/settings/profile"]')).toBeVisible(); await A.waitForTimeout(1000); await a.setOffline(true); await b.setOffline(true);
+  const p = await settled(); const a = await context(browser), b = await context(browser); const A = await a.newPage(), B = await b.newPage(); await signIn(A, p); await signIn(B, p); await A.goto('/settings'); await B.goto('/settings'); await expect(A.locator('a[href="/settings/profile"]')).toBeVisible(); await expect(B.locator('a[href="/settings/profile"]')).toBeVisible(); await installed(A); await installed(B); await A.waitForTimeout(1000); await a.setOffline(true); await b.setOffline(true);
   await rename(A, 'From A'); await rename(B, 'From B'); await a.setOffline(false); await A.evaluate(() => dispatchEvent(new Event('online'))); await A.locator('a[href="/settings/account"]').first().click(); await synced(A);
   await b.setOffline(false); await B.evaluate(() => dispatchEvent(new Event('online'))); await B.locator('a[href="/settings/account"]').first().click(); await expect(B.locator('[data-sync=attention]')).toBeVisible({ timeout: 15_000 }); await expect(B.locator('.state')).toContainText('נדרש טיפול');
   await B.getByRole('link', { name: 'לבחור בין שתי גרסאות' }).click(); const versions = B.locator('.version'); await expect(versions).toHaveCount(2); await expect(versions.nth(0)).toContainText('From B'); await expect(versions.nth(1)).toContainText('From A');
@@ -25,7 +27,7 @@ test('two devices edit the same item offline: both versions are kept until someo
 });
 
 test('an unsynced edit beaten by a newer one is kept as the other version', async ({ browser }) => {
-  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings'); await page.waitForTimeout(800); await ctx.setOffline(true); await rename(page, 'Mine'); await push(p, [change('profile', 'profile', profile({ name: 'Newer' }), { hlc: hlc('ffffffff', Date.now() + 5000) })]);
+  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings'); await installed(page); await page.waitForTimeout(800); await ctx.setOffline(true); await rename(page, 'Mine'); await push(p, [change('profile', 'profile', profile({ name: 'Newer' }), { hlc: hlc('ffffffff', Date.now() + 5000) })]);
   await ctx.setOffline(false); await page.evaluate(() => dispatchEvent(new Event('online'))); await page.locator('a[href="/settings/account"]').first().click(); await expect(page.locator('[data-sync=attention]')).toBeVisible({ timeout: 15_000 }); await page.goto('/settings/conflicts'); await expect(page.locator('.version').nth(1)).toContainText('Mine'); await page.locator('.version').nth(0).getByRole('button', { name: 'להשאיר את זו' }).click(); await expect(page.getByText('אין מה לבחור')).toBeVisible(); await page.goto('/settings/account'); await synced(page); expect((await pull(p)).find((c) => c.id === 'profile')!.data).toMatchObject({ name: 'Newer' }); await ctx.close();
 });
 
@@ -41,7 +43,7 @@ test('accounts on one device never see each other', async ({ browser }) => {
 });
 
 test('signing out with changes that did not upload warns, and removing them is explicit', async ({ browser }) => {
-  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings'); await page.waitForTimeout(800); await ctx.setOffline(true); await rename(page, 'Not uploaded'); await page.locator('a[href="/settings/account"]').first().click(); await button(page, 'התנתקות').click(); const d = page.getByRole('dialog'); await expect(d.getByRole('alert')).toContainText('עוד לא הועל', { timeout: 20_000 }); await expect(d).toContainText('יימחקו לתמיד');
+  const p = await settled(); const ctx = await context(browser); const page = await ctx.newPage(); await signIn(page, p); await page.goto('/settings'); await installed(page); await page.waitForTimeout(800); await ctx.setOffline(true); await rename(page, 'Not uploaded'); await page.locator('a[href="/settings/account"]').first().click(); await button(page, 'התנתקות').click(); const d = page.getByRole('dialog'); await expect(d.getByRole('alert')).toContainText('עוד לא הועל', { timeout: 20_000 }); await expect(d).toContainText('יימחקו לתמיד');
   expect((await local<any>(page, p.id, 'rec')).find((r) => r.id === 'profile').dirty).toBe(1); await ctx.close();
 });
 

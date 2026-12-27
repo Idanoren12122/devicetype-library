@@ -8,6 +8,8 @@ import { Num } from '../../ui/kit';
 export const SOURCE: Record<Food['source'], () => string> = { moh: () => t('מאגר משרד הבריאות', 'Israeli Ministry of Health table'), off: () => 'Open Food Facts', usda: () => 'USDA', user: () => t('שלי', 'Mine'), ai: () => t('הערכת AI', 'AI estimate'), quick: () => t('הזנה מהירה', 'Quick entry') };
 export const unitName = (u: 'g' | 'ml') => (u === 'g' ? t('ג׳', 'g') : t('מ״ל', 'ml'));
 export const amount = (n: number, u: 'g' | 'ml') => `${num(n, n < 10 ? 1 : 0)} ${unitName(u)}`;
+/** "130–200 g", kept left to right inside Hebrew text. */
+export const between = (a: number, b: number, u: 'g' | 'ml') => `\u2066${num(a)}–${num(b)}\u2069 ${unitName(u)}`;
 /** Small amounts keep a decimal, large ones do not pretend to be exact. */
 export const gram = (n: number) => num(n, n < 10 ? 1 : 0);
 export const Est = ({ children }: { children?: ReactNode }) => <span className="tag est">{children ?? t('משוער', 'Estimate')}</span>;

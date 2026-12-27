@@ -5,12 +5,12 @@ import { MEAL_SLOTS, type MealItem } from '../../../shared/model';
 import { editAmount } from '../../../shared/food/calc';
 import { get } from '../../lib/db';
 import { refFromItem, setFavorite } from '../../lib/foods';
-import { num, t, tl } from '../../lib/i18n';
+import { t, tl } from '../../lib/i18n';
 import { SLOT } from '../../lib/names';
 import { Seg, Sheet, Stepper, toast } from '../../ui/kit';
 import { changeItem, type Slot } from './actions';
 import { NutrientList } from './Nutrients';
-import { FRACTIONS, FROM, MacroRow, SOURCE, unitName } from './parts';
+import { between, FRACTIONS, FROM, MacroRow, SOURCE, unitName } from './parts';
 
 /** Fix a line already in the diary: amount, share eaten, meal, or delete. Uses the values stored with the line. */
 export function ItemSheet({ edit, onClose }: { edit: { meal: string; index: number; item: MealItem; slot: Slot } | null; onClose: () => void }) {
@@ -26,6 +26,6 @@ export function ItemSheet({ edit, onClose }: { edit: { meal: string; index: numb
     <button className="btn primary block" disabled={bad} onClick={() => void save()}>{t('שמירה', 'Save')}</button>
     <div className="row between"><button className="link" aria-expanded={more} onClick={() => setMore(!more)}>{t('כל הערכים', 'All values')}</button><button className="link danger" onClick={async () => { const undo = await changeItem(edit.meal, edit.index, null); toast(t('נמחק', 'Deleted'), undo); onClose(); }}><Trash2 size={17} />{t('מחיקה', 'Delete')}</button></div>
     {more && <NutrientList items={[view]} />}
-    <p className="cap">{t('מקור', 'Source')}: {SOURCE[item.source]()}{item.sourceVersion && item.source === 'moh' ? ` · ${item.sourceVersion}` : ''} · {FROM[view.amountSource]()}{item.range && ` (${num(item.range.low)}–${num(item.range.high)} ${unitName(item.unit)})`}</p>
+    <p className="cap">{t('מקור', 'Source')}: {SOURCE[item.source]()}{item.sourceVersion && item.source === 'moh' ? ` · ${item.sourceVersion}` : ''} · {FROM[view.amountSource]()}{item.range && ` (${between(item.range.low, item.range.high, item.unit)})`}</p>
   </Sheet>;
 }
