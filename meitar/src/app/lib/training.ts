@@ -1,0 +1,110 @@
+import type { Entity, LibraryExercise, Machine, Program, ProgramDay, ProgramItem, Session, SessionItem, SetLog, WithId } from '../../shared/model';
+import { adviseLoad, type LoadAdvice } from '../../shared/engine/progression';
+import { exposures } from '../../shared/engine/history';
+import { nextDay } from '../../shared/engine/planner';
+import { prescribe } from '../../shared/engine/defaults';
+import { learnRest, recommendRest } from '../../shared/engine/rest';
+import { planWarmup, type WarmupSet } from '../../shared/engine/warmup';
+import { readiness } from '../../shared/engine/recovery';
+import { type Exposure, type SetRow, toDate } from '../../shared/engine/util';
+import type { Muscle, Profile } from '../../shared/model';
+import { all, byA, byB, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
+import { startRest, stopRest } from './rest-timer';
+
+export const uid = () => crypto.randomUUID();
+export type Active = WithId<Session>;
+export type Row = WithId<SetLog>;
+
+export const activeSession = async (): Promise<Active | null> => (await byB('session', 'active')).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+export const activeProgram = async () => (await all('program')).filter((p) => p.active).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+export async function upNext(program: Program): Promise<ProgramDay> { return nextDay(program, (await byB('session', 'done')).map((s) => ({ dayId: s.dayId, startedAt: s.startedAt }))); }
+
+export async function startWorkout(from: { program: WithId<Program>; day: ProgramDay } | { name: string; items: ProgramItem[] }, gymId: string | null = null): Promise<string> {
+  const running = await activeSession(); if (running) return running.id;
+  const now = Date.now(); const id = uid(); const isProgram = 'program' in from; const items = isProgram ? from.day.items : from.items;
+  await put('session', id, {
+    name: isProgram ? from.day.name : from.name, date: toDate(now), startedAt: now, endedAt: null, status: 'active', programId: isProgram ? from.program.id : null, programRevision: isProgram ? from.program.revision : null,
+    dayId: isProgram ? from.day.id : null, gymId, readiness: null, note: '', items: items.map((i) => ({ ...i, id: uid(), skipped: false, replacedFrom: null })),
+  });
+  await stopRest(); return id;
+}
+export async function editItems(sessionId: string, f: (items: SessionItem[]) => SessionItem[]) { const s = await get('session', sessionId); if (s) await patch('session', sessionId, { items: f(s.items) }); }
+export const updateItem = (sessionId: string, itemId: string, c: Partial<SessionItem>) => editItems(sessionId, (l) => l.map((i) => (i.id === itemId ? { ...i, ...c } : i)));
+
+export function newItem(ex: LibraryExercise, profile: Profile, machineId: string | null = null): ProgramItem {
+  const p = prescribe(profile, ex, ex.id);
+  return { id: uid(), exerciseId: ex.id, machineId, sets: p.sets, repMin: p.repMin, repMax: p.repMax, rir: p.rir, restSec: null, warmup: null, note: '' };
+}
+export async function addExercise(sessionId: string, ex: LibraryExercise, profile: Profile) { const it = { ...newItem(ex, profile), skipped: false, replacedFrom: null }; await editItems(sessionId, (l) => [...l, it]); return it.id; }
+/** Logged sets stay with the original exercise; the replacement becomes a new item. */
+export async function swapExercise(sessionId: string, itemId: string, ex: LibraryExercise, profile: Profile) {
+  const logged = (await byB('set', sessionId)).some((s) => s.itemId === itemId); const fresh = newItem(ex, profile);
+  await editItems(sessionId, (l) => l.flatMap((i) => { if (i.id !== itemId) return [i]; const n: SessionItem = { ...i, ...fresh, sets: i.sets, id: logged ? fresh.id : i.id, skipped: false, replacedFrom: i.exerciseId }; return logged ? [i, n] : [n]; }));
+}
+
+const maxOrder = (sets: Row[]) => sets.reduce((m, s) => Math.max(m, s.order), 0);
+export type NewSet = Pick<SetLog, 'weight' | 'reps'> & Partial<Omit<SetLog, 'sessionId' | 'itemId' | 'exerciseId' | 'machineId' | 'order' | 'at'>>;
+/** Written to IndexedDB before the UI reacts, so a crash can't lose a set. `id` makes retries idempotent. */
+export async function logSet(session: Active, item: SessionItem, ex: Pick<LibraryExercise, 'load'>, s: NewSet, opts: { autoRest?: number | null; id?: string } = {}): Promise<Row> {
+  const sets = await byB('set', session.id); const now = Date.now(); const id = opts.id ?? uid();
+  const prev = sets.filter((x) => x.itemId === item.id && x.kind === 'work').sort((a, b) => b.at - a.at)[0]; const rest = await getKv<{ startedAt: number; target: number }>('rest');
+  // The second side of a pair isn't "rest".
+  const pairEnd = s.side && s.side !== 'both' && prev && prev.side !== s.side && prev.side !== 'both';
+  const restSec = s.kind !== 'warmup' && prev && !pairEnd ? Math.min(7200, Math.round((now - prev.at) / 1000)) : null;
+  const data: SetLog = {
+    kind: 'work', load: ex.load, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', certainty: 'exact', note: '',
+    restTargetSec: rest?.target ?? null, restSec, ...s, sessionId: session.id, itemId: item.id, exerciseId: item.exerciseId, machineId: item.machineId, order: maxOrder(sets) + 1, at: now,
+  };
+  await put('set', id, data);
+  if (opts.autoRest) await startRest(opts.autoRest); else await stopRest();
+  return { ...data, id };
+}
+export async function deleteSet(id: string) { const s = await get('set', id); if (!s) return null; await remove('set', id); return s; }
+export const restoreSet = (s: Row) => put('set', s.id, withoutId(s) as SetLog);
+
+export async function finishWorkout(id: string): Promise<'saved' | 'discarded'> {
+  const sets = await byB('set', id); await stopRest();
+  if (!sets.length) { await remove('session', id); return 'discarded'; }
+  // An abandoned workout closed days later must not get a days-long duration.
+  const last = Math.max(...sets.map((s) => s.at)); const now = Date.now();
+  await patch('session', id, { status: 'done', endedAt: now - last > 3 * 3_600_000 ? last : now }); return 'saved';
+}
+export async function deleteWorkout(id: string) { const sets = await byB('set', id); const s = await get('session', id); await write([...sets.map((x) => ({ type: 'set' as const, id: x.id, data: null })), { type: 'session', id, data: null }]); return async () => { if (s) await write([{ type: 'session', id, data: withoutId(s) as Session }, ...sets.map((x) => ({ type: 'set' as const, id: x.id, data: withoutId(x) as SetLog }))]); }; }
+
+/* ------------------------------------------------------------- briefing */
+export interface Brief { history: Exposure[]; last: Exposure | null; lastRaw: Row[]; advice: LoadAdvice; rest: number; warmup: WarmupSet[]; increment: number; machine: WithId<Machine> | null; notes: WithId<Entity<'exerciseNote'>>[]; load: SetLog['load'] }
+/** Everything the workout screen, and the coach, need to know about one exercise right now. */
+export async function brief(session: Active, item: SessionItem, ex: LibraryExercise, profile: Profile, lookup: (id: string) => LibraryExercise | undefined): Promise<Brief> {
+  const sets = (await byA('set', item.exerciseId)) as SetRow[]; const ids = [...new Set(sets.map((s) => s.sessionId))];
+  const sessions = new Map<string, WithId<Session>>(); for (const id of ids) { const s = await get('session', id); if (s) sessions.set(id, s); }
+  const history = exposures(sets, sessions, item.exerciseId, item.machineId, session.id); const last = history[0] ?? null;
+  const machine = item.machineId ? ((await get('machine', item.machineId)) ?? null) : null; const increment = machine?.increment ?? ex.increment; const load = machine?.load ?? ex.load;
+  const ready = readiness((await byA('sleep', session.date))[0] ?? null, (await byA('recovery', session.date))[0] ?? null);
+  const advice = adviseLoad({ repMin: item.repMin, repMax: item.repMax, sets: item.sets, history, increment, today: session.date, lowReadiness: ready.level === 'low', bodyweight: load === 'bodyweight' });
+  const here = (await byB('set', session.id)) as SetRow[]; const mine = here.filter((s) => s.itemId === item.id && s.kind === 'work').sort((a, b) => b.at - a.at)[0] ?? null;
+  const rx = prescribe(profile, ex, ex.id); const rest = recommendRest(rx, ex, mine, learnRest(sets), item.restSec);
+  const warmed = new Set<Muscle>(here.filter((s) => s.kind === 'work' && s.itemId !== item.id).flatMap((s) => lookup(s.exerciseId)?.primary ?? []));
+  const warmup = planWarmup({ workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup });
+  return { history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
+}
+
+/** All exposures grouped per exercise+machine. Used by analytics; heavy, so call it from analytics screens only. */
+export async function allExposures(): Promise<{ exerciseId: string; machineId: string | null; hist: Exposure[] }[]> {
+  const [sets, ses] = await Promise.all([all('set'), all('session')]); const sessions = new Map(ses.map((s) => [s.id, s])); const g = new Map<string, SetRow[]>();
+  for (const s of sets) { if (s.kind !== 'work') continue; const k = `${s.exerciseId}|${s.machineId ?? ''}`; const l = g.get(k); if (l) l.push(s); else g.set(k, [s]); }
+  return [...g.values()].map((l) => ({ exerciseId: l[0]!.exerciseId, machineId: l[0]!.machineId, hist: exposures(l, sessions, l[0]!.exerciseId, l[0]!.machineId) }));
+}
+
+/* ------------------------------------------------------------- programs */
+/** Every program edit is a new revision with a snapshot of what it replaced. Past workouts keep their own copies. */
+export async function saveProgram(id: string, change: Partial<Pick<Program, 'name' | 'kind' | 'days'>>, reason: string, actor: 'user' | 'engine' | 'coach' = 'user') {
+  const p = await get('program', id); if (!p) return; const cur = withoutId(p) as Program;
+  await write([
+    { type: 'programRevision', id: `${id}:${p.revision}`, data: { programId: id, revision: p.revision, name: p.name, kind: p.kind, days: p.days, reason, actor, at: Date.now() } },
+    { type: 'program', id, data: { ...cur, ...change, revision: p.revision + 1 } },
+  ]);
+}
+export async function restoreRevision(programId: string, revId: string) { const r = await get('programRevision', revId); if (r) await saveProgram(programId, { name: r.name, kind: r.kind, days: r.days }, `restore:${r.revision}`); }
+export async function activateProgram(id: string) { const list = await all('program'); await write(list.filter((p) => p.active !== (p.id === id)).map((p) => ({ type: 'program' as const, id: p.id, data: { ...(withoutId(p) as Program), active: p.id === id } }))); }
+export async function addProgram(p: Program) { const id = uid(); await put('program', id, { ...p, active: false }); if (p.active) await activateProgram(id); return id; }
+export { setKv, setsOfSessions };

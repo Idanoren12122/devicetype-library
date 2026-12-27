@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "meitar",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"] // everything else is served without invoking the Worker (headers: public/_headers)
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "meitar",
+      // Placeholder. Run `npx wrangler d1 create meitar` and paste the id it prints. Local dev ignores it.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "USER_ALARM", "class_name": "UserAlarm" }] },
+  "exports": { "UserAlarm": { "type": "durable-object", "storage": "sqlite" } },
+  "triggers": { "crons": ["23 3 * * *"] }, // daily retention sweep
+  // Non-secret settings. Everything else is a secret: `npx wrangler secret put NAME` (see .dev.vars.example).
+  "vars": {
+    "COACH_MODEL": "claude-opus-5-6",
+    "COACH_EFFORT": "low",
+    "AI_DAILY_LIMIT": "40"
+  },
+  // Invocation logs would record request URLs (food searches, share codes); only our own console.error lines are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

@@ -1,0 +1,98 @@
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { Catalog, Entity, EntityType, Exercise, LibraryExercise, Prefs, Profile, WithId } from '../../shared/model';
+import { EXERCISES } from '../../shared/content/exercises';
+import type { Alias } from '../../shared/engine/parse';
+import { api } from './api';
+import { all, byA, get, getKv, openDb, patch, put, setKv } from './db';
+import { setLocale } from './i18n';
+import { startSync } from './sync';
+
+export interface Account { id: string; username: string; name: string; role: 'user' | 'admin' }
+export interface Features { ai: boolean; usda: boolean; push: boolean }
+
+export const DEFAULT_PREFS: Prefs = {
+  lang: 'he', units: 'kg', theme: 'system', restAutoStart: true, restSound: true, modules: { nutrition: true, recovery: true }, notify: { rest: true },
+  notifyTimes: { workout: '17:00', nutrition: '20:30', sleep: '08:30', water: ['12:00', '16:00'], weeklyDay: 6, weekly: '19:00' },
+  aiConsent: false, aiShare: { nutrition: true, recovery: true, body: true, limitations: true },
+};
+export const DEFAULT_PROFILE: Profile = {
+  name: '', birthDate: null, sex: 'unspecified', heightCm: null, experience: 'beginner', goals: ['hypertrophy'], muscleGoals: {}, exerciseGoals: {}, daysPerWeek: 3, sessionMinutes: 60, preferredDays: [],
+  equipment: ['machine', 'cable', 'barbell', 'dumbbell', 'smith', 'plate_loaded', 'bench', 'pullup_bar', 'bodyweight'], gymId: null, priorityMuscles: [], limitations: [], favorites: [], dislikes: [],
+  activity: 'light', bodyGoal: 'maintain', diet: [], principles: {}, onboardedAt: null,
+};
+
+const browserLang = () => (navigator.language.startsWith('en') ? 'en' : 'he') as Prefs['lang'];
+const ACCOUNT_KEY = 'meitar.account';
+export const readAccount = (): Account | null => { try { return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as Account | null; } catch { return null; } };
+
+/** Moves on-device work into the account that was just created or signed in to. Newer record wins. */
+async function adoptGuest(a: Account, isNew: boolean) {
+  const guest = await openDb('guest'); const recs = await guest.rec.toArray(); const photos = await guest.photos.toArray(); const kv = await guest.kv.toArray();
+  const d = await openDb(a.id); if (!recs.length) return;
+  // An existing account keeps its own profile, settings and active program; guest workouts are still added.
+  await d.transaction('rw', d.rec, d.photos, d.kv, async () => {
+    for (const r of recs) { if (!isNew && (r.type === 'profile' || r.type === 'prefs')) continue; if (!isNew && r.type === 'program' && r.data) r.data = { ...(r.data as object), active: false }; const o = await d.rec.get(r.id); if (!o || o.hlc < r.hlc) await d.rec.put({ ...r, dirty: 1 }); }
+    await d.photos.bulkPut(photos); for (const k of kv) if (['device', 'hlc', 'rest'].includes(k.k) && !(await d.kv.get(k.k))) await d.kv.put(k);
+  });
+  const g = await openDb('guest'); await g.transaction('rw', g.rec, g.photos, g.kv, async () => { await g.rec.clear(); await g.photos.clear(); await g.kv.clear(); }); await openDb(a.id);
+}
+export async function signIn(a: Account, isNew: boolean) { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a)); await adoptGuest(a, isNew); location.assign('/'); }
+export async function signOut(wipe: boolean) { try { await api('/auth/logout', { method: 'POST' }); } catch { /* offline sign-out is still local */ } const a = readAccount(); localStorage.removeItem(ACCOUNT_KEY); if (wipe && a) { const d = await openDb(a.id); await d.delete(); } location.assign('/'); }
+
+export interface AppCtx {
+  account: Account | null; features: Features; prefs: Prefs; profile: WithId<Profile> | null; catalog: Catalog | null;
+  library: LibraryExercise[]; ex: (id: string) => LibraryExercise | undefined; aliases: Alias[];
+  setPrefs: (p: Partial<Prefs>) => Promise<void>; setProfile: (p: Partial<Profile>) => Promise<void>;
+}
+const Ctx = createContext<AppCtx | null>(null);
+export const useApp = () => useContext(Ctx)!;
+
+export async function loadLibrary(): Promise<LibraryExercise[]> {
+  const cat = await getKv<Catalog>('catalog'); const own = await all('exercise');
+  return mergeLibrary(cat ?? null, own);
+}
+function mergeLibrary(cat: Catalog | null, own: WithId<Exercise>[]): LibraryExercise[] {
+  const m = new Map(EXERCISES.map((e) => [e.id, e]));
+  for (const [id, o] of Object.entries(cat?.exercises ?? {})) { const b = m.get(id); if (b) m.set(id, { ...b, ...o, id }); else if (o.name && o.primary && o.pattern) m.set(id, { ...(o as Exercise), id }); }
+  for (const e of own) m.set(e.id, e);
+  return [...m.values()];
+}
+export const loadProfile = async () => (await get('profile', 'profile')) ?? { ...DEFAULT_PROFILE, id: 'profile' };
+export const loadPrefs = async () => ({ ...DEFAULT_PREFS, ...(await get('prefs', 'prefs')) });
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [account] = useState(readAccount); const [ready, setReady] = useState(false); const [failed, setFailed] = useState<string | null>(null);
+  const [features, setFeatures] = useState<Features>({ ai: false, usda: false, push: false });
+  useEffect(() => {
+    void (async () => {
+      try { await openDb(account?.id ?? 'guest'); } catch (e) { setFailed(String(e)); return; }
+      setFeatures((await getKv<Features>('features')) ?? { ai: false, usda: false, push: false }); setReady(true); void caches?.open('meitar-meta').then((c) => c.put('/account', new Response(account?.id ?? 'guest'))).catch(() => {}); startSync(!!account);
+      void navigator.storage?.persist?.();
+      try { const h = await api<{ features: Features }>('/health'); setFeatures(h.features); await setKv('features', h.features); await setKv('catalog', await api<Catalog>('/catalog')); } catch { /* offline: cached copy is used */ }
+    })();
+  }, [account]);
+  const data = useLiveQuery(async () => {
+    if (!ready) return null;
+    const [profile, prefs, own, catalog] = await Promise.all([get('profile', 'profile'), get('prefs', 'prefs'), all('exercise'), getKv<Catalog>('catalog')]);
+    return { profile: profile ?? null, prefs: { ...DEFAULT_PREFS, lang: browserLang(), ...prefs } as Prefs, own, catalog: catalog ?? null };
+  }, [ready]);
+  const value = useMemo<AppCtx | null>(() => {
+    if (!data) return null;
+    setLocale(data.prefs.lang, data.prefs.units); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme);
+    const library = mergeLibrary(data.catalog, data.own); const m = new Map(library.map((e) => [e.id, e]));
+    return {
+      account, features, prefs: data.prefs, profile: data.profile, catalog: data.catalog, library, ex: (id) => m.get(id),
+      aliases: library.map((e) => ({ id: e.id, names: [e.name.he, e.name.en, ...e.aliases] })),
+      setPrefs: async (p) => { const { id: _, ...cur } = { ...data.prefs, id: '' }; await put('prefs', 'prefs', { ...cur, ...((await get('prefs', 'prefs')) as Prefs | undefined), ...p }); },
+      setProfile: async (p) => { if (await get('profile', 'profile')) await patch('profile', 'profile', p); else await put('profile', 'profile', { ...DEFAULT_PROFILE, ...p }); },
+    };
+  }, [data, account, features]);
+  if (failed) return <main className="fatal"><h1>Meitar</h1><p>האחסון בדפדפן חסום, ולכן אי אפשר לשמור נתונים. כדאי לצאת ממצב גלישה פרטית ולנסות שוב.</p><p dir="ltr">Browser storage is blocked, so nothing can be saved. Leave private browsing and try again.</p></main>;
+  if (!value) return null;
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export const useAll = <T extends EntityType>(type: T) => useLiveQuery(() => all(type), [type]);
+export const useOne = <T extends EntityType>(type: T, id: string | undefined) => useLiveQuery(async () => (id ? ((await get(type, id)) ?? null) : null), [type, id]);
+export const useByA = <T extends EntityType>(type: T, a: string): WithId<Entity<T>>[] | undefined => useLiveQuery(() => byA(type, a), [type, a]);
