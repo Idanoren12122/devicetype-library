@@ -15,9 +15,9 @@ import { nextHlc } from '../../src/shared/hlc';
 import { EXERCISES } from '../../src/shared/content/exercises';
 
 let n = 0;
-export const mkSet = (o: Partial<SetLog> & { sessionId: string }): SetRow => ({ id: `s${++n}`, itemId: `i-${o.exerciseId ?? 'ex'}`, exerciseId: 'ex', machineId: null, kind: 'work', order: n, weight: 100, load: 'total', reps: 5, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', restTargetSec: null, restSec: null, certainty: 'exact', note: '', at: n, ...o });
+export const mkSet = (o: Partial<SetLog> & { sessionId: string }): SetRow => ({ id: `s${++n}`, itemId: `i-${o.exerciseId ?? 'ex'}`, exerciseId: 'ex', machineId: null, kind: 'work', order: n, weight: 100, load: 'total', reps: 5, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', restTargetSec: null, restSec: null, restMeasured: false, certainty: 'exact', note: '', at: n, ...o });
 export const mkSession = (id: string, date: string, o: Partial<Session> = {}): WithId<Session> => ({ id, name: 'x', date, startedAt: new Date(`${date}T10:00:00`).getTime(), endedAt: null, status: 'done', programId: null, programRevision: null, dayId: null, gymId: null, items: [], readiness: null, note: '', ...o });
-export const mkProfile = (o: Partial<Profile> = {}): Profile => ({ name: 'T', birthDate: '1998-01-01', sex: 'male', heightCm: 180, experience: 'intermediate', goals: ['hypertrophy'], muscleGoals: {}, exerciseGoals: {}, daysPerWeek: 4, sessionMinutes: 75, preferredDays: [], equipment: ['machine', 'cable', 'barbell', 'dumbbell', 'smith', 'plate_loaded', 'bench', 'pullup_bar', 'bodyweight'], gymId: null, priorityMuscles: [], limitations: [], favorites: [], dislikes: [], activity: 'moderate', bodyGoal: 'maintain', diet: [], principles: {}, onboardedAt: null, ...o });
+export const mkProfile = (o: Partial<Profile> = {}): Profile => ({ name: 'T', birthDate: '1998-01-01', sex: 'male', heightCm: 180, experience: 'intermediate', goals: ['hypertrophy'], muscleGoals: {}, exerciseGoals: {}, daysPerWeek: 4, sessionMinutes: 75, preferredDays: [], equipment: ['machine', 'cable', 'barbell', 'dumbbell', 'smith', 'plate_loaded', 'bench', 'pullup_bar', 'bodyweight'], gymId: null, priorityMuscles: [], limitations: [], favorites: [], dislikes: [], activity: 'moderate', bodyGoal: 'maintain', diet: [], principles: {}, onboardedAt: null, care: [], movement: { steps: null, trainingPerWeek: null, trainingMinutes: null, otherMinutesPerWeek: null }, ...o });
 
 const TODAY = '2026-12-27';
 const hist = (days: [string, Partial<SetLog>[]][]) => {
@@ -106,7 +106,7 @@ describe('planner', () => {
 
 describe('nutrition', () => {
   const body = (w: number[], step = 2): BodyMeasure[] => w.map((x, i) => ({ date: addDays('2026-12-07', i * step), weightKg: x, fatPct: null, fatMethod: null, girths: {} }));
-  const meals = (k: number, d = 20): Meal[] => Array.from({ length: d }, (_, i) => ({ date: addDays('2026-12-07', i), at: 0, slot: 'lunch', note: '', items: [{ name: 'x', foodId: null, grams: null, source: 'user', estimated: false, macros: { kcal: k, protein: 150, carbs: 200, fat: 80, fiber: null } }] }));
+  const meals = (k: number, d = 20): Meal[] => Array.from({ length: d }, (_, i) => ({ date: addDays('2026-12-07', i), at: 0, slot: 'lunch', note: '', scanId: null, items: [{ name: 'x', foodId: null, grams: null, source: 'user', estimated: false, unit: 'g', per100: null, sourceId: null, sourceVersion: null, amountSource: 'user', range: null, fraction: 1, preparation: '', macros: { kcal: k, protein: 150, carbs: 200, fat: 80, fiber: null } }] }));
   it('Mifflin–St Jeor', () => expect(bmr(80, 180, 25, 'male')).toBe(1805));
   it('minors and lean people never get a deficit', () => {
     const r = initialTarget({ profile: mkProfile({ birthDate: '2010-01-01', bodyGoal: 'lose' }), weightKg: 70, today: TODAY })!; expect(r.minor).toBe(true); expect(r.target.macros.kcal).toBeGreaterThanOrEqual(r.tdee - 10);
@@ -121,8 +121,21 @@ describe('nutrition', () => {
 });
 
 describe('recovery', () => {
-  it('no data → unknown, short sleep → options not orders', () => { expect(readiness(null, null).level).toBe('unknown'); const r = readiness({ date: TODAY, bedAt: null, wakeAt: null, minutes: 240, quality: 2 }, { date: TODAY, fatigue: 4, soreness: null, stress: null, readiness: 2, motivation: null, soreMuscles: [], note: '' }); expect(r.level).toBe('low'); expect(r.options.length).toBeGreaterThan(1); });
+  it('no data → unknown, short sleep → options not orders', () => { expect(readiness(null, null).level).toBe('unknown'); const r = readiness({ date: TODAY, bedAt: null, wakeAt: null, minutes: 240, quality: 2, asleepKnown: true, inBedMinutes: null, tz: '' }, { date: TODAY, fatigue: 4, soreness: null, stress: null, readiness: 2, motivation: null, soreMuscles: [], note: '' }); expect(r.level).toBe('low'); expect(r.options.length).toBeGreaterThan(1); });
   it('no conclusions from thin data', () => expect(sleepVsPerformance([], []).status).toBe('insufficient'));
+});
+
+describe('spec table: 4–6 reps, two sets', () => {
+  const day = (sets: Partial<SetLog>[], date = '2026-12-20') => { const ses = new Map([['T', mkSession('T', date)]]); return exposures(sets.map((s) => mkSet({ sessionId: 'T', ...s })), ses, 'ex', null); };
+  const run = (sets: Partial<SetLog>[]) => adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: day(sets) });
+  it.each([[5, 5], [6, 6], [7, 5], [7, 6]])('%i/%i holds', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'hold', weight: 100 }));
+  it.each([[7, 7], [7, 9]])('%i/%i goes up one available step', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'increase', weight: 105 }));
+  it('6.5/6.5 records partials without an increase', () => { const r = run([{ reps: 6, partials: 1 }, { reps: 6, partials: 1 }]); expect(r.action).toBe('hold'); expect(r.reason.en).toContain('partials'); });
+  it('an unverified load must be confirmed first', () => expect(run([{ reps: 7, certainty: 'unverified' }, { reps: 9, certainty: 'unverified' }])).toMatchObject({ action: 'hold', weight: 100, verify: true }));
+  it('another machine starts a new baseline', () => expect(adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: exposures([mkSet({ sessionId: 'T', reps: 7 }), mkSet({ sessionId: 'T', reps: 7 })], new Map([['T', mkSession('T', '2026-12-20')]]), 'ex', 'other') }).action).toBe('calibrate'));
+  it('changed technique holds', () => expect(run([{ reps: 7 }, { reps: 7, technique: 'poor' }]).action).toBe('hold'));
+  it('each side counts: 7/7 left with 5/5 right holds and is two sets, not four', () => { const h = day([7, 7].flatMap((r) => [{ side: 'left' as const, reps: r }, { side: 'right' as const, reps: 5 }])); expect(h[0]!.sets).toHaveLength(2); expect(h[0]!.sets[0]!.weight).toBe(100); expect(adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: h }).action).toBe('hold'); });
+  it('one missing side holds', () => expect(run([{ side: 'left', reps: 7 }, { side: 'left', reps: 7 }]).action).toBe('hold'));
 });
 
 it('hlc is monotonic even when the clock goes backwards', () => { const a = nextHlc(null, 'deadbeef', 1000); const b = nextHlc(a, 'deadbeef', 500); expect(b > a).toBe(true); });

@@ -9,6 +9,8 @@ import { t } from './i18n';
 export interface Rest { startedAt: number; endsAt: number; target: number; pausedLeft: number | null; fired: boolean }
 export const startRest = async (sec: number) => { unlockAudio(); const now = Date.now(); await setKv('rest', { startedAt: now, endsAt: now + sec * 1000, target: sec, pausedLeft: null, fired: false } satisfies Rest); void pushWakeups(); };
 export const stopRest = async () => { if (await getKv('rest')) { await setKv('rest', null); void pushWakeups(); } };
+/** Ends the rest and marks the start of the next set, so actual rest is measured rather than estimated. */
+export const beginSet = async () => { await setKv('setStart', Date.now()); await stopRest(); };
 export const adjustRest = async (d: number) => { const r = await getKv<Rest>('rest'); if (!r) return; if (r.pausedLeft !== null) await setKv('rest', { ...r, pausedLeft: Math.max(0, r.pausedLeft + d), target: Math.max(0, r.target + d) }); else { const endsAt = Math.max(Date.now(), r.endsAt + d * 1000); await setKv('rest', { ...r, endsAt, target: Math.max(0, r.target + d), fired: r.fired && endsAt <= Date.now() }); } void pushWakeups(); };
 export const togglePause = async () => { const r = await getKv<Rest>('rest'); if (!r) return; const now = Date.now(); await setKv('rest', r.pausedLeft === null ? { ...r, pausedLeft: Math.max(0, (r.endsAt - now) / 1000) } : { ...r, endsAt: now + r.pausedLeft * 1000, pausedLeft: null }); void pushWakeups(); };
 

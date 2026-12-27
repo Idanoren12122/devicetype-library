@@ -7,11 +7,15 @@ import './styles.css';
 import { AppProvider, useApp } from './lib/app';
 import { getKv, onWrite, setKv } from './lib/db';
 import { report, watchErrors } from './lib/errors';
-import { t } from './lib/i18n';
+import { clock, getLang, t } from './lib/i18n';
+import { useRest } from './lib/rest-timer';
+import { activeSession } from './lib/training';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { localName } from '../shared/engine/planner';
 import { refreshInsights } from './lib/insights';
 import { pushWakeups } from './lib/notify';
 import { toDate } from '../shared/engine/util';
-import { Toaster, toast } from './ui/kit';
+import { Num, Toaster, toast } from './ui/kit';
 import Today from './screens/Today';
 import Workout from './screens/Workout';
 
@@ -30,6 +34,11 @@ function Tabs() {
   const { prefs } = useApp(); const items = [['/', t('היום', 'Today'), House], ['/training', t('אימונים', 'Training'), Dumbbell], ...(prefs.modules.nutrition ? [['/nutrition', t('תזונה', 'Food'), UtensilsCrossed] as const] : []), ['/progress', t('התקדמות', 'Progress'), ChartNoAxesColumn], ['/coach', t('מאמן', 'Coach'), MessageCircle]] as const;
   return <nav className="tabs" aria-label={t('ניווט ראשי', 'Main')}>{items.map(([to, label, I]) => <NavLink key={to} to={to} end={to === '/'}><I size={22} aria-hidden /><span>{label}</span></NavLink>)}</nav>;
 }
+/** A running workout stays one tap away on every screen. */
+function ActiveBar() {
+  const s = useLiveQuery(activeSession); const { rest, left, done } = useRest(); const nav = useNavigate(); if (!s) return null;
+  return <button className="active-bar" onClick={() => nav('/workout')}><span className="bead now done" aria-hidden /><span className="grow trunc b">{localName(s.name, getLang())}</span><Num>{rest && !done ? clock(Math.ceil(left)) : t('להמשיך', 'Continue')}</Num></button>;
+}
 const OPEN = /^\/(welcome|login|register|recover|i\/|s\/|settings\/data)/, BARE = /^\/(welcome|login|register|recover|i\/|s\/|workout)/;
 function Shell() {
   const { profile } = useApp(); const { pathname } = useLocation(); const nav = useNavigate(); const ready = !!profile?.onboardedAt;
@@ -47,7 +56,7 @@ function Shell() {
     <Route path="/login" element={<Auth mode="login" />} /><Route path="/register" element={<Auth mode="register" />} /><Route path="/recover" element={<Auth mode="recover" />} /><Route path="/i/:code" element={<Landing kind="invite" />} /><Route path="/s/:code" element={<Landing kind="share" />} />
     <Route path="/settings/*" element={<Settings />} /><Route path="/friends" element={<Friends />} /><Route path="/admin/*" element={<Admin />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Routes></Suspense></Boundary>
-    {ready && !BARE.test(pathname) && <Tabs />}{pathname !== '/workout' && <Toaster />}</>;
+    {ready && !BARE.test(pathname) && <>{pathname !== '/' && pathname !== '/coach' && <ActiveBar />}<Tabs /></>}{pathname !== '/workout' && <Toaster />}</>;
 }
 function Updates() {
   const [wb, setWb] = useState<Workbox | null>(null);

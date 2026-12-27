@@ -142,7 +142,7 @@ export function generateProgram(p: Profile, deps: PlanDeps): Program {
   if (avoided.size) why.push(L(`${avoided.size} תרגילים הוצאו מהבחירה בגלל המגבלות שציינת.`, `${avoided.size} exercises were ruled out because of the limitations you listed.`));
   if (wantsMobility) why.push(L('נוספה עבודת ניידות קצרה לקרסול לפני אימוני רגליים.', 'Short ankle mobility work was added before leg training.'));
   if (p.daysPerWeek > 6) why.push(L('נבנו שישה אימונים ויום מנוחה אחד.', 'Six sessions were built, leaving one rest day.'));
-  return { name: `${plan.name.he}|${plan.name.en}`, kind: plan.kind, active: true, days, revision: 1, origin: 'generated', rationale: why, createdAt: deps.now };
+  return { name: `${plan.name.he}|${plan.name.en}`, kind: plan.kind, active: true, days, revision: 1, origin: 'generated', source: null, rationale: why, createdAt: deps.now };
 }
 
 /** Program/day names may be `he|en`; user-typed names have no bar. */

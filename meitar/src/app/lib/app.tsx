@@ -14,12 +14,13 @@ export interface Features { ai: boolean; usda: boolean; push: boolean }
 export const DEFAULT_PREFS: Prefs = {
   lang: 'he', units: 'kg', theme: 'system', restAutoStart: true, restSound: true, modules: { nutrition: true, recovery: true }, notify: { rest: true },
   notifyTimes: { workout: '17:00', nutrition: '20:30', sleep: '08:30', water: ['12:00', '16:00'], weeklyDay: 6, weekly: '19:00' },
-  aiConsent: false, aiShare: { nutrition: true, recovery: true, body: true, limitations: true },
+  aiConsent: false, photoConsent: false, hideCalories: false, quiet: { on: true, from: '22:30', to: '07:00' }, aiShare: { nutrition: true, recovery: true, body: true, limitations: true },
 };
 export const DEFAULT_PROFILE: Profile = {
   name: '', birthDate: null, sex: 'unspecified', heightCm: null, experience: 'beginner', goals: ['hypertrophy'], muscleGoals: {}, exerciseGoals: {}, daysPerWeek: 3, sessionMinutes: 60, preferredDays: [],
   equipment: ['machine', 'cable', 'barbell', 'dumbbell', 'smith', 'plate_loaded', 'bench', 'pullup_bar', 'bodyweight'], gymId: null, priorityMuscles: [], limitations: [], favorites: [], dislikes: [],
-  activity: 'light', bodyGoal: 'maintain', diet: [], principles: {}, onboardedAt: null,
+  activity: 'light', bodyGoal: 'maintain', diet: [], principles: {}, onboardedAt: null, care: [],
+  movement: { steps: null, trainingPerWeek: null, trainingMinutes: null, otherMinutesPerWeek: null },
 };
 
 const browserLang = () => (navigator.language.startsWith('en') ? 'en' : 'he') as Prefs['lang'];

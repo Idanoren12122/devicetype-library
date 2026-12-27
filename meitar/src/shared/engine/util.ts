@@ -52,9 +52,9 @@ export function spearman(x: number[], y: number[]) {
 }
 
 /** One effective work set: bilateral, or a left/right pair judged by its weaker side. */
-export interface WorkSet { weight: number | null; reps: number; ids: string[]; technique: SetLog['technique']; rom: SetLog['rom']; pain: number | null; certainty: SetLog['certainty']; restSec: number | null; order: number; imbalance: number | null; partials: number; failure: boolean; rir: number | null }
+export interface WorkSet { weight: number | null; reps: number; ids: string[]; technique: SetLog['technique']; rom: SetLog['rom']; pain: number | null; certainty: SetLog['certainty']; restSec: number | null; order: number; imbalance: number | null; partials: number; failure: boolean; rir: number | null; oneSided: boolean }
 
-const one = (s: SetRow): WorkSet => ({ weight: s.weight, reps: s.reps, ids: [s.id], technique: s.technique, rom: s.rom, pain: s.pain, certainty: s.certainty, restSec: s.restSec, order: s.order, imbalance: null, partials: s.partials, failure: s.failure, rir: s.rir });
+const one = (s: SetRow): WorkSet => ({ weight: s.weight, reps: s.reps, ids: [s.id], technique: s.technique, rom: s.rom, pain: s.pain, certainty: s.certainty, restSec: s.restSec, order: s.order, imbalance: null, partials: s.partials, failure: s.failure, rir: s.rir, oneSided: s.side !== 'both' });
 const worst = <T,>(order: T[], a: T, b: T) => (order.indexOf(a) >= order.indexOf(b) ? a : b);
 
 export function pairSets(sets: SetRow[]): WorkSet[] {
@@ -66,7 +66,7 @@ export function pairSets(sets: SetRow[]): WorkSet[] {
     if (!a || !b) { both.push((a ?? b)!); continue; }
     const weak = a.reps <= b.reps ? a : b;
     both.push({
-      ...weak, ids: [...a.ids, ...b.ids], weight: a.weight === null || b.weight === null ? null : Math.min(a.weight, b.weight),
+      ...weak, oneSided: false, ids: [...a.ids, ...b.ids], weight: a.weight === null || b.weight === null ? null : Math.min(a.weight, b.weight),
       technique: worst([null, 'good', 'ok', 'poor'], a.technique, b.technique), rom: worst([null, 'full', 'reduced'], a.rom, b.rom),
       pain: a.pain === null && b.pain === null ? null : Math.max(a.pain ?? 0, b.pain ?? 0),
       certainty: worst(['exact', 'estimated', 'unverified'], a.certainty, b.certainty), order: Math.min(a.order, b.order), imbalance: Math.abs(a.reps - b.reps),

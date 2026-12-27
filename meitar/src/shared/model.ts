@@ -80,7 +80,12 @@ export const Profile = z.object({
   favorites: z.array(id).max(200),
   dislikes: z.array(id).max(200),
   activity: z.enum(['sedentary', 'light', 'moderate', 'high', 'very_high']),
-  bodyGoal: z.enum(['lose', 'maintain', 'gain']),
+  /** Nutrition goal, independent of the training goal. `track` = diary only, no numeric target. */
+  bodyGoal: z.enum(['lose', 'maintain', 'gain', 'track']),
+  /** Daily life and training are asked separately: training four times a week says nothing about the rest of the day. */
+  movement: z.object({ steps: z.number().int().min(0).max(60000).nullable(), trainingPerWeek: z.number().min(0).max(14).nullable(), trainingMinutes: z.number().int().min(0).max(300).nullable(), otherMinutesPerWeek: z.number().int().min(0).max(3000).nullable() }).default({ steps: null, trainingPerWeek: null, trainingMinutes: null, otherMinutesPerWeek: null }),
+  /** Self-declared situations in which the app only tracks and suggests a professional instead of setting a weight-change target. */
+  care: z.array(z.enum(['pregnant', 'breastfeeding', 'eating_disorder', 'medical'])).default([]),
   diet: z.array(z.enum(['kosher', 'vegetarian', 'vegan', 'lactose_free', 'gluten_free'])),
   principles: Principles.partial(), // explicit personal overrides; engine fills the rest from goals
   onboardedAt: ms.nullable(),
@@ -100,6 +105,10 @@ export const Prefs = z.object({
   notify: z.partialRecord(z.enum(NOTIFY), z.boolean()),
   notifyTimes: z.object({ workout: text(5), nutrition: text(5), sleep: text(5), water: z.array(text(5)).max(8), weeklyDay: z.number().int().min(0).max(6), weekly: text(5) }),
   aiConsent: z.boolean(),
+  /** Separate from the text coach: a meal photo leaves the device only with this. */
+  photoConsent: z.boolean().default(false),
+  hideCalories: z.boolean().default(false),
+  quiet: z.object({ on: z.boolean(), from: text(5), to: text(5) }).default({ on: true, from: '22:30', to: '07:00' }),
   aiShare: z.object({ nutrition: z.boolean(), recovery: z.boolean(), body: z.boolean(), limitations: z.boolean() }),
 });
 export type Prefs = z.infer<typeof Prefs>;
@@ -176,6 +185,8 @@ export const Program = z.object({
   origin: z.enum(['generated', 'manual', 'shared', 'template', 'coach']),
   rationale: z.array(L10n).max(30),
   createdAt: ms,
+  /** Where a copy came from, so a newer version of a template can be offered (never applied over the copy). */
+  source: z.object({ kind: z.enum(['template', 'share']), id: text(80), version: z.number().int() }).nullable().default(null),
 });
 export type Program = z.infer<typeof Program>;
 
@@ -232,7 +243,9 @@ export const SetLog = z.object({
   pain: z.number().int().min(0).max(10).nullable(),
   painNote: text(300),
   restTargetSec: z.number().int().min(0).max(3600).nullable(),
-  restSec: z.number().int().min(0).max(7200).nullable(), // actually rested before this set
+  restSec: z.number().int().min(0).max(7200).nullable(), // rested before this set
+  /** true only when the start of this set was marked; otherwise restSec is derived from logging times and set length. */
+  restMeasured: z.boolean().default(false),
   certainty: z.enum(['exact', 'estimated', 'unverified']),
   note: text(500),
   at: ms,
@@ -250,44 +263,88 @@ export type BodyMeasure = z.infer<typeof BodyMeasure>;
 
 /* --------------------------------------------------------------- nutrition */
 
+export const MICRO_UNITS = {
+  sugars: 'g', satFat: 'g', transFat: 'g', cholesterol: 'mg', sodium: 'mg', potassium: 'mg', calcium: 'mg', iron: 'mg', magnesium: 'mg', phosphorus: 'mg', zinc: 'mg',
+  vitA: 'µg', vitC: 'mg', vitD: 'µg', vitE: 'mg', vitB1: 'mg', vitB2: 'mg', vitB3: 'mg', vitB6: 'mg', folate: 'µg', vitB12: 'µg',
+} as const;
+export type Micro = keyof typeof MICRO_UNITS;
+export const MICROS = Object.keys(MICRO_UNITS) as [Micro, ...Micro[]];
+
 export const Macros = z.object({
   kcal: z.number().min(0).max(20000), protein: z.number().min(0).max(2000), carbs: z.number().min(0).max(3000),
   fat: z.number().min(0).max(1500), fiber: z.number().min(0).max(500).nullable(),
+  /** Optional details. A key that is absent is unknown, never zero. Units: MICRO_UNITS. */
+  micros: z.partialRecord(z.enum(MICROS), z.number().min(0).max(1_000_000)).optional(),
 });
 export type Macros = z.infer<typeof Macros>;
 
 export const FOOD_SOURCES = ['user', 'moh', 'off', 'usda', 'ai', 'quick'] as const;
 export const Food = z.object({
   name: text(200), brand: text(120), barcode: text(32).nullable(),
+  /** Values per 100 of `basis`. Volume is never converted to weight unless `density` (g/ml) is known. */
   per100: Macros,
+  basis: z.enum(['g', 'ml']).default('g'),
+  density: z.number().min(0.1).max(5).nullable().default(null),
+  preparation: z.enum(['raw', 'cooked']).nullable().default(null),
   servings: z.array(z.object({ name: text(60), g: z.number().min(0.1).max(5000) })).max(20),
   source: z.enum(FOOD_SOURCES), sourceId: text(80).nullable(),
+  /** Dataset release or fetch date the values were taken from. */
+  sourceVersion: text(40).nullable().default(null),
   favorite: z.boolean(), estimated: z.boolean(), usedAt: ms.nullable(),
 });
 export type Food = z.infer<typeof Food>;
 
 export const MealItem = z.object({
   name: text(200), foodId: id.nullable(), grams: z.number().min(0).max(10000).nullable(),
+  /** Values for the amount actually eaten (after `fraction`). */
   macros: Macros, source: z.enum(FOOD_SOURCES), estimated: z.boolean(),
+  /** `grams` holds the served amount in this unit. */
+  unit: z.enum(['g', 'ml']).default('g'),
+  /** Snapshot of the values used, so amounts can be edited offline and later food edits never rewrite the diary. */
+  per100: Macros.nullable().default(null),
+  sourceId: text(80).nullable().default(null), sourceVersion: text(40).nullable().default(null),
+  amountSource: z.enum(['weighed', 'label', 'household', 'user', 'visual', 'unknown']).default('user'),
+  range: z.object({ low: z.number().min(0), high: z.number().min(0) }).nullable().default(null),
+  fraction: z.number().min(0).max(1).default(1),
+  preparation: text(60).default(''),
 });
 export type MealItem = z.infer<typeof MealItem>;
 
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
-export const Meal = z.object({ date, at: ms, slot: z.enum(MEAL_SLOTS), items: z.array(MealItem).max(60), note: text(500) });
+export const Meal = z.object({ date, at: ms, slot: z.enum(MEAL_SLOTS), items: z.array(MealItem).max(60), note: text(500), scanId: id.nullable().default(null) });
 export type Meal = z.infer<typeof Meal>;
 
 /** Saved meal or recipe; macros are derived from items / portions. */
 export const Recipe = z.object({
   name: text(120), kind: z.enum(['meal', 'recipe']), portions: z.number().min(0.25).max(100),
+  /** Final cooked weight of the whole recipe, when known: lets a portion be logged by weight. */
+  yieldG: z.number().min(1).max(50000).nullable().default(null),
   items: z.array(MealItem).max(60), instructions: text(4000), favorite: z.boolean(),
 });
 export type Recipe = z.infer<typeof Recipe>;
 
 export const NutritionTarget = z.object({
   from: date, macros: Macros, waterMl: z.number().min(0).max(10000),
-  mode: z.enum(['auto', 'manual']), reason: L10n,
+  mode: z.enum(['auto', 'manual', 'professional']), reason: L10n,
+  goal: z.enum(['lose', 'maintain', 'gain']).nullable().default(null),
+  range: z.object({ low: z.number(), high: z.number() }).nullable().default(null),
+  /** Method version and the inputs it saw, so an old target can always be explained. */
+  method: text(40).default(''), inputs: z.record(z.string().max(40), z.union([z.string().max(80), z.number(), z.null()])).default({}),
+  reviewOn: date.nullable().default(null),
 });
 export type NutritionTarget = z.infer<typeof NutritionTarget>;
+
+/** Marks whether a day's diary is whole. Days without a mark are never treated as zero intake. */
+export const DiaryDay = z.object({ date, complete: z.boolean(), at: ms });
+export type DiaryDay = z.infer<typeof DiaryDay>;
+
+/** A photo / label / barcode reading waiting for review. Holds the reading and the corrections, never the image. */
+export const Scan = z.object({
+  date, at: ms, status: z.enum(['needs_review', 'confirmed', 'discarded', 'pending_offline']), kind: z.enum(['plate', 'packaged', 'label', 'barcode', 'mixed']),
+  model: text(80), reading: z.unknown(), items: z.array(MealItem).max(40),
+  corrections: z.array(z.object({ item: text(200), field: z.enum(['name', 'grams', 'fraction', 'preparation', 'removed', 'added']), from: text(200), to: text(200) })).max(100), mealId: id.nullable(),
+});
+export type Scan = z.infer<typeof Scan>;
 
 export const Water = z.object({ date, ml: z.number().min(1).max(5000), at: ms });
 export type Water = z.infer<typeof Water>;
@@ -301,6 +358,8 @@ export type SupplementLog = z.infer<typeof SupplementLog>;
 export const Sleep = z.object({
   date, // the morning you woke up
   bedAt: ms.nullable(), wakeAt: ms.nullable(), minutes: z.number().int().min(0).max(1440), quality: scale5.nullable(),
+  /** true: `minutes` is time asleep. false: only time in bed is known. */
+  asleepKnown: z.boolean().default(true), inBedMinutes: z.number().int().min(0).max(1440).nullable().default(null), tz: text(60).default(''),
 });
 export type Sleep = z.infer<typeof Sleep>;
 export const Recovery = z.object({
@@ -308,6 +367,10 @@ export const Recovery = z.object({
   readiness: scale5.nullable(), motivation: scale5.nullable(), soreMuscles: z.array(muscle), note: text(1000),
 });
 export type Recovery = z.infer<typeof Recovery>;
+
+/** One row per change of goals, so progress can be read against the goal that applied then. */
+export const GoalLog = z.object({ date, at: ms, goals: z.array(goal).max(7), bodyGoal: z.enum(['lose', 'maintain', 'gain', 'track']), note: text(300) });
+export type GoalLog = z.infer<typeof GoalLog>;
 
 /* --------------------------------------------------------- recommendations */
 
@@ -356,6 +419,7 @@ export const SCHEMAS = {
   profile: Profile, prefs: Prefs, exercise: Exercise, gym: Gym, machine: Machine, exerciseNote: ExerciseNote,
   program: Program, programRevision: ProgramRevision, template: Template, session: Session, set: SetLog,
   body: BodyMeasure, food: Food, meal: Meal, recipe: Recipe, nutritionTarget: NutritionTarget, water: Water,
+  diaryDay: DiaryDay, scan: Scan, goalLog: GoalLog,
   supplement: Supplement, supplementLog: SupplementLog, sleep: Sleep, recovery: Recovery,
   recommendation: Recommendation, conversation: Conversation, message: ChatMessage,
 } as const;
@@ -372,6 +436,8 @@ export const Change = z.object({
   id, type: z.enum(ENTITY_TYPES as [EntityType, ...EntityType[]]),
   hlc: z.string().regex(/^\d{13}-\d{4}-[a-z0-9]{8}$/),
   deleted: z.boolean(),
+  /** The server version this edit started from. A different one on the server means two devices edited the same record. */
+  base: z.string().max(40).nullable().optional(),
   data: z.unknown(), // validated against SCHEMAS[type] when !deleted
 });
 export type Change = z.infer<typeof Change>;
@@ -394,6 +460,6 @@ export const Catalog = z.object({
   registration: z.enum(['open', 'invite']),
   principles: Principles.partial(), // default overrides for new users
   exercises: z.record(id, Exercise.partial()), // overrides/additions by id
-  templates: z.array(z.object({ id, description: L10n, program: SharedProgram })).max(100),
+  templates: z.array(z.object({ id, version: z.number().int().min(1).default(1), description: L10n, program: SharedProgram })).max(100),
 });
 export type Catalog = z.infer<typeof Catalog>;

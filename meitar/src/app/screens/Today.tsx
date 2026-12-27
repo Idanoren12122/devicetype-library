@@ -23,7 +23,7 @@ import { InstallHint } from './Install';
 export const dayMuscles = (day: ProgramDay, ex: ReturnType<typeof useApp>['ex']) => { const l: Record<string, number> = {}; for (const i of day.items) { const e = ex(i.exerciseId); if (!e || e.pattern === 'mobility') continue; e.primary.forEach((m) => { l[m] = 1; }); e.secondary.forEach((m) => { l[m] = Math.max(l[m] ?? 0, 0.35); }); } return l; };
 
 export default function Today() {
-  const { profile, prefs, ex, library, account } = useApp(); const nav = useNavigate(); const today = toDate(Date.now()); const [pick, setPick] = useState(false); const sync = useSync();
+  const { profile, prefs, ex, library, account, catalog } = useApp(); const nav = useNavigate(); const today = toDate(Date.now()); const [pick, setPick] = useState(false); const sync = useSync();
   const d = useLiveQuery(async () => {
     const [program, active, weekSessions, sleep, rec, meals, target, recs, allSets, allSessions] = await Promise.all([activeProgram(), activeSession(), range('session', weekStart(today), today), byA('sleep', today), byA('recovery', today), byA('meal', today), all('nutritionTarget'), byB('recommendation', 'open'), all('set'), all('session')]);
     const day = program ? await upNext(program) : null; const last = allSessions.filter((s) => s.status === 'done').sort((a, b) => b.startedAt - a.startedAt)[0];
@@ -50,6 +50,7 @@ export default function Today() {
         <button className="link" style={{ justifyContent: 'center' }} onClick={() => setPick(true)}>{t('אימון אחר', 'Another workout')}</button>
       </section> : <section className="card empty"><p>{t('אין תוכנית פעילה.', 'No active program.')}</p><Link className="btn primary" to="/training">{t('לבחור או לבנות תוכנית', 'Choose or build one')}</Link><button className="link" onClick={async () => { await startWorkout({ name: t('אימון חופשי', 'Open workout'), items: [] }); nav('/workout'); }}>{t('אימון בלי תוכנית', 'Train without a program')}</button></section>}
 
+    {catalog?.announcement && <p className="note">{tl(catalog.announcement)}</p>}
     <InstallHint />
     {ready.level === 'low' && <section className="card stack"><div className="row"><Moon size={18} aria-hidden /><h3>{t('ההתאוששות נמוכה מהרגיל', 'Recovery is lower than usual')}</h3></div><p className="sub">{ready.reasons.map(tl).join(' · ')}</p><ul className="stack-s sub">{ready.options.map((o) => <li key={o.en}>• {tl(o)}</li>)}</ul></section>}
     {important.length > 0 && <Section title={t('שווה תשומת לב', 'Worth your attention')} action={d.recs.length > important.length ? <Link className="link" to="/recommendations">{t(`כל ה-${d.recs.length}`, `All ${d.recs.length}`)}</Link> : undefined}>{important.map((r) => <RecCard key={r.id} r={r} />)}</Section>}

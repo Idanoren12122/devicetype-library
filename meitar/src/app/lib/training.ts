@@ -9,6 +9,7 @@ import { readiness } from '../../shared/engine/recovery';
 import { type Exposure, type SetRow, toDate } from '../../shared/engine/util';
 import type { Muscle, Profile } from '../../shared/model';
 import { all, byA, byB, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
+import { isTimed } from '../../shared/content/flags';
 import { startRest, stopRest } from './rest-timer';
 
 export const uid = () => crypto.randomUUID();
@@ -50,12 +51,14 @@ export async function logSet(session: Active, item: SessionItem, ex: Pick<Librar
   const prev = sets.filter((x) => x.itemId === item.id && x.kind === 'work').sort((a, b) => b.at - a.at)[0]; const rest = await getKv<{ startedAt: number; target: number }>('rest');
   // The second side of a pair isn't "rest".
   const pairEnd = s.side && s.side !== 'both' && prev && prev.side !== s.side && prev.side !== 'both';
-  const restSec = s.kind !== 'warmup' && prev && !pairEnd ? Math.min(7200, Math.round((now - prev.at) / 1000)) : null;
+  // Rest ends when the set starts. If that moment was marked it is measured; otherwise the set's own length is subtracted and the value is an estimate.
+  const mark = await getKv<number>('setStart'); const measured = !!prev && !!mark && mark > prev.at; const setLen = isTimed(item.exerciseId) ? s.reps : s.reps * 4;
+  const restSec = s.kind !== 'warmup' && prev && !pairEnd ? Math.min(7200, Math.max(0, Math.round((measured ? mark - prev.at : now - prev.at - setLen * 1000) / 1000))) : null;
   const data: SetLog = {
     kind: 'work', load: ex.load, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', certainty: 'exact', note: '',
-    restTargetSec: rest?.target ?? null, restSec, ...s, sessionId: session.id, itemId: item.id, exerciseId: item.exerciseId, machineId: item.machineId, order: maxOrder(sets) + 1, at: now,
+    restTargetSec: rest?.target ?? null, restSec, restMeasured: restSec !== null && measured, ...s, sessionId: session.id, itemId: item.id, exerciseId: item.exerciseId, machineId: item.machineId, order: maxOrder(sets) + 1, at: now,
   };
-  await put('set', id, data);
+  await put('set', id, data); await setKv('setStart', null);
   if (opts.autoRest) await startRest(opts.autoRest); else await stopRest();
   return { ...data, id };
 }
