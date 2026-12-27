@@ -41,13 +41,13 @@ export default function Overview() {
   if (!d.sessions.length) return <Page title={t('התקדמות', 'Progress')} action={head}><section className="card empty"><p className="pg-big">{t('כאן יופיעו המגמות', 'Your trends will live here')}</p><p className="sub">{t('אחרי האימון הראשון יהיה קו בסיס. אחרי ארבעה אימונים של אותו תרגיל אפשר לראות מגמה.', 'The first workout sets a baseline. Four sessions of the same exercise are enough to see a trend.')}</p><button className="btn primary" onClick={() => nav('/')}>{t('לאימון הראשון', 'To the first workout')}</button></section>{more}</Page>;
   const top = [...j.down, ...j.up, ...j.flat].slice(0, 5); const count = j.up.length + j.flat.length + j.down.length;
   const verdict = !count ? t('עוד מוקדם לדבר על מגמה', 'Too early for a trend') : j.down.length > j.up.length ? t('יותר תרגילים יורדים מעולים', 'More exercises are declining than improving') : j.up.length > count / 2 ? t('רוב התרגילים עולים', 'Most exercises are improving') : j.up.length ? t('חלק עולים, חלק יציבים', 'Some improving, some steady') : t('הרמה יציבה', 'Your level is steady');
-  return <Page title={t('התקדמות', 'Progress')} action={head}>
+  return <Page title={t('התקדמות', 'Progress')} action={head} wide><div className="col">
     <Link to="/progress/week" className="card row between" style={{ color: 'inherit' }}><span className="grow"><span className="b">{t('הסיכום השבועי', 'Weekly summary')}</span><span className="sub" style={{ display: 'block' }}><Num>{done}{profile ? ` / ${profile.daysPerWeek}` : ''}</Num> {t('אימונים', 'workouts')}{best > 0 && <> · <Num>{best}</Num> {best === 1 ? t('שיא', 'record') : t('שיאים', 'records')}</>}</span></span><Forward /></Link>
     <PeriodBar value={p} onChange={setP} />
     <Section title={t('האם אני מתחזק?', 'Am I getting stronger?')}><div className="card stack"><p className="pg-big">{verdict}</p><Tally j={j} />{!count && <p className="sub">{t('צריך ארבעה אימונים של אותו תרגיל באותה מכונה, לאורך שבועיים לפחות.', 'It takes four sessions of the same exercise on the same machine, over two weeks or more.')}</p>}</div>
       {top.length > 0 && <div className="list">{top.map((q) => <TrackRow key={q.x.key} {...q} />)}</div>}
       <Link className="link" style={{ paddingInline: 4 }} to="/progress/strength">{t('כל התרגילים והשיאים', 'All exercises and records')} <Forward /></Link></Section>
-    <VolumeGlance period={p} />
-    {more}
+    </div><div className="col"><VolumeGlance period={p} />
+    {more}</div>
   </Page>;
 }

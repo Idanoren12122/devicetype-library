@@ -1,0 +1,27 @@
+/* Movement drawings (Demo.tsx). The body is ink, the working muscles are the accent, everything else is muted. */
+.demo { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.demo-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding-inline: 4px; }
+.demo-play { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; min-width: 44px; padding-inline: 12px; margin-inline-end: -8px; border-radius: 999px; color: var(--ink-2); font-size: .85rem; font-weight: 600; }
+.demo-play:active { background: var(--surface-2); }
+.demo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .demo-pair p { margin-block-start: 6px; text-align: center; } .demo-pair + .demo-foot { min-height: 0; }
+.demo-stage { border-radius: var(--r-l); background: var(--surface); overflow: hidden; }
+.demo-svg { display: block; inline-size: 100%; aspect-ratio: 4 / 3; }
+.demo-svg path { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke; }
+.d-ground { fill: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+.d-line { fill: none; stroke: var(--ink); stroke-width: 3px; }
+.d-line.far { stroke: color-mix(in srgb, var(--ink) 58%, var(--surface)); }
+.d-skin { fill: color-mix(in srgb, var(--ink) 20%, var(--surface)); }
+.d-skin.far { fill: color-mix(in srgb, var(--ink) 11%, var(--surface)); }
+.d-hot { fill: var(--accent); }
+.d-hot.far { fill: color-mix(in srgb, var(--accent) 62%, var(--surface)); }
+.d-pad { fill: color-mix(in srgb, var(--ink) 22%, var(--surface)); stroke: color-mix(in srgb, var(--ink) 50%, var(--surface)); stroke-width: 2px; }
+.d-pad.face { fill: color-mix(in srgb, var(--ink) 34%, var(--surface)); stroke: none; }
+.d-frame { fill: color-mix(in srgb, var(--ink) 9%, var(--surface)); stroke: color-mix(in srgb, var(--ink) 32%, var(--surface)); stroke-width: 2px; }
+.d-frame.face { fill: color-mix(in srgb, var(--ink) 15%, var(--surface)); stroke: none; }
+.d-metal { fill: color-mix(in srgb, var(--ink) 50%, var(--surface)); stroke: none; }
+.d-weight { fill: color-mix(in srgb, var(--ink) 32%, var(--surface)); fill-opacity: .68; stroke: color-mix(in srgb, var(--ink) 58%, var(--surface)); stroke-width: 2px; }
+.d-rim { fill: none; stroke: color-mix(in srgb, var(--ink) 55%, var(--surface)); stroke-width: 1px; }
+.d-cable { fill: none; stroke: color-mix(in srgb, var(--ink) 55%, var(--surface)); stroke-width: 1.4px; }
+.d-band { fill: none; stroke: color-mix(in srgb, var(--ink) 60%, var(--surface)); stroke-width: 4px; }
+.demo-pair .d-line { stroke-width: 2.2px; }
+.demo-wait { aspect-ratio: 4 / 3; margin-block-end: 48px; border-radius: var(--r-l); background: var(--surface); }

@@ -31,7 +31,7 @@ export function mount(root: HTMLElement, canvas: HTMLCanvasElement, rtl: boolean
   const ctx = gsap.context(() => {
     scenes.forEach((s, i) => {
       if (i) ScrollTrigger.create({ trigger: s, start: 'top 90%', end: 'top 10%', scrub: true, onUpdate: (e) => { at = i - 1 + e.progress; draw(); } });
-      const words = s.querySelectorAll('[data-line] > span'); if (words.length) gsap.from(words, { yPercent: 112, duration: 0.7, ease: 'power3.out', stagger: 0.07, scrollTrigger: { trigger: s, start: 'top 55%' } });
+      const words = s.querySelectorAll('[data-line] > span'); if (words.length) gsap.from(words, { yPercent: 112, duration: 0.7, ease: 'power3.out', stagger: 0.07, /* The next headline waits until it is above the string, so words never cross it. */ scrollTrigger: { trigger: s, start: i && s !== scenes[3] ? 'top 14%' : 'top 55%' } });
     });
     const tight = scenes[1]; if (tight) { ScrollTrigger.create({ trigger: tight, start: 'top top', end: 'bottom bottom', scrub: true, onUpdate: (e) => { pull = e.progress; draw(); }, onLeave: () => scene.pluck(0.55) }); }
     if (scenes[4]) ScrollTrigger.create({ trigger: scenes[4], start: 'top 25%', onEnter: () => scene.pluck(0.35) });

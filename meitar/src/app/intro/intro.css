@@ -15,6 +15,8 @@
 .in-view { margin-inline: calc(clamp(20px, 5vw, 72px) * -1); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: clamp(20px, 5vw, 72px); scrollbar-width: none; } .in-view.driven { overflow: visible; } .in-track { display: flex; gap: clamp(18px, 4vw, 64px); width: max-content; padding-inline: clamp(20px, 5vw, 72px); }
 .in-track figure { scroll-snap-align: start; display: grid; gap: 12px; } .in-track img { display: block; height: min(62svh, 620px); width: auto; border-radius: 26px; background: #231814; box-shadow: 0 0 0 1px rgb(242 232 220 / .16); } .in-track figcaption { font-size: .92rem; } .in-note { font-size: .88rem; color: var(--ink-2); } .driven ~ .in-note, .in-row:has(~ .driven) .in-arrows { margin: 0; } .in-row:has(~ .driven) .in-arrows { display: none; }
 @media (min-width: 800px) and (orientation: landscape) { .in-big, [lang=en] .in-big { font-size: clamp(7rem, min(17vw, 32svh), 17rem); } .in-small { width: 330px; } .in-track img { height: 60svh; } .gallery .in-big { font-size: clamp(4rem, 8vw, 7rem); } }
+/* On a phone everything hangs from one edge; the text leaves for the far side only where there is room for it. */
+@media (orientation: portrait) { .in-small { align-self: flex-start; width: min(300px, 82%); } }
 @media (max-height: 620px) { .in-big, [lang=en] .in-big { font-size: min(27vw, 26svh); } }
 /* A phone on its side: headline and text share one row, and the string runs between them. */
 @media (max-height: 520px) and (orientation: landscape) {

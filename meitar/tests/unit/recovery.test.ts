@@ -1,3 +1,4 @@
+import { foodVsPerformance } from '../../src/shared/engine/recovery';
 import { describe, expect, it } from 'vitest';
 import type { Recovery, Sleep } from '../../src/shared/model';
 import { mergeSleep, painSignals, performanceDays, readiness, recentSleep, sleepDays, sleepSpan, sleepVsPerformance, wallTime, weekly, zoned } from '../../src/shared/engine/recovery';
@@ -55,4 +56,14 @@ describe('sleep and performance', () => {
   it('time in bed is not used', () => expect(run((i) => (short(i) ? 270 : 460), () => 100, { asleepKnown: false }).n).toBe(0));
   it('a nap after the workout is not credited to it', () => expect(run(() => 60, () => 100, { wakeAt: zoned('2027-01-01', '12:00', TLV) }).n).toBe(0));
   it('machines are compared with themselves only', () => { const p = performanceDays([[4, 3, 2, 1, 0].map((i) => ex(i, 100)), [4, 3, 2, 1, 0].map((i) => ex(i, 40))]); expect(p.every((x) => x.rel === 0 && x.n === 2)).toBe(true); });
+});
+
+describe('food before a workout', () => {
+  const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i * 3)).toISOString().slice(0, 10); const before = (i: number) => new Date(Date.UTC(2026, 0, i * 3)).toISOString().slice(0, 10);
+  const hist = (y: (i: number) => number) => [Array.from({ length: 30 }, (_, i) => ({ sessionId: `s${i}`, date: day(i), at: Date.parse(day(i)) + 6e7, position: 0, sets: [{ weight: y(i), reps: 5, certainty: 'exact' }] })).reverse()] as never;
+  it('counts only days marked as fully logged', () => { const r = foodVsPerformance(hist(() => 100), new Map([[before(5), 2500]])); expect(r).toMatchObject({ status: 'insufficient', n: 1 }); });
+  it('finds a link that is there and stays silent when there is none', () => {
+    const kcal = new Map(Array.from({ length: 30 }, (_, i) => [before(i), i % 2 ? 3000 : 2000])); const linked = foodVsPerformance(hist((i) => (i % 2 ? 104 : 100)), kcal); expect(linked.status).toBe('possible'); expect(linked.high!).toBeGreaterThan(linked.low!);
+    expect(foodVsPerformance(hist((i) => [100, 101, 102, 100, 99, 101, 100][i % 7]!), kcal).status).toBe('none');
+  });
 });

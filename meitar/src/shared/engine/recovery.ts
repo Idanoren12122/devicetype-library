@@ -111,21 +111,38 @@ export function performanceDays(byExercise: Exposure[][]): PerfDay[] {
 
 export const NEED = 14;
 export interface Association { n: number; rho: number; status: 'insufficient' | 'none' | 'possible'; low: number | null; high: number | null; text: L10n }
-/** Sleep before a workout vs performance relative to that exercise's recent level. Never causal. */
+interface Words { need: (n: number) => L10n; same: (n: number) => L10n; link: (n: number, low: string, high: string) => L10n; no: (n: number) => L10n }
+/** Lowest third against highest third, called a link only past the ~95% threshold. Never causal. */
+function associate(pts: { x: number; y: number }[], spread: number, w: Words): Association {
+  const n = pts.length; const none = { n, rho: 0, status: 'insufficient' as const, low: null, high: null }; if (n < NEED) return { ...none, text: w.need(n) };
+  pts.sort((a, b) => a.x - b.x); const third = Math.floor(n / 3); const lo = pts.slice(0, third), hi = pts.slice(-third);
+  if (mean(hi.map((p) => p.x)) - mean(lo.map((p) => p.x)) < spread) return { ...none, text: w.same(n) };
+  const rho = spearman(pts.map((p) => p.x), pts.map((p) => p.y)); const low = mean(lo.map((p) => p.y)) * 100, high = mean(hi.map((p) => p.y)) * 100;
+  const real = Math.abs(rho) >= 1.96 / Math.sqrt(n - 1); // approx. 95% threshold for Spearman
+  const f = (x: number) => `\u2066${x > 0 ? '+' : ''}${round1(x)}%\u2069`; // isolated, so the sign stays put in Hebrew
+  return { n, rho, status: real ? 'possible' : 'none', low, high, text: real ? w.link(n, f(low), f(high)) : w.no(n) };
+}
+/** Sleep before a workout vs performance relative to that exercise's recent level. */
 export function sleepVsPerformance(byExercise: Exposure[][], sleeps: Sleep[]): Association {
   const by = new Map<string, Sleep[]>(); for (const s of sleeps) if (known(s)) { const l = by.get(s.date); if (l) l.push(s); else by.set(s.date, [s]); }
   const pts = performanceDays(byExercise).flatMap((p) => {
     // A nap after the workout can't have affected it.
     const l = (by.get(p.date) ?? []).filter((s) => s.wakeAt === null || s.wakeAt <= p.at); return l.length ? [{ x: l.reduce((a, s) => a + s.minutes, 0), y: p.rel }] : [];
-  }); const n = pts.length;
-  const none = { n, rho: 0, status: 'insufficient' as const, low: null, high: null };
-  if (n < NEED) return { ...none, text: L(`${n} מתוך ${NEED} אימונים עם תיעוד שינה. מוקדם להסיק.`, `${n} of ${NEED} workouts with sleep data. Too early to say.`) };
-  pts.sort((a, b) => a.x - b.x); const third = Math.floor(n / 3); const lo = pts.slice(0, third), hi = pts.slice(-third);
-  if (mean(hi.map((p) => p.x)) - mean(lo.map((p) => p.x)) < 60) return { ...none, text: L(`ב-${n} אימונים הלילות היו דומים באורכם, ולכן אין מה להשוות.`, `Over ${n} workouts your nights were similar in length, so there is nothing to compare.`) };
-  const rho = spearman(pts.map((p) => p.x), pts.map((p) => p.y)); const low = mean(lo.map((p) => p.y)) * 100, high = mean(hi.map((p) => p.y)) * 100;
-  const real = Math.abs(rho) >= 1.96 / Math.sqrt(n - 1); // approx. 95% threshold for Spearman
-  const f = (x: number) => `\u2066${x > 0 ? '+' : ''}${round1(x)}%\u2069`; // isolated, so the sign stays put in Hebrew
-  return { n, rho, status: real ? 'possible' : 'none', low, high, text: real
-    ? L(`ב-${n} אימונים, אחרי הלילות הקצרים הביצועים היו ${f(low)} מהרמה הרגילה ואחרי הארוכים ${f(high)}. זה קשר, לא הוכחה לסיבה.`, `Over ${n} workouts, performance was ${f(low)} vs your usual after the shorter nights and ${f(high)} after the longer ones. An association, not proof of cause.`)
-    : L(`ב-${n} אימונים לא נמצא קשר ברור בין שינה לביצועים.`, `Across ${n} workouts there is no clear link between sleep and performance.`) };
+  });
+  return associate(pts, 60, {
+    need: (n) => L(`${n} מתוך ${NEED} אימונים עם תיעוד שינה. מוקדם להסיק.`, `${n} of ${NEED} workouts with sleep data. Too early to say.`),
+    same: (n) => L(`ב-${n} אימונים הלילות היו דומים באורכם, ולכן אין מה להשוות.`, `Over ${n} workouts your nights were similar in length, so there is nothing to compare.`),
+    link: (n, low, high) => L(`ב-${n} אימונים, אחרי הלילות הקצרים הביצועים היו ${low} מהרמה הרגילה ואחרי הארוכים ${high}. זה קשר, לא הוכחה לסיבה.`, `Over ${n} workouts, performance was ${low} vs your usual after the shorter nights and ${high} after the longer ones. An association, not proof of cause.`),
+    no: (n) => L(`ב-${n} אימונים לא נמצא קשר ברור בין שינה לביצועים.`, `Across ${n} workouts there is no clear link between sleep and performance.`),
+  });
+}
+/** Food of the day before a workout, only from days the person marked as fully logged: a gap in the diary is not a small meal. */
+export function foodVsPerformance(byExercise: Exposure[][], full: Map<string, number>): Association {
+  const pts = performanceDays(byExercise).flatMap((p) => { const x = full.get(addDays(p.date, -1)); return x ? [{ x, y: p.rel }] : []; });
+  return associate(pts, 300, {
+    need: (n) => L(`${n} מתוך ${NEED} אימונים שביום שלפניהם היומן סומן כמלא. מוקדם להסיק.`, `${n} of ${NEED} workouts with a diary marked complete the day before. Too early to say.`),
+    same: (n) => L(`לפני ${n} אימונים האכילה הייתה דומה, ולכן אין מה להשוות.`, `Before ${n} workouts you ate about the same, so there is nothing to compare.`),
+    link: (n, low, high) => L(`ב-${n} אימונים, אחרי ימים של אכילה מועטה יותר הביצועים היו ${low} מהרמה הרגילה ואחרי ימים של אכילה מרובה יותר ${high}. זה קשר, לא הוכחה לסיבה.`, `Over ${n} workouts, performance was ${low} vs your usual after days of eating less and ${high} after days of eating more. An association, not proof of cause.`),
+    no: (n) => L(`ב-${n} אימונים לא נמצא קשר ברור בין האכילה ביום הקודם לביצועים.`, `Across ${n} workouts there is no clear link between the previous day’s food and performance.`),
+  });
 }

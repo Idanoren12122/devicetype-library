@@ -47,3 +47,9 @@ test('a new program can be built with a chosen split, and the share entry opens 
   await page.goto('/training'); await button(page, 'תוכנית חדשה').click(); await button(page, 'דחיפה / משיכה / רגליים').click(); await button(page, 'לבנות לי תוכנית').click(); await page.waitForURL(/program\//); await expect(page.getByRole('heading', { name: /דחיפה/ }).first()).toBeVisible();
   await page.getByRole('button', { name: 'אפשרויות', exact: true }).click(); await page.getByRole('link', { name: 'לשתף' }).click(); await expect(page.getByRole('dialog', { name: 'זה מה שישותף' })).toBeVisible(); await ctx.close();
 });
+
+test('the movement is shown in the workout and on the exercise page, also offline, and can be paused', async ({ page, context }) => {
+  await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await page.waitForTimeout(500); await context.setOffline(true); await button(page, 'איך עושים').click(); const d = page.getByRole('dialog'); const art = d.locator('.demo-svg'); await expect(art).toBeVisible(); await expect(d.locator('ol li').first()).toBeVisible();
+  const at = () => art.locator('g path').evaluateAll((l) => l.map((x) => x.getAttribute('d')).join()); const a = await at(); await expect.poll(at).not.toBe(a); await button(page, 'השהיה של ההדגמה').click(); const b = await at(); await page.waitForTimeout(400); expect(await at()).toBe(b);
+  await page.keyboard.press('Escape'); await context.setOffline(false); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/exercise/lat-pulldown'); await expect(page.locator('.demo-svg')).toHaveCount(2); expect(await overflow(page)).toEqual([]);
+});

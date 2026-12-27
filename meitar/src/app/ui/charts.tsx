@@ -7,6 +7,10 @@ import { fromDate } from '../../shared/engine/util';
 
 export interface Pt { date: string; y: number; label?: string; hollow?: boolean }
 export interface Series { name: string; pts: Pt[]; faint?: boolean }
+/** The plot runs left to right, but a Hebrew date inside it still reads right to left. */
+export const axisText = (s: string) => (getLang() === 'he' ? `\u2067${s}\u2069` : s);
+/** One warm accent for the whole app: a second line differs by its dash as well as its tone. */
+const DASH = [undefined, '7 5', '2 5'];
 const H = 210, L = 42, R = 10, T = 14, B = 26;
 function ticks(lo: number, hi: number) { const raw = (hi - lo) / 3 || 1; const p = 10 ** Math.floor(Math.log10(raw)); const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw)!; const out: number[] = []; for (let v = Math.floor(lo / step) * step; v <= hi + step * 0.999; v += step) out.push(Math.round(v * 1000) / 1000); return out; }
 
@@ -29,16 +33,16 @@ export function LineChart({ series, unit, band, summary, zero, maxGap = 45 }: { 
   return <figure className="stack-s" ref={box}>
     <div className="row between wrap" style={{ minHeight: 26 }}>
       {at ? <span className="sub"><b>{fmtDate(at)}</b> {vals.map((v) => <span key={v.s.name}> · {series.length > 1 && `${v.s.name} `}<bdi dir="ltr" className="num b">{v.p.label ?? `${num(v.p.y, 1)} ${unit}`}</bdi></span>)}</span>
-        : <div className="row wrap">{series.length > 1 && series.map((s, i) => <span key={s.name} className="cap row" style={{ gap: 5 }}><svg width="14" height="8" aria-hidden><line x1="0" x2="14" y1="4" y2="4" stroke={col[i]} strokeWidth={s.faint ? 1.5 : 3} strokeDasharray={s.faint ? '2 3' : undefined} /></svg>{s.name}</span>)}{series.length === 1 && <span className="cap">{series[0]!.name}</span>}</div>}
+        : <div className="row wrap">{series.length > 1 && series.map((s, i) => <span key={s.name} className="cap row" style={{ gap: 5 }}><svg width="14" height="8" aria-hidden><line x1="0" x2="14" y1="4" y2="4" stroke={col[i]} strokeWidth={s.faint ? 1.5 : 3} strokeDasharray={s.faint ? '2 3' : DASH[i]} /></svg>{s.name}</span>)}{series.length === 1 && <span className="cap">{series[0]!.name}</span>}</div>}
       <button className="link" style={{ fontSize: '.8rem' }} onClick={() => setTable(!table)}>{table ? t('גרף', 'Chart') : t('טבלה', 'Table')}</button>
     </div>
     {table ? <div className="scroll-x"><table className="tbl"><thead><tr><th>{t('תאריך', 'Date')}</th>{series.map((s) => <th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{[...g.dates].reverse().map((d) => <tr key={d}><td>{fmtDate(d)}</td>{series.map((s) => { const p = s.pts.find((q) => q.date === d); return <td key={s.name}><bdi dir="ltr" className="num">{p ? (p.label ?? num(p.y, 1)) : '–'}</bdi>{p?.hollow && <span className="cap"> {t('משוער', 'est.')}</span>}</td>; })}</tr>)}</tbody></table></div>
       : <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} direction="ltr" role="img" aria-label={summary} tabIndex={0} onPointerMove={(e) => move(e.clientX)} onPointerDown={(e) => move(e.clientX)} onPointerLeave={() => setHover(null)} onKeyDown={(e) => { if (e.key === 'ArrowRight') setHover(Math.min(g.dates.length - 1, (hover ?? -1) + 1)); if (e.key === 'ArrowLeft') setHover(Math.max(0, (hover ?? g.dates.length) - 1)); }} onBlur={() => setHover(null)}>
         {band && <rect x={L} width={W - L - R} y={g.y(band[1])} height={Math.max(0, g.y(band[0]) - g.y(band[1]))} fill="var(--accent-soft)" opacity=".7" />}
         {g.tk.map((v) => <g key={v}><line className="grid" x1={L} x2={W - R} y1={g.y(v)} y2={g.y(v)} /><text x={L - 8} y={g.y(v) + 4} textAnchor="end">{num(v, 1)}</text></g>)}
-        {(g.dates.length === 1 ? [g.dates[0]!] : [g.dates[0]!, g.dates.at(-1)!]).map((d, i) => <text key={d} x={g.x(d)} y={H - 7} textAnchor={g.dates.length === 1 ? 'middle' : i ? 'end' : 'start'}>{fmtDate(d)}</text>)}
+        {(g.dates.length === 1 ? [g.dates[0]!] : [g.dates[0]!, g.dates.at(-1)!]).map((d, i) => <text key={d} x={g.x(d)} y={H - 7} textAnchor={g.dates.length === 1 ? 'middle' : i ? 'end' : 'start'}>{axisText(fmtDate(d))}</text>)}
         {at && <line x1={g.x(at)} x2={g.x(at)} y1={T} y2={H - B} stroke="var(--ink-3)" strokeWidth="1" />}
-        {series.map((s, i) => <g key={s.name}>{(!s.faint || series.length === 1) && runs(s.pts, maxGap).map((r) => r.length > 1 && <polyline key={r[0]!.date} fill="none" stroke={col[i]} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" points={r.map((p) => `${g.x(p.date)},${g.y(p.y)}`).join(' ')} />)}{(s.faint || s.pts.length <= 26) && s.pts.map((p, k) => <circle key={k} cx={g.x(p.date)} cy={g.y(p.y)} r={s.faint ? 2.6 : at === p.date ? 6 : 4.2} fill={p.hollow ? 'var(--surface)' : col[i]} stroke={p.hollow ? col[i] : 'var(--surface)'} strokeWidth="2" opacity={s.faint ? 0.65 : 1} />)}</g>)}
+        {series.map((s, i) => <g key={s.name}>{(!s.faint || series.length === 1) && runs(s.pts, maxGap).map((r) => r.length > 1 && <polyline key={r[0]!.date} fill="none" stroke={col[i]} strokeDasharray={DASH[i]} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" points={r.map((p) => `${g.x(p.date)},${g.y(p.y)}`).join(' ')} />)}{(s.faint || s.pts.length <= 26) && s.pts.map((p, k) => <circle key={k} cx={g.x(p.date)} cy={g.y(p.y)} r={s.faint ? 2.6 : at === p.date ? 6 : 4.2} fill={p.hollow ? 'var(--surface)' : col[i]} stroke={p.hollow ? col[i] : 'var(--surface)'} strokeWidth="2" opacity={s.faint ? 0.65 : 1} />)}</g>)}
       </svg>}
   </figure>;
 }

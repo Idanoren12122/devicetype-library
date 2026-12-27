@@ -1,3 +1,4 @@
+import { axisText } from '../../ui/charts';
 import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fmtDate, num, t } from '../../lib/i18n';
 import { addDays, daysBetween } from '../../../shared/engine/util';
@@ -54,7 +55,7 @@ export function TimeChart({ series, from, to, unit, band, domain, marks = [], ma
     <div ref={ref} className="pg-plot">{W > 0 && <svg className="chart" width={W} height={H} direction="ltr" role="img" aria-label={summary} tabIndex={0} onPointerMove={(e) => point(e.clientX)} onPointerDown={(e) => point(e.clientX)} onPointerLeave={() => setHover(null)} onKeyDown={key} onBlur={() => setHover(null)}>
       {band && <rect x={g.L} width={W - g.L - R} y={g.y(band[1])} height={Math.max(1, g.y(band[0]) - g.y(band[1]))} fill="var(--accent-soft)" />}
       {g.tk.map((v) => <g key={v}><line className="grid" x1={g.L} x2={W - R} y1={g.y(v)} y2={g.y(v)} /><text x={g.L - 6} y={g.y(v) + 4} textAnchor="end">{num(v, 1)}</text></g>)}
-      {labels.map((d, i) => <text key={i} x={g.x(d)} y={H - 6} textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}>{axisDate(d, g.span)}</text>)}
+      {labels.map((d, i) => <text key={i} x={g.x(d)} y={H - 6} textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}>{axisText(axisDate(d, g.span))}</text>)}
       {inView.map((m, i) => <g key={m.date + m.label}><line x1={g.x(m.date)} x2={g.x(m.date)} y1={T + 8} y2={H - B} stroke="var(--ink-3)" strokeDasharray="2 4" /><circle cx={g.x(m.date)} cy={T} r="8" fill="var(--surface-2)" /><text x={g.x(m.date)} y={T + 4} textAnchor="middle" className="pg-mark">{i + 1}</text></g>)}
       {hover !== null && <line x1={g.x(at)} x2={g.x(at)} y1={T} y2={H - B} stroke="var(--ink-3)" />}
       {g.lines.map((s) => { const c = `var(--s${s.hue})`; const many = s.pts.length > 1 && (W - g.L) / s.pts.length < 15;
@@ -85,7 +86,7 @@ export function Bars({ bars, names, unit, target, band, marks = [], summary, dec
         return <g key={q.date} opacity={hover === null || hover === i ? 1 : 0.45}>{q.parts.map((v, k) => { if (!v) return null; const top = y(base + v), bot = y(base) - (base ? 2 : 0); base += v; const last = q.parts.slice(k + 1).every((z) => !z); const h = Math.max(1, bot - top), r = last ? Math.min(4, bw / 2, h) : 0; return <path key={k} d={`M${x(i) - bw / 2} ${bot}V${top + r}Q${x(i) - bw / 2} ${top} ${x(i) - bw / 2 + r} ${top}H${x(i) + bw / 2 - r}Q${x(i) + bw / 2} ${top} ${x(i) + bw / 2} ${top + r}V${bot}Z`} fill={q.hollow ? 'var(--surface)' : hue(k)} stroke={q.hollow ? 'var(--s1)' : undefined} strokeWidth={q.hollow ? 1.6 : 0} strokeDasharray={q.hollow ? '3 2' : undefined} />; })}</g>; })}
       {line !== undefined && <line x1={L} x2={W - R} y1={y(line)} y2={y(line)} stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="4 3" />}
       {inView.map((m, i) => <g key={m.date + m.label}><line x1={x(pos(m.date)) - slot / 2} x2={x(pos(m.date)) - slot / 2} y1={T + 8} y2={H - B} stroke="var(--ink-3)" strokeDasharray="2 4" /><circle cx={x(pos(m.date)) - slot / 2} cy={T} r="8" fill="var(--surface-2)" /><text x={x(pos(m.date)) - slot / 2} y={T + 4} textAnchor="middle" className="pg-mark">{i + 1}</text></g>)}
-      {bars.map((q, i) => (bars.length - 1 - i) % every === 0 && <text key={q.date} x={x(i)} y={H - 6} textAnchor={i === bars.length - 1 && slot < 40 ? 'end' : 'middle'}>{q.short ?? q.label}</text>)}
+      {bars.map((q, i) => (bars.length - 1 - i) % every === 0 && <text key={q.date} x={x(i)} y={H - 6} textAnchor={i === bars.length - 1 && slot < 40 ? 'end' : 'middle'}>{axisText(q.short ?? q.label)}</text>)}
     </svg>}</div>
   </Frame>;
 }

@@ -40,7 +40,7 @@ export const setLabel = (x: Pick<Track, 'load'>, s: { weight: number | null; rep
 export const STATUS = () => ({ up: t('עולה', 'Improving'), flat: t('יציב', 'Steady'), down: t('יורד', 'Declining'), insufficient: t('מוקדם לומר', 'Too early') });
 export function Change({ x, tr }: { x: Pick<Track, 'metric'>; tr: Trend }) {
   if (tr.status === 'insufficient') return <span className="pg-chg cap">{tr.n >= MIN_POINTS ? t(`${tr.days} מתוך ${MIN_DAYS} ימים`, `${tr.days} of ${MIN_DAYS} days`) : t(`${tr.n} מתוך ${MIN_POINTS}`, `${tr.n} of ${MIN_POINTS}`)}</span>; const I = tr.status === 'up' ? ArrowUpRight : tr.status === 'down' ? ArrowDownRight : ArrowRight;
-  return <span className={`pg-chg${tr.status === 'up' ? ' good' : tr.status === 'down' ? ' warn' : ' sub'}`}><I size={15} aria-hidden /><span className="sr">{STATUS()[tr.status]} </span><Num>{signed(tr.change)}{x.metric === 'e1rm' ? '%' : ''}</Num></span>;
+  return <span className={`pg-chg${tr.status === 'up' ? ' acc' : tr.status === 'down' ? '' : ' sub'}`}><I size={15} aria-hidden /><span className="sr">{STATUS()[tr.status]} </span><Num>{signed(tr.change)}{x.metric === 'e1rm' ? '%' : ''}</Num></span>;
 }
 
 export function useGoalMarks(kind: 'training' | 'body'): MarkLine[] {
