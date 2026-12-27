@@ -1,9 +1,9 @@
 import type { LibraryExercise, Muscle, Recommendation } from '../../shared/model';
 import { explainPlateau, fractional, isPlateau, weeklyVolume } from '../../shared/engine/analytics';
 import { prescribe } from '../../shared/engine/defaults';
-import { proposeTarget } from '../../shared/engine/nutrition';
+import { calibrate } from '../../shared/engine/nutrition';
 import { recentSleep } from '../../shared/engine/recovery';
-import { type ExerciseHistory, gapRecommendations, judge, loadRecommendation, mint, plateauRecommendation, targetRecommendation, volumeRecommendations } from '../../shared/engine/recommend';
+import { type ExerciseHistory, gapRecommendations, judge, loadRecommendation, mint, plateauRecommendation, targetCheckRecommendation, volumeRecommendations } from '../../shared/engine/recommend';
 import { learnRest, recommendRest } from '../../shared/engine/rest';
 import { type SetRow, addDays, mean, toDate } from '../../shared/engine/util';
 import { loadLibrary, loadPrefs, loadProfile } from './app';
@@ -32,7 +32,7 @@ export async function refreshInsights(now = Date.now()) {
   }
   const [sets, sessions] = await Promise.all([all('set'), all('session')]); const planned = new Set<Muscle>(items.flatMap((i) => { const e = lib.get(i.exerciseId); return e && e.pattern !== 'mobility' ? e.primary.slice(0, 1) : []; }));
   found.push(...gapRecommendations(profile, sets as SetRow[], sessions, look, planned, now), ...volumeRecommendations(profile, sets as SetRow[], sessions, look, today));
-  if (prefs.modules.nutrition) { const cur = (await all('nutritionTarget')).filter((x) => x.from <= today).sort((a, b) => b.from.localeCompare(a.from))[0]; if (cur) { const p = proposeTarget(profile, cur, await range('body', addDays(today, -60), today), await range('meal', addDays(today, -22), today), today); if (p) found.push(targetRecommendation(p, cur)); } }
+  if (prefs.modules.nutrition) { const cur = (await all('nutritionTarget')).filter((x) => x.from <= today).sort((a, b) => b.from.localeCompare(a.from))[0]; if (cur) { const from = addDays(today, -28); const c = calibrate({ profile, current: cur, body: await range('body', addDays(today, -60), today), meals: await range('meal', from, today), marks: await range('diaryDay', from, today), today }); if (c.status === 'ask') found.push(targetCheckRecommendation(c.text, today)); } }
   const dismissedPlateau = new Set(existing.filter((r) => r.kind === 'plateau' && r.status === 'open').map((r) => r.key));
   for (const r of found) {
     // A plateau may be raised again a month after the last time it was answered.

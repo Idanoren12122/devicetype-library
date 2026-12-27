@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import type { Goal, L10n, Profile, Program } from '../../shared/model';
 import { AREAS, EQUIPMENT, GOALS } from '../../shared/model';
 import { METHODS, PRIORITY } from '../../shared/content/templates';
@@ -10,14 +10,15 @@ import { put } from '../lib/db';
 import { fmtDate, getLang, t, tl } from '../lib/i18n';
 import { AREA, DAYS, EQUIP, EXP, GOAL, MUSCLE } from '../lib/names';
 import { addProgram, uid } from '../lib/training';
-import { Chip, Field, Mark, Num, Seg, Toggle } from '../ui/kit';
+import { Chip, Field, Num, Seg, Toggle } from '../ui/kit';
+import Intro from '../intro/Intro';
 
 const HINT: Record<Goal, L10n> = { hypertrophy: { he: 'להגדיל שריר', en: 'Build size' }, strength: { he: 'להרים יותר', en: 'Lift heavier' }, endurance: { he: 'יותר חזרות לפני עייפות', en: 'More reps before fatigue' }, performance: { he: 'כוח מתפרץ וספורט', en: 'Power and sport' }, recomposition: { he: 'פחות שומן, שריר נשמר או גדל', en: 'Less fat, muscle kept or gained' }, health: { he: 'להרגיש טוב ולהתמיד', en: 'Feel good and keep going' }, mobility: { he: 'טווחי תנועה טובים יותר', en: 'Better range of motion' } };
 type Step = 'goal' | 'exp' | 'time' | 'gear' | 'limits' | 'focus' | 'method' | 'plan';
 const STEPS: Step[] = ['goal', 'exp', 'time', 'gear', 'limits', 'focus', 'method', 'plan'];
 
 export default function Onboarding() {
-  const { prefs, setPrefs, profile, setProfile, library, catalog, account } = useApp(); const nav = useNavigate();
+  const { profile, setProfile, library, catalog, account } = useApp(); const nav = useNavigate();
   const [i, setI] = useState(-1); const [p, setP] = useState<Profile>(() => ({ ...DEFAULT_PROFILE, ...profile, name: profile?.name || account?.name || '', goals: profile?.onboardedAt ? profile.goals : [] })); const [method, setMethod] = useState('evidence'); const [busy, setBusy] = useState(false); const [done, setDone] = useState(0);
   // Leave only once the saved profile is what the app sees; the route guard would send us back otherwise.
   useEffect(() => { if (done && profile?.onboardedAt === done) nav('/', { replace: true }); }, [done, profile?.onboardedAt, nav]);
@@ -28,10 +29,7 @@ export default function Onboarding() {
     if (busy) return; setBusy(true); const now = Date.now(); const { id: _, ...clean } = { id: '', ...full };
     if (withProgram && program) await addProgram(program); await put('goalLog', uid(), { date: toDate(now), at: now, goals: full.goals, bodyGoal: full.bodyGoal, note: '' }); await setProfile({ ...clean, onboardedAt: now }); setDone(now);
   };
-  if (i < 0) return <main className="ob"><div className="row between"><span className="brand"><Mark />Meitar</span><button className="link" onClick={() => void setPrefs({ lang: prefs.lang === 'he' ? 'en' : 'he' })}>{prefs.lang === 'he' ? 'English' : 'עברית'}</button></div>
-    <div className="ob-step" style={{ alignContent: 'center' }}><svg viewBox="0 0 320 120" aria-hidden style={{ width: '100%' }}><path d="M8 34 Q160 128 312 34" fill="none" stroke="var(--accent)" strokeWidth="3.4" strokeLinecap="round" />{[0.14, 0.32, 0.5, 0.68, 0.86].map((x, k) => <circle key={x} cx={8 + 304 * x} cy={34 + 4 * 47 * x * (1 - x)} r={k === 2 ? 13 : 7} fill={k < 3 ? 'var(--accent)' : 'var(--bg)'} stroke="var(--accent)" strokeWidth="3" />)}</svg>
-      <h1 style={{ fontSize: '2.3rem' }}>{t('לדעת מה לעשות בסט הבא', 'Know what to do on the next set')}</h1><p style={{ color: 'var(--ink-2)' }}>{t('תוכנית שמתאימה ללוח הזמנים שלך, תיעוד בלחיצה אחת והסבר לכל המלצה.', 'A program that fits your schedule, one-tap logging and a reason behind every suggestion.')}</p></div>
-    <div className="stack-s"><button className="btn primary block" onClick={() => setI(0)}>{t('להתחיל', 'Get started')}</button>{!account && <Link className="btn block" to="/login">{t('יש לי חשבון', 'I have an account')}</Link>}<p className="cap center">{t('אפשר להשתמש בלי חשבון. הנתונים נשמרים במכשיר הזה.', 'No account needed. Data stays on this device.')} {!account && <Link to="/settings/data">{t('שחזור מגיבוי', 'Restore a backup')}</Link>}</p></div></main>;
+  if (i < 0) return <Intro onStart={() => setI(0)} />;
 
   const tog = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   const V: Record<Step, { title: string; sub?: string; body: ReactNode; ok?: boolean }> = {

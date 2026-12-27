@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Catalog } from '../shared/model';
+import { budgetMicros, spentThisMonth } from './ai-core';
 import { requireAdmin, requireUser } from './auth';
 import { currentCatalog } from './catalog';
 import { ApiError, DAY, type AppEnv, type Ctx } from './env';
@@ -28,12 +29,13 @@ export const admin = new Hono<AppEnv>()
                 (SELECT COALESCE(SUM(bytes), 0) FROM users) AS storedBytes,
                 (SELECT COUNT(*) FROM shares) AS shares,
                 (SELECT COUNT(*) FROM invites WHERE uses < max_uses AND expires_at > ?2) AS openInvites,
-                (SELECT COALESCE(SUM(calls), 0) FROM ai_usage WHERE day = ?3) AS aiCallsToday,
+                (SELECT COALESCE(SUM(calls + scans), 0) FROM ai_usage WHERE day = ?3) AS aiCallsToday,
                 (SELECT COALESCE(SUM(n), 0) FROM client_errors) AS errors`,
       ).bind(now - 7 * DAY, now, new Date(now).toISOString().slice(0, 10)),
       DB.prepare('SELECT at, admin_id AS adminId, action, target_id AS targetId, detail FROM audit ORDER BY id DESC LIMIT 20'),
     ]);
-    return c.json({ ...(totals!.results[0] as object), catalogVersion: (await currentCatalog(c.env)).version, audit: log!.results });
+    return c.json({ ...(totals!.results[0] as object), catalogVersion: (await currentCatalog(c.env)).version,
+      aiSpend: { usd: (await spentThisMonth(c.env)) / 1e6, limitUsd: budgetMicros(c.env) / 1e6 }, audit: log!.results });
   })
 
   .get('/users', async (c) => {
@@ -57,12 +59,25 @@ export const admin = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
-  /** `version` in the body must be the version being replaced; the server assigns the next one. */
+  /** `version` in the body must be the version being replaced; the server assigns the next one, and those of the templates. */
   .put('/catalog', async (c) => {
     const body = await parseBody(c, Catalog, 1_500_000);
     const version = body.version + 1;
-    const next: Catalog = { ...body, version, templates: body.templates.map((t) => ({ ...t, program: stripProgram(t.program) })) };
     const { DB } = c.env;
+    const live = new Map((await currentCatalog(c.env)).templates.map((t) => [t.id, t]));
+    // Highest number each template ever had in the kept catalogs, so one that was removed and returns does not start over.
+    const { results } = await DB.prepare(
+      `SELECT t.value ->> '$.id' AS id, MAX(COALESCE(t.value ->> '$.version', 1)) AS version
+       FROM catalog c, json_each(c.data, '$.templates') t GROUP BY 1`,
+    ).all<{ id: string; version: number }>();
+    const highest = new Map(results.map((r) => [r.id, r.version]));
+    const templates = body.templates.map(({ id, description, program: draft }) => {
+      const program = stripProgram(draft, true);
+      const old = live.get(id);
+      const same = old && JSON.stringify(stripProgram(old.program, true)) === JSON.stringify(program);
+      return { id, version: same ? old.version ?? 1 : (highest.get(id) ?? 0) + 1, description, program };
+    });
+    const next: Catalog = { ...body, version, templates };
     const result = await DB.prepare(
       'INSERT INTO catalog (version, data, created_at) SELECT ?1, ?2, ?3 WHERE COALESCE((SELECT MAX(version) FROM catalog), 1) = ?4',
     ).bind(version, JSON.stringify(next), Date.now(), body.version).run();

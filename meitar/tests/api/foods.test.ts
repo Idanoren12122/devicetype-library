@@ -36,4 +36,19 @@ describe('foods', () => {
     expect((await user.get('/foods/barcode/..%2F..%2Fx')).status).toBe(400);
     expect((await new Client().get('/foods/barcode/7290000000001')).status).toBe(401);
   });
+
+  it('keeps units, volume and unknowns apart in Open Food Facts data', async () => {
+    const { food } = (await (await member()).get('/foods/barcode/7290000000002')).body;
+    expect(Food.parse(food)).toMatchObject({ basis: 'ml', density: null, servings: [{ name: '330 ml', g: 330 }], sourceVersion: '2026-01-01', preparation: null });
+    // Grams became mg and µg, salt became sodium; negative, impossible and missing values are absent, not zero.
+    expect(food.per100).toEqual({ kcal: 42, protein: 0, carbs: 10.6, fat: 0, fiber: null, micros: { sugars: 10.6, sodium: 10, vitC: 12, vitD: 1.1 } });
+  });
+
+  it('reads USDA nutrients by id and unit', async () => {
+    const { foods } = (await (await member()).get('/foods/search?q=chicken+uniq2&lang=en')).body;
+    const usda = Food.parse(foods.find((f: { id: string }) => f.id === 'usda-171477'));
+    expect(usda).toMatchObject({ basis: 'g', preparation: 'cooked', sourceVersion: '2019-04-01' });
+    expect(usda.per100.micros).toEqual({ satFat: 1.01, sodium: 74, vitD: 0.1, vitB12: 0.34 }); // vitamin A came in IU
+    expect(foods.find((f: { source: string }) => f.source === 'off').per100).not.toHaveProperty('micros');
+  });
 });

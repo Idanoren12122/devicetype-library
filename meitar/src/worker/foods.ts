@@ -1,14 +1,15 @@
 import { Hono } from 'hono';
-import type { Food } from '../shared/model';
+import type { Food, Micro } from '../shared/model';
 import { requireUser } from './auth';
 import { ApiError, DAY, type AppEnv, type Env } from './env';
+import { energyMismatch, plausiblePer100, saltToSodium, toMicro, withMicros, type MassUnit } from './nutrients';
 import { limit } from './ratelimit';
 
 type FoundFood = Food & { id: string };
 type Source = 'off' | 'usda';
 
 const PAGE = 20;
-const OFF_FIELDS = 'code,product_name,product_name_he,product_name_en,brands,serving_size,serving_quantity,nutriments';
+const OFF_FIELDS = 'code,product_name,product_name_he,product_name_en,brands,serving_size,serving_quantity,serving_quantity_unit,product_quantity_unit,nutrition_data_per,last_modified_t,nutriments';
 
 /* ----------------------------------------------------------------- mapping */
 
@@ -19,22 +20,52 @@ const num = (v: unknown) => {
 const round = (n: number) => Math.round(n * 10) / 10;
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-/** null when energy or a macro is missing or physically impossible per 100 g. */
-function per100(kcal: number | null, protein: number | null, carbs: number | null, fat: number | null, fiber: number | null) {
+interface Values { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null }
+/** null when energy or a macro is missing or impossible. `estimated` marks values that do not add up. */
+function nutrition({ kcal, protein, carbs, fat, fiber }: Values, micros: Partial<Record<Micro, number>>) {
   if (kcal === null || protein === null || carbs === null || fat === null) return null;
-  if (kcal > 905 || protein + carbs + fat > 105) return null;
-  // Labels differ from 4/4/9 for good reasons (fibre, alcohol, polyols), so a mismatch only lowers trust.
-  const expected = 4 * protein + 4 * carbs + 9 * fat;
-  const estimated = Math.abs(expected - kcal) > Math.max(40, kcal * 0.25);
-  const plausibleFiber = fiber !== null && fiber <= 100 ? round(fiber) : null;
-  return { macros: { kcal: Math.round(kcal), protein: round(protein), carbs: round(carbs), fat: round(fat), fiber: plausibleFiber }, estimated };
+  const core = plausiblePer100({ kcal, protein, carbs, fat, fiber });
+  return core && { per100: withMicros(core, micros), estimated: energyMismatch(core) };
 }
 
-const food = (f: Pick<FoundFood, 'id' | 'name' | 'brand' | 'barcode' | 'per100' | 'servings' | 'source' | 'sourceId' | 'estimated'>): FoundFood => ({ ...f, favorite: false, usedAt: null });
+const food = (f: Omit<FoundFood, 'favorite' | 'usedAt' | 'density'>): FoundFood => ({ ...f, density: null, favorite: false, usedAt: null });
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-function serving(label: unknown, grams: unknown): Food['servings'] {
-  const g = num(grams);
-  return g !== null && g >= 0.1 && g <= 5000 ? [{ name: str(label, 60) || `${round(g)} g`, g: round(g) }] : [];
+/** `quantity` is in the food's own basis. */
+function serving(label: unknown, quantity: unknown, basis: Food['basis']): Food['servings'] {
+  const g = num(quantity);
+  return g !== null && g >= 0.1 && g <= 5000 ? [{ name: str(label, 60) || `${round(g)} ${basis}`, g: round(g) }] : [];
+}
+
+/**
+ * Open Food Facts stores every weight, vitamins included, in grams per 100 g or 100 ml, whatever the label says.
+ * https://world.openfoodfacts.org/data/data-fields.txt
+ */
+const OFF_MICROS: Record<Micro, string[]> = {
+  sugars: ['sugars'], satFat: ['saturated-fat'], transFat: ['trans-fat'], cholesterol: ['cholesterol'], sodium: ['sodium'], potassium: ['potassium'],
+  calcium: ['calcium'], iron: ['iron'], magnesium: ['magnesium'], phosphorus: ['phosphorus'], zinc: ['zinc'],
+  vitA: ['vitamin-a'], vitC: ['vitamin-c'], vitD: ['vitamin-d'], vitE: ['vitamin-e'], vitB1: ['vitamin-b1'], vitB2: ['vitamin-b2'], vitB3: ['vitamin-pp'],
+  vitB6: ['vitamin-b6'], folate: ['vitamin-b9', 'folates'], vitB12: ['vitamin-b12'],
+};
+function offMicros(n: Record<string, unknown>) {
+  const out: Partial<Record<Micro, number>> = {};
+  for (const [key, names] of Object.entries(OFF_MICROS) as [Micro, string[]][]) {
+    let grams = names.map((name) => num(n[`${name}_100g`])).find((v) => v !== null) ?? null;
+    if (key === 'sodium' && grams === null) {
+      const salt = num(n.salt_100g);
+      grams = salt === null ? null : saltToSodium(salt);
+    }
+    const value = grams === null ? null : toMicro(key, grams, 'g');
+    if (value !== null) out[key] = value;
+  }
+  return out;
+}
+
+/** `nutrition_data_per` says "100g" for drinks too, so the package size decides. */
+function offBasis(p: Record<string, unknown>): Food['basis'] {
+  const volume = (unit: unknown) => /^(ml|cl|dl|l)$/i.test(String(unit ?? ''));
+  if (p.nutrition_data_per === '100ml') return 'ml';
+  return volume(p.product_quantity_unit || p.serving_quantity_unit) ? 'ml' : 'g';
 }
 
 export function fromOff(p: Record<string, unknown>, lang: string): FoundFood | null {
@@ -42,28 +73,49 @@ export function fromOff(p: Record<string, unknown>, lang: string): FoundFood | n
   const n = (p.nutriments ?? {}) as Record<string, unknown>;
   const kj = num(n['energy-kj_100g']);
   const kcal = num(n['energy-kcal_100g']) ?? (kj === null ? null : kj / 4.184);
-  const macros = per100(kcal, num(n.proteins_100g), num(n.carbohydrates_100g), num(n.fat_100g), num(n.fiber_100g));
+  const values = nutrition({ kcal, protein: num(n.proteins_100g), carbs: num(n.carbohydrates_100g), fat: num(n.fat_100g), fiber: num(n.fiber_100g) }, offMicros(n));
   const name = str(p[`product_name_${lang}`], 200) || str(p.product_name, 200) || str(p.product_name_en, 200) || str(p.product_name_he, 200);
-  if (!macros || !name || !/^\d{4,24}$/.test(code)) return null;
+  if (!values || !name || !/^\d{4,24}$/.test(code)) return null;
   // The search service returns brands as ["xx:brand-name"], the product API as "Brand, Other".
   const brands = Array.isArray(p.brands) ? String(p.brands[0] ?? '').replace(/^[a-z]{2}:/, '').replace(/-/g, ' ') : String(p.brands ?? '').split(',')[0];
+  const basis = offBasis(p);
+  const unit = String(p.serving_quantity_unit ?? '').toLowerCase();
+  const modified = num(p.last_modified_t);
   return food({
-    id: `off-${code}`, name, brand: str(brands, 120), barcode: code, per100: macros.macros, estimated: macros.estimated,
-    servings: serving(p.serving_size, p.serving_quantity), source: 'off', sourceId: code,
+    id: `off-${code}`, name, brand: str(brands, 120), barcode: code, ...values, basis, preparation: null,
+    servings: !unit || unit === basis ? serving(p.serving_size, p.serving_quantity, basis) : [], // grams of a drink sold by volume are no millilitres
+    source: 'off', sourceId: code, sourceVersion: isoDay(modified ? modified * 1000 : Date.now()),
   });
 }
 
+/** FoodData Central nutrient ids, preferred first. Vitamin D 1114 is in µg; 1110 is the same in IU and is not used. */
+const FDC_MICROS: Record<Micro, number[]> = {
+  sugars: [2000, 1063], satFat: [1258], transFat: [1257], cholesterol: [1253], sodium: [1093], potassium: [1092], calcium: [1087], iron: [1089],
+  magnesium: [1090], phosphorus: [1091], zinc: [1095], vitA: [1106], vitC: [1162], vitD: [1114], vitE: [1109], vitB1: [1165], vitB2: [1166],
+  vitB3: [1167], vitB6: [1175], folate: [1190, 1177], vitB12: [1178],
+};
+const FDC_UNITS: Record<string, MassUnit> = { G: 'g', MG: 'mg', UG: 'µg' };
+
 export function fromFdc(p: Record<string, unknown>): FoundFood | null {
-  const nutrients = new Map(((p.foodNutrients ?? []) as { nutrientId?: number; value?: unknown }[]).map((n) => [n.nutrientId, num(n.value)]));
-  const get = (...ids: number[]) => ids.map((id) => nutrients.get(id)).find((v) => v != null) ?? null;
-  const macros = per100(get(1008, 2048, 2047), get(1003), get(1005), get(1004), get(1079));
+  const nutrients = new Map(((p.foodNutrients ?? []) as { nutrientId?: number; unitName?: string; value?: unknown }[]).map((n) => [n.nutrientId, n]));
+  const get = (...ids: number[]) => ids.map((id) => num(nutrients.get(id)?.value)).find((v) => v !== null) ?? null;
+  const micros: Partial<Record<Micro, number>> = {};
+  for (const [key, ids] of Object.entries(FDC_MICROS) as [Micro, number[]][]) {
+    const found = ids.map((id) => nutrients.get(id)).find((n) => n && num(n.value) !== null);
+    const unit = FDC_UNITS[String(found?.unitName ?? '').toUpperCase()]; // any other unit, such as IU, stays unknown
+    const value = found && unit ? toMicro(key, num(found.value)!, unit) : null;
+    if (value !== null) micros[key] = value;
+  }
+  const values = nutrition({ kcal: get(1008, 2048, 2047), protein: get(1003), carbs: get(1005), fat: get(1004), fiber: get(1079) }, micros);
   const name = str(p.description, 200);
   const id = String(p.fdcId ?? '');
-  if (!macros || !name || !/^\d+$/.test(id)) return null;
+  if (!values || !name || !/^\d+$/.test(id)) return null;
   const isGrams = /^(g|grm)$/i.test(String(p.servingSizeUnit ?? ''));
   return food({
-    id: `usda-${id}`, name, brand: str(p.brandName ?? p.brandOwner, 120), barcode: null, per100: macros.macros, estimated: macros.estimated,
-    servings: isGrams ? serving(p.householdServingFullText, p.servingSize) : [], source: 'usda', sourceId: id,
+    id: `usda-${id}`, name, brand: str(p.brandName ?? p.brandOwner, 120), barcode: null, ...values, basis: 'g',
+    preparation: /\bcooked\b/i.test(name) ? 'cooked' : /\braw\b/i.test(name) ? 'raw' : null,
+    servings: isGrams ? serving(p.householdServingFullText, p.servingSize, 'g') : [], source: 'usda', sourceId: id,
+    sourceVersion: str(p.publishedDate, 40) || isoDay(Date.now()),
   });
 }
 
@@ -116,7 +168,7 @@ export const foods = new Hono<AppEnv>()
     const { env } = c;
     // USDA is English only.
     const useFdc = !!env.FDC_API_KEY && !/\p{Script=Hebrew}/u.test(q);
-    const key = `search|${lang}|${useFdc ? 'fdc' : ''}|${q}`;
+    const key = `v2|search|${lang}|${useFdc ? 'fdc' : ''}|${q}`;
     const cached = await readCache<SearchResult>(env, key);
     if (cached) return c.json(cached);
 
@@ -140,7 +192,7 @@ export const foods = new Hono<AppEnv>()
     await limit(c, ['foods_user', c.get('user').id]);
 
     const lang = c.req.query('lang') === 'en' ? 'en' : 'he';
-    const key = `barcode|${lang}|${code}`;
+    const key = `v2|barcode|${lang}|${code}`;
     let result = await readCache<{ food: FoundFood | null }>(c.env, key);
     if (!result) {
       let data: Record<string, unknown> | null;

@@ -1,0 +1,38 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Camera, Trash2 } from 'lucide-react';
+import { daysBetween, toDate } from '../../../shared/engine/util';
+import { type Photo, db } from '../../lib/db';
+import { fmtDate, t } from '../../lib/i18n';
+import { uid } from '../../lib/training';
+import { Field, Page, Section, Seg, Sheet, toast } from '../../ui/kit';
+
+type Pose = Photo['pose']; const poses = (): [Pose, string][] => [['front', t('חזית', 'Front')], ['side', t('צד', 'Side')], ['back', t('גב', 'Back')]];
+/** Object URLs for blobs, released when they leave the screen. */
+function useUrls(list: Photo[] | undefined) { const [urls, set] = useState(new Map<string, string>()); useEffect(() => { const m = new Map((list ?? []).map((p) => [p.id, URL.createObjectURL(p.blob)])); set(m); return () => m.forEach((u) => URL.revokeObjectURL(u)); }, [list]); return urls; }
+/** Redrawing the picture keeps it small and leaves location and camera details behind. */
+async function clean(f: File): Promise<Blob> {
+  const img = await createImageBitmap(f, { imageOrientation: 'from-image' }); const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); img.close();
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('encode'))), 'image/jpeg', 0.86));
+}
+export default function Photos() {
+  const today = toDate(Date.now()); const list = useLiveQuery(async () => (await db().photos.toArray()).sort((a, b) => b.date.localeCompare(a.date))); const urls = useUrls(list); const [pose, setPose] = useState<Pose>('front'); const [draft, setDraft] = useState<{ blob: Blob; pose: Pose; date: string } | null>(null); const [view, setView] = useState<string | null>(null); const [ab, setAb] = useState<[string, string] | null>(null); const [busy, setBusy] = useState(false); const file = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string>(); const blob = draft?.blob; useEffect(() => { if (!blob) return; const u = URL.createObjectURL(blob); setPreview(u); return () => URL.revokeObjectURL(u); }, [blob]);
+  const P = poses(); const mine = (list ?? []).filter((p) => p.pose === pose); const [aId, bId] = ab && ab.every((id) => mine.some((m) => m.id === id)) ? ab : [mine.at(-1)?.id ?? '', mine[0]?.id ?? '']; const A = mine.find((p) => p.id === aId), B = mine.find((p) => p.id === bId); const shown = list?.find((p) => p.id === view);
+  const choose = async (f: File | undefined) => { if (!f) return; setBusy(true); try { const d = f.lastModified ? toDate(f.lastModified) : today; setDraft({ blob: await clean(f), pose, date: d <= today ? d : today }); } catch { toast(t('אי אפשר לפתוח את התמונה הזאת. כדאי לנסות JPG או PNG.', 'This picture can’t be opened. Try a JPG or PNG.')); } finally { setBusy(false); if (file.current) file.current.value = ''; } };
+  const save = async () => { if (!draft) return; const id = uid(); try { await db().photos.put({ id, ...draft }); } catch { toast(t('אין מספיק מקום במכשיר. התמונה לא נשמרה.', 'Not enough space on this device. The photo wasn’t saved.')); return; } setPose(draft.pose); setDraft(null); setAb(null); toast(t('נשמרה במכשיר', 'Saved on this device'), () => db().photos.delete(id)); };
+  const del = async (p: Photo) => { await db().photos.delete(p.id); setView(null); toast(t('התמונה נמחקה', 'Photo deleted'), () => db().photos.put(p)); };
+  const pickOf = (label: string, id: string, set: (id: string) => void) => <Field label={label}><select value={id} onChange={(e) => set(e.target.value)}>{mine.map((p) => <option key={p.id} value={p.id}>{fmtDate(p.date, { day: 'numeric', month: 'short', year: 'numeric' })}</option>)}</select></Field>;
+  const alt = (p: Photo) => `${P.find((x) => x[0] === p.pose)![1]}, ${fmtDate(p.date, { day: 'numeric', month: 'long', year: 'numeric' })}`; const btn = <button className="btn primary" disabled={busy} onClick={() => file.current?.click()}><Camera size={19} />{busy ? t('מכין…', 'Preparing…') : t('הוספת תמונה', 'Add photo')}</button>;
+  return <Page title={t('תמונות התקדמות', 'Progress photos')} back><input ref={file} type="file" accept="image/*" hidden onChange={(e) => void choose(e.target.files?.[0])} />
+    {!list ? null : !list.length ? <section className="card empty"><p className="pg-big">{t('שינוי בגוף קל יותר לראות זה מול זה', 'Body change is easier to see side by side')}</p><p className="sub">{t('אותה תאורה, אותו מרחק ואותה תנוחה, פעם בחודש.', 'Same light, same distance, same pose, once a month.')}</p>{btn}<p className="cap">{t('התמונות נשמרות רק במכשיר הזה. הן לא עולות לשרת ולא נשלחות למאמן.', 'Photos stay on this device. They are never uploaded or sent to the coach.')}</p></section> : <>
+      <Seg label={t('תנוחה', 'Pose')} value={pose} onChange={(x) => { setPose(x); setAb(null); }} options={P} />
+      {mine.length > 1 && A && B ? <Section title={t('מה השתנה?', 'What changed?')}><div className="card stack"><div className="pg-duo">{[A, B].map((p, i) => <button key={i} onClick={() => setView(p.id)}><img src={urls.get(p.id)} alt={alt(p)} /></button>)}</div><div className="pg-two">{pickOf(t('לפני', 'Before'), aId, (x) => setAb([x, bId]))}{pickOf(t('אחרי', 'After'), bId, (x) => setAb([aId, x]))}</div>{A !== B && <p className="cap">{t(`הפרש של ${Math.abs(daysBetween(A.date, B.date))} ימים. תאורה, תנוחה ונוזלים משנים תמונה יותר משבועות של אימון.`, `${Math.abs(daysBetween(A.date, B.date))} days apart. Light, posture and water change a photo more than weeks of training do.`)}</p>}</div></Section>
+        : <p className="card sub">{mine.length ? t('עוד תמונה באותה תנוחה, ואפשר להשוות.', 'One more photo in this pose and you can compare.') : t('אין עדיין תמונות בתנוחה הזאת.', 'No photos in this pose yet.')}</p>}
+      {btn}
+      {mine.length > 0 && <Section title={t('כל התמונות', 'All photos')}><div className="photos">{mine.map((p) => <button key={p.id} className="pg-shot" onClick={() => setView(p.id)}><img src={urls.get(p.id)} alt={alt(p)} loading="lazy" /><span aria-hidden>{fmtDate(p.date, { day: 'numeric', month: 'short', year: '2-digit' })}</span></button>)}</div></Section>}
+      <p className="cap" style={{ paddingInline: 4 }}>{t('התמונות נשמרות רק במכשיר הזה ונכללות בקובץ הגיבוי. מחיקת נתוני הדפדפן מוחקת גם אותן.', 'Photos stay on this device and are included in the backup file. Clearing browser data deletes them too.')}</p></>}
+    <Sheet open={!!draft} onClose={() => setDraft(null)} title={t('תמונה חדשה', 'New photo')}>{draft && <div className="stack pg-in"><img src={preview} alt={t('תצוגה מקדימה', 'Preview')} style={{ width: '100%', maxHeight: '44dvh', objectFit: 'contain', borderRadius: 16 }} /><Seg label={t('תנוחה', 'Pose')} value={draft.pose} onChange={(x) => setDraft({ ...draft, pose: x })} options={P} /><Field label={t('תאריך', 'Date')}><input type="date" value={draft.date} max={today} onChange={(e) => e.target.value && e.target.value <= today && setDraft({ ...draft, date: e.target.value })} /></Field><button className="btn primary block" onClick={() => void save()}>{t('שמירה', 'Save')}</button></div>}</Sheet>
+    <Sheet open={!!shown} onClose={() => setView(null)} title={shown ? fmtDate(shown.date, { day: 'numeric', month: 'long', year: 'numeric' }) : ''} action={shown && <button className="icon-btn" aria-label={t('מחיקת התמונה', 'Delete photo')} onClick={() => void del(shown)}><Trash2 size={20} className="bad" /></button>}>{shown && <img src={urls.get(shown.id)} alt={alt(shown)} style={{ width: '100%', borderRadius: 16 }} />}</Sheet>
+  </Page>;
+}

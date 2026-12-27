@@ -14,7 +14,7 @@ import { refreshInsights } from '../lib/insights';
 import { MUSCLE } from '../lib/names';
 import { adjustRest, beginSet, togglePause, useRest, useWakeLock } from '../lib/rest-timer';
 import { type Active, type Brief, type Row, activeSession, addExercise, brief, deleteSet, deleteWorkout, editItems, finishWorkout, logSet, restoreSet, swapExercise, uid, updateItem } from '../lib/training';
-import { Confirm, Field, Num, NumInput, Seg, Sheet, Stepper, Toaster, WeightStepper, toast } from '../ui/kit';
+import { Confirm, Field, Num, NumInput, Seg, Sheet, Stepper, StringLine, Toaster, WeightStepper, toast } from '../ui/kit';
 import { ExercisePicker } from './ExercisePicker';
 import { MachineSheet } from './MachineSheet';
 import { PlateCalc } from './PlateCalc';
@@ -57,7 +57,7 @@ function Live({ session, onDone }: { session: Active; onDone: (id: string) => vo
   if (!sets || !profile) return null; const left = session.items.filter((i) => !i.skipped && workDone(i) < i.sets).length;
   return <div className="wo"><div className="wo-top">
     <div className="row between"><button className="icon-btn" aria-label={t('מזעור, האימון ממשיך', 'Minimise, workout keeps running')} onClick={() => nav('/')}><ChevronDown size={24} /></button><div className="center grow"><div className="b trunc">{localName(session.name, getLang())}</div><div className="cap"><Num>{clock(elapsed)}</Num></div></div><button className="btn small" onClick={() => (left ? setSheet('finish') : void finish())}>{t('סיום', 'Finish')}</button></div>
-    {session.items.length > 0 && <nav className="strand" aria-label={t('תרגילי האימון', 'Workout exercises')} style={{ overflowX: 'auto', scrollbarWidth: 'none' }}>{session.items.map((i, n) => { const d = workDone(i); const s = i.skipped ? 'skip' : d >= i.sets ? 'done' : d ? 'part' : ''; const e = ex(i.exerciseId); return <button key={i.id} aria-current={i.id === item?.id ? 'step' : undefined} aria-label={`${n + 1}. ${e ? tl(e.name) : ''}, ${d}/${i.sets}${i.skipped ? `, ${t('דולג', 'skipped')}` : ''}`} onClick={() => setCur(i.id)}><span className={`bead ${s}${i.id === item?.id ? ' now' : ''}`} /></button>; })}</nav>}
+    {session.items.length > 0 && <nav className="strand" aria-label={t('תרגילי האימון', 'Workout exercises')} style={{ overflowX: 'auto', scrollbarWidth: 'none' }}><StringLine beat={sets.length} />{session.items.map((i, n) => { const d = workDone(i); const s = i.skipped ? 'skip' : d >= i.sets ? 'done' : d ? 'part' : ''; const e = ex(i.exerciseId); return <button key={i.id} aria-current={i.id === item?.id ? 'step' : undefined} aria-label={`${n + 1}. ${e ? tl(e.name) : ''}, ${d}/${i.sets}${i.skipped ? `, ${t('דולג', 'skipped')}` : ''}`} onClick={() => setCur(i.id)}><span className={`bead ${s}${i.id === item?.id ? ' now' : ''}`} /></button>; })}</nav>}
   </div>
     {item ? <ItemView key={item.id} session={session} item={item} sets={sets.filter((s) => s.itemId === item.id).sort((a, b) => a.order - b.order)} doneCount={workDone(item)} openSheet={setSheet} next={nextOpen ?? null} goNext={() => (nextOpen ? setCur(nextOpen.id) : void finish())} autoRest={prefs.restAutoStart} />
       : <div className="wo-main"><div className="empty"><p>{t('אימון ריק. מוסיפים את התרגיל הראשון.', 'Empty workout. Add the first exercise.')}</p><button className="btn primary" onClick={() => setSheet('add')}><Plus size={18} />{t('הוספת תרגיל', 'Add exercise')}</button></div></div>}

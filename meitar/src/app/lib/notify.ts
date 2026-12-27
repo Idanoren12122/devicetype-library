@@ -1,12 +1,13 @@
 import type { NotifyKind, Prefs } from '../../shared/model';
 import { addDays, fromDate, toDate, weekStart } from '../../shared/engine/util';
+import { inQuiet } from './quiet';
 import { api } from './api';
 import { all, byA, getKv, setKv } from './db';
 import { loadPrefs, loadProfile, readAccount } from './app';
 
 /** A wake-up the service worker turns into a notification. The text stays on the device; the server only learns the time. */
 export interface Wakeup { at: number; kind: NotifyKind; he: string; en: string; url: string; ref?: string }
-const at = (date: string, hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return fromDate(date) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000; };
+const at = (date: string, hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(fromDate(date)); d.setHours(h ?? 0, m ?? 0, 0, 0); return d.getTime(); }; // wall-clock time, also on days when the clocks change
 
 export async function plannedWakeups(p: Prefs, now = Date.now()): Promise<Wakeup[]> {
   const out: Wakeup[] = []; const today = toDate(now); const profile = await loadProfile(); const n = p.notify; const T = p.notifyTimes;
@@ -25,22 +26,34 @@ export async function plannedWakeups(p: Prefs, now = Date.now()): Promise<Wakeup
   const open = (await all('recommendation')).filter((r) => r.status === 'open'); const map = { load_increase: 'load_increase', plateau: 'trend', muscle_gap: 'muscle_gap', recovery: 'recovery' } as const;
   const hit = open.find((r) => r.kind in map && n[map[r.kind as keyof typeof map]]); const sent = (await getKv<string[]>('notified')) ?? [];
   if (hit && !sent.includes(hit.id)) { const when = at(addDays(today, 1), T.workout); out.push({ at: when - 3_600_000, kind: map[hit.kind as keyof typeof map], he: hit.title.he, en: hit.title.en, url: '/recommendations', ref: hit.id }); }
-  return out.filter((w) => w.at > now).sort((a, b) => a.at - b.at).slice(0, 60);
+  // Quiet hours silence everything except the timer of a set that is being rested from right now.
+  return out.filter((w) => w.at > now && (w.kind === 'rest' || !inQuiet(w.at, p.quiet))).sort((a, b) => a.at - b.at).slice(0, 60);
 }
 let queued: ReturnType<typeof setTimeout> | undefined;
 /** Stores the plan for the service worker and tells the server when to wake us. */
 export async function pushWakeups() {
   clearTimeout(queued);
   queued = setTimeout(() => void (async () => {
-    const p = await loadPrefs(); const list = await plannedWakeups(p); await setKv('wakeups', list); await setKv('lang', p.lang);
+    const p = await loadPrefs(); const list = await plannedWakeups(p); await setKv('wakeups', list); await setKv('lang', p.lang); await setKv('quiet', p.quiet);
     if (readAccount() && (await getKv('pushOn'))) try { await api('/push/schedule', { method: 'PUT', body: { at: list.map((w) => w.at) } }); } catch { /* retried on the next change */ }
   })(), 300);
 }
 const b64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+export const isIos = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 export type PushResult = 'on' | 'denied' | 'unsupported' | 'needs_install' | 'needs_account' | 'local_only' | 'failed';
+export type PushState = PushResult | 'ask' | 'off';
+const blocker = (): PushResult | null => ('Notification' in window && 'serviceWorker' in navigator ? null : isIos() && !standalone() ? 'needs_install' : 'unsupported');
+/** What this device can really do right now, without asking for anything. */
+export async function notificationState(serverPush: boolean): Promise<PushState> {
+  const b = blocker(); if (b) return b;
+  if (Notification.permission === 'denied') return 'denied'; if (Notification.permission === 'default') return 'ask';
+  if (!serverPush) return 'local_only'; if (!readAccount()) return 'needs_account';
+  if (!(await getKv('pushOn'))) return 'off';
+  const reg = await navigator.serviceWorker.getRegistration(); return reg && (await reg.pushManager?.getSubscription()) ? 'on' : 'off';
+}
 export async function enableNotifications(serverPush: boolean): Promise<PushResult> {
-  const ios = /iPhone|iPad/.test(navigator.userAgent); const standalone = matchMedia('(display-mode: standalone)').matches;
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) return ios && !standalone ? 'needs_install' : 'unsupported';
+  const b = blocker(); if (b) return b;
   if ((await Notification.requestPermission()) !== 'granted') return 'denied';
   if (!serverPush) return 'local_only'; if (!readAccount()) return 'needs_account';
   try {
@@ -48,5 +61,13 @@ export async function enableNotifications(serverPush: boolean): Promise<PushResu
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) }));
     await api('/push/subscription', { body: sub.toJSON() }); await setKv('pushOn', true); await pushWakeups(); return 'on';
   } catch { return 'failed'; }
+}
+/** Turns this device off, on the server and in the browser, and clears what is already on screen. Used by the off switch and before leaving an account. */
+export async function disableNotifications() {
+  await setKv('pushOn', false); if (!('serviceWorker' in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return;
+  const sub = await reg.pushManager?.getSubscription().catch(() => null);
+  if (sub) { if (readAccount()) await api('/push/subscription', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe().catch(() => false); }
+  for (const n of (await reg.getNotifications?.()) ?? []) n.close();
 }
 export const thisWeek = () => weekStart(toDate(Date.now()));

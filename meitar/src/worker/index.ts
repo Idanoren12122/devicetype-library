@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import pkg from '../../package.json';
 import { account } from './account';
 import { admin } from './admin';
-import { ai, aiEnabled } from './ai';
+import { ai } from './ai';
+import { aiEnabled } from './ai-core';
 import { auth } from './auth';
 import { catalog } from './catalog';
 import { ApiError, DAY, type AppEnv, type Env } from './env';
@@ -21,7 +22,7 @@ app.use(securityHeaders);
 
 app.get('/health', (c) => {
   const ok = !!c.env.PEPPER;
-  return c.json({ ok, version: pkg.version, features: { ai: aiEnabled(c.env), usda: !!c.env.FDC_API_KEY, push: pushEnabled(c.env) } }, ok ? 200 : 503);
+  return c.json({ ok, now: Date.now(), version: pkg.version, features: { ai: aiEnabled(c.env), usda: !!c.env.FDC_API_KEY, push: pushEnabled(c.env) } }, ok ? 200 : 503);
 });
 
 // Fail closed: without the pepper every credential hash would be unkeyed.
@@ -65,6 +66,9 @@ async function sweep(env: Env, now: number) {
     env.DB.prepare('DELETE FROM invites WHERE expires_at <= ?1').bind(now - 30 * DAY),
     env.DB.prepare('DELETE FROM client_errors WHERE last_at <= ?1').bind(now - 30 * DAY),
     env.DB.prepare('DELETE FROM ai_usage WHERE day < ?1').bind(new Date(now - 60 * DAY).toISOString().slice(0, 10)),
+    env.DB.prepare('DELETE FROM ai_spend WHERE month < ?1').bind(new Date(now - 400 * DAY).toISOString().slice(0, 7)),
+    // An overwritten version is only kept for a device that has not heard about it yet.
+    env.DB.prepare('UPDATE records SET replaced = NULL WHERE replaced IS NOT NULL AND hlc < ?1').bind(String(now - 30 * DAY).padStart(13, '0')),
     env.DB.prepare('DELETE FROM audit WHERE at <= ?1').bind(now - 365 * DAY),
   ]);
 }

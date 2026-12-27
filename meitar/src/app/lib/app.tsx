@@ -12,7 +12,7 @@ export interface Account { id: string; username: string; name: string; role: 'us
 export interface Features { ai: boolean; usda: boolean; push: boolean }
 
 export const DEFAULT_PREFS: Prefs = {
-  lang: 'he', units: 'kg', theme: 'system', restAutoStart: true, restSound: true, modules: { nutrition: true, recovery: true }, notify: { rest: true },
+  lang: 'he', units: 'kg', theme: 'dark', restAutoStart: true, restSound: true, modules: { nutrition: true, recovery: true }, notify: { rest: true },
   notifyTimes: { workout: '17:00', nutrition: '20:30', sleep: '08:30', water: ['12:00', '16:00'], weeklyDay: 6, weekly: '19:00' },
   aiConsent: false, photoConsent: false, hideCalories: false, quiet: { on: true, from: '22:30', to: '07:00' }, aiShare: { nutrition: true, recovery: true, body: true, limitations: true },
 };
@@ -80,7 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [ready]);
   const value = useMemo<AppCtx | null>(() => {
     if (!data) return null;
-    setLocale(data.prefs.lang, data.prefs.units); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme);
+    setLocale(data.prefs.lang, data.prefs.units); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme); document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
     const library = mergeLibrary(data.catalog, data.own); const m = new Map(library.map((e) => [e.id, e]));
     return {
       account, features, prefs: data.prefs, profile: data.profile, catalog: data.catalog, library, ex: (id) => m.get(id),

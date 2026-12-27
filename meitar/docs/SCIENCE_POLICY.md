@@ -63,14 +63,53 @@ Weekly = direct sets + 0.5 × indirect sets, per muscle. Rest = compound/isolati
 | Protein per meal | total first; 3+ meals, ~0.3–0.5 g/kg | no upper "waste" limit | `naddafha-2026-recomposition`, `trommelen-2023-meal`, `reis-2021-presleep` |
 | Fat | 25% kcal | floor: the higher of 20% kcal and 0.6 g/kg (**J**) | `helms-2014-contest-prep`, `whittaker-2021-low-fat` (low certainty) |
 | Fibre | 14 g/1,000 kcal | | `dahl-2015-fiber` |
-| Resting energy | Mifflin–St Jeor × activity (**J**), then observed intake and weight | needs ≥14 logged days and ≥6 weigh-ins spanning ≥14 days (**J**) | `mifflin-1990-ree`, `frankenfield-2005-equations` |
-| Deficit | 15–20% | max 500 kcal/day; never below resting energy (**J**) | `murphy-2022-deficit`, `naddafha-2026-recomposition` |
-| Loss rate, body weight/week | 0.5–0.7% | warn above 1% | `garthe-2011-loss-rate`, `helms-2014-contest-prep` |
-| Surplus | 5–10% | max 15%; gain ~0.25–0.5%/week (**J**) | `helms-2023-surplus` |
+| Resting energy and whole day | see "Energy method" below | | `mifflin-1990-ree`, `frankenfield-2005-equations` |
+| Deficit | 10–20% by body size, see below | max 500 kcal/day; never below resting energy (**J**) | `murphy-2022-deficit`, `naddafha-2026-recomposition` |
+| Loss rate, body weight/week | planned at most 0.7% | above 1% the calibration suggests eating more | `garthe-2011-loss-rate`, `helms-2014-contest-prep` |
+| Surplus | 5–10% by experience, see below | gain at most 0.25–0.5%/week (**J**) | `helms-2023-surplus` |
 | Total water, food included | 2.0 L women, 2.5 L men | more in heat and training, by thirst and sweat; never push excess | `efsa-2010-water`, `savoie-2015-hypohydration` |
 | Creatine / caffeine (adults, info only) | 3–5 g/day (**J** dose) / 2–3 mg/kg, ≥9 h before bed | ≤6 mg/kg; pre-workout ≥13 h | `kreider-2017-creatine`, `desai-2024-creatine`, `burke-2023-creatine`, `guest-2021-caffeine`, `gardiner-2023-caffeine-sleep` |
 
-**Minors (<18), hard rule**: no deficit, loss target, weight-loss praise or supplement advice; maintenance or growth only, and referral to a doctor or dietitian. Training is encouraged with supervision, technique first, ≥2 RIR (**J**). `golden-2016-aap-eating`, `carl-2017-aap-weight`, `mountjoy-2023-reds`, `stricker-2020-aap-youth`, `lesinski-2016-youth`. Mifflin–St Jeor was not built on under-19s, so results are shown as rough. Adults with BMI <20 also get no deficit (**J**).
+**Minors (<18), hard rule**: no calculated target of any kind, no weight-loss praise or supplement advice; diary only, and referral to a doctor or dietitian. Training is encouraged with supervision, technique first, ≥2 RIR (**J**). `golden-2016-aap-eating`, `carl-2017-aap-weight`, `mountjoy-2023-reds`, `stricker-2020-aap-youth`, `lesinski-2016-youth`. Mifflin–St Jeor was not built on under-19s. Adults with BMI <20 also get no deficit (**J**).
+
+### Energy method `meitar-energy-1`
+Code: `src/shared/engine/nutrition.ts`. In force from 2026-12-27. Any change to a number here needs a new method id; stored targets keep the id, inputs, range and goal they were made with. kcal/day, kg, cm, years.
+
+**Order**: eligibility → resting energy → whole day → goal change → macros → (weeks later) calibration.
+
+| Step | Value | Basis |
+|---|---|---|
+| Resting energy | `10·kg + 6.25·cm − 5·age + 5` (men), `− 161` (women) | Checked against the abstract of PMID 2305711: 498 healthy adults aged 19–78, R² 0.71 |
+| Sex not stated | constant −78 (midpoint), wider range | **J** |
+| Ordinary day | 21.5 PAR-hours for 15 h of sleep, care, meals, chores, driving and leisure; 3.2 for 1 h of walking; 8 h of work by job on 5 of 7 days, 1.5 on days off; divided by 24 | FAO/WHO/UNU 2001, [table 5.1](https://www.fao.org/4/y5686e/y5686e07.htm); 5 of 7 is **J** |
+| Work, PAR | sitting 1.5, standing 1.8, on the feet 2.2, physical 3.3, heavy 4.1 | 1.5, 2.2, 4.1 FAO table 5.1; 1.8 and 3.3 [Compendium](https://pacompendium.com/occupation/) codes 11600, 11610 |
+| Steps | (steps − steps already in the day) / 6,000 h × (3.2 − 1.4) / 24. Already in the day: 6,000 / 7,500 / 10,000 / 12,000 / 12,000 by job | 5,000–7,499 is a typical day without sport (PMID 14715035); 6,000 steps an hour and the job values are **J** |
+| Strength training | weekly hours / 7 × (3.5 − 1.4) / 24 | Compendium 02054, whole session including rests (PMID 38242596) |
+| Other activity | weekly hours / 7 × (4.5 − 1.4) / 24 | middle of the moderate band, 3.0–5.9 (**J**) |
+| Limits of the total factor | 1.4–2.4 | FAO sustainable range |
+| Range | ± √(10%² + (0.15 or 0.2 / factor)² + sex 83 kcal + 3% for a weigh-in older than 14 days), rounded to 50; the low end of a target never goes below its floor | 10% is the accuracy band in `frankenfield-2005-equations`; the rest **J** |
+| Fat loss | 10% at BMI 20, +1 point per BMI unit, 20% from BMI 30; at most 12% when measured fat is ≤12% (men) or ≤20% (women); at most 10% from age 65 | inside the cited 15–20% and below; steps are **J** |
+| Fat-loss caps | 500 kcal; 0.7% of body weight a week; never below the higher of resting energy and 1,200 | `murphy-2022-deficit`, `garthe-2011-loss-rate`; floor **J** |
+| Muscle gain | 10% beginner, 7.5% intermediate, 5% advanced or without strength training; at most 0.5 / 0.35 / 0.25% of body weight a week | `helms-2023-surplus` (5% vs 15%); steps **J** |
+| kcal per kg | 7,700, for the pace of the first weeks only | **J**; weight change slows, half-time about a year (PMID 21872751) |
+| Protein and fat weight | actual, at most the weight at BMI 27.5 | **J** |
+| Macros | protein by goal, fat 25% of energy, carbs the rest; 4/4/9 kcal per g; sum within 2 kcal | whole-gram rounding |
+| Conflict | carbs under 130 g: fat to its floor, then protein to 1.6 g/kg, then a warning | **J** |
+
+**No double counting.** The job answer describes work only and never training. An hour of exercise replaces an hour of leisure, so only the difference is added. Steps already part of the day or job are subtracted. Watch calories are never added. The usual single multiplier (1.2–1.9) was rejected because it mixes job and training, so four workouts would also raise the assumption about the rest of the day.
+
+**NIDDK Body Weight Planner, evaluated and not embedded.** [It is for adults](https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner/) aged 18 and over, not for pregnancy or breastfeeding, and we adopt the same limits. It simulates the path to a goal weight over months, is tuned to population averages and gives no macros. Its appendix uses 1.5 as a sedentary factor, close to our 1.53. We take one lesson from it, that early pace slows, and use the person's own data instead of a long simulation.
+
+**Eligibility.** Track only with a referral: under 18, over 78 (outside the studied ages), pregnancy, breastfeeding, eating-disorder concern, medical condition. A professional's target can be typed in and is never changed. Ask first: missing birth date, height or weight, a weigh-in older than 60 days, or a BMI outside 12–75. No deficit below BMI 20. Self-set targets below the floor or with macros off by more than 2% are stopped.
+
+**Calibration (thresholds J).** Window 28 days. Needs a target in use for 21 days, 8 weigh-in days spanning 18 days with one in the last week, 16 days marked complete across 3 weeks, at most 40% of energy judged from photos, and a 95% half-width of the weekly rate of at most 0.35 kg. Unmarked and partial days are unknown, never zero.
+- Trend: median of pairwise slopes (Theil–Sen). Expenditure = mean complete-day intake − slope × 7,700.
+- In range, no change: fat loss −1.0 to −0.2% of body weight a week, maintenance ±0.25%, gain +0.05 to +0.5%, plus half the uncertainty. The last two weeks must also be out of range.
+- Intake that differs from a sound target keeps the target. Nothing is "made up for".
+- Then four questions (activity, fluids, unlogged food, portions by eye). Any yes holds for 14 days.
+- Then one step of at most 5% of the target, never below the floor, with old, new, reason and a review in 28 days. The approved correction (at most 20%) is stored in `inputs.calibration` and stays when the goal changes.
+
+**Known limits.** The method as a whole has not been validated against measured expenditure. Formula studies under-represent older people and some ethnic groups. The factor for sport is one average for all kinds.
 
 ## Sleep and recovery rules
 - Sleep target: 7–9 h adults, 8–10 h teenagers (`hirshkowitz-2015-sleep-duration`). One short night adds context but never changes load by itself; several in a row may suggest a shorter session (`craven-2022-sleep-loss`, `knowles-2018-sleep-strength`). `lamon-2021-sleep-mps` tested a full night awake: do not cite it for ordinary short nights.

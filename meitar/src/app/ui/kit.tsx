@@ -49,3 +49,13 @@ export function Toaster({ top }: { top?: boolean }) { const m = useSyncExternalS
 export function Confirm({ open, onClose, title, body, action, onConfirm, danger }: { open: boolean; onClose: () => void; title: string; body?: string; action: string; onConfirm: () => void; danger?: boolean }) { return <Sheet open={open} onClose={onClose} title={title}>{body && <p className="sub">{body}</p>}<button className={`btn block ${danger ? 'danger' : 'primary'}`} onClick={() => { onConfirm(); onClose(); }}>{action}</button><button className="btn block" onClick={onClose}>{t('ביטול', 'Cancel')}</button></Sheet>; }
 export const Mark = () => <svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M6 11 Q16 27 26 11" fill="none" stroke="var(--on-accent)" strokeWidth="2.6" strokeLinecap="round" /><circle cx="16" cy="19" r="3.4" fill="var(--on-accent)" /></svg>;
 export const Num = ({ children, className = '' }: { children: ReactNode; className?: string }) => <bdi dir="ltr" className={`num ${className}`}>{children}</bdi>;
+
+/** The signature element: a string that swings when `beat` changes (a set was saved). Decoration only, so it never carries information alone. */
+export function StringLine({ beat, sag = 0 }: { beat?: number | string; sag?: number }) {
+  const a = useRef<SVGPathElement>(null), b = useRef<SVGPathElement>(null); const first = useRef(true); const d = (y: number) => `M0 20 Q150 ${20 + y} 300 20`;
+  useEffect(() => {
+    if (first.current) { first.current = false; return; } if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; let id = 0; const t0 = performance.now();
+    const f = (now: number) => { const t = Math.max(0, now - t0) / 1000; const y = sag + (t < 0.09 ? (t / 0.09) * 24 : 24 * Math.exp(-(t - 0.09) * 5) * Math.cos((t - 0.09) * 46)); const p = d(t > 0.9 ? sag : y); a.current?.setAttribute('d', p); b.current?.setAttribute('d', p); if (t <= 0.9) id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id);
+  }, [beat, sag]);
+  return <svg className="string" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden><path ref={a} d={d(sag)} /><path ref={b} className="core" d={d(sag)} /></svg>;
+}

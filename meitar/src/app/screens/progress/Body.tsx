@@ -1,0 +1,60 @@
+import { useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Plus } from 'lucide-react';
+import type { BodyMeasure, WithId } from '../../../shared/model';
+import { weightTrend } from '../../../shared/engine/nutrition';
+import { addDays, daysBetween, linreg, toDate } from '../../../shared/engine/util';
+import { all, byA, put, remove, withoutId } from '../../lib/db';
+import { fmtDate, num, t, tl, toUnit, unitName, w } from '../../lib/i18n';
+import { GIRTH } from '../../lib/names';
+import { uid } from '../../lib/training';
+import { Chip, Field, Num, NumInput, Page, Section, Sheet, Stepper, WeightStepper, toast } from '../../ui/kit';
+import { TimeChart } from './charts';
+import { Big, Missing, PeriodBar, signed, useGoalMarks, usePeriod } from './data';
+import { periodStart } from './model';
+
+type Row = WithId<BodyMeasure>; type Girth = keyof typeof GIRTH; const GIRTHS = Object.keys(GIRTH) as Girth[];
+const METHOD = () => ({ bia: t('משקל ביתי או מכשיר חשמלי', 'Smart scale or handheld'), dexa: 'DEXA', caliper: t('קליפר', 'Calipers'), visual: t('הערכה בעין', 'By eye'), other: t('אחר', 'Other') });
+
+function Form({ row, onClose }: { row: Row | null; onClose: () => void }) {
+  const today = toDate(Date.now()); const [v, setV] = useState<BodyMeasure>(row ? (withoutId(row) as BodyMeasure) : { date: today, weightKg: null, fatPct: null, fatMethod: null, girths: {} }); const [more, setMore] = useState(!!row && (row.fatPct !== null || Object.keys(row.girths).length > 0)); const [err, setErr] = useState(''); const s = (p: Partial<BodyMeasure>) => { setV({ ...v, ...p }); setErr(''); };
+  const M = METHOD(); const last = useLiveQuery(async () => (await all('body')).filter((b) => b.weightKg !== null).sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg ?? null);
+  const save = async () => {
+    if (v.weightKg !== null && v.weightKg < 20) { setErr(t('המשקל נמוך מדי כדי להיות נכון.', 'That weight is too low to be right.')); return; } if (v.fatPct !== null && v.fatPct < 2) { setErr(t('אחוז השומן נמוך מדי כדי להיות נכון.', 'That body fat is too low to be right.')); return; }
+    if (Object.values(v.girths).some((g) => g !== undefined && g < 10)) { setErr(t('אחד ההיקפים קטן מ-10 ס״מ.', 'One of the girths is under 10 cm.')); return; }
+    if (v.weightKg === null && v.fatPct === null && !Object.keys(v.girths).length) { setErr(t('צריך למלא לפחות ערך אחד.', 'Fill in at least one value.')); return; } if (v.fatPct !== null && !v.fatMethod) { setErr(t('איך נמדד אחוז השומן? שיטות שונות לא ניתנות להשוואה.', 'How was body fat measured? Different methods can’t be compared.')); return; }
+    const data = { ...v, fatMethod: v.fatPct === null ? null : v.fatMethod }; const same = row ? null : ((await byA('body', v.date))[0] ?? null);
+    if (same) { const old = withoutId(same) as BodyMeasure; await put('body', same.id, { ...old, weightKg: data.weightKg ?? old.weightKg, ...(data.fatPct !== null ? { fatPct: data.fatPct, fatMethod: data.fatMethod } : {}), girths: { ...old.girths, ...data.girths } }); toast(t('נוסף למדידה של אותו יום', 'Added to that day’s entry'), () => put('body', same.id, old)); }
+    else { const id = row?.id ?? uid(); await put('body', id, data); toast(t('נשמר', 'Saved'), () => (row ? put('body', id, withoutId(row) as BodyMeasure) : remove('body', id))); }
+    onClose();
+  };
+  const del = async () => { if (!row) return; await remove('body', row.id); onClose(); toast(t('המדידה נמחקה', 'Entry deleted'), () => put('body', row.id, withoutId(row) as BodyMeasure)); };
+  return <Sheet open onClose={onClose} title={row ? t('עריכת מדידה', 'Edit entry') : t('מדידה חדשה', 'New entry')} action={row && <button className="link danger" onClick={() => void del()}>{t('מחיקה', 'Delete')}</button>}><div className="pg-in stack">
+    <Field label={t('תאריך', 'Date')}><input type="date" value={v.date} max={today} onChange={(e) => e.target.value && e.target.value <= today && s({ date: e.target.value })} /></Field>
+    <div className="stack-s"><span className="b">{t('משקל', 'Weight')} ({unitName()})</span><WeightStepper label={t('משקל גוף', 'Body weight')} kg={v.weightKg} step={0.1} onChange={(x) => s({ weightKg: x })} />{last !== null && last !== undefined && v.weightKg === null && <button className="link" onClick={() => s({ weightKg: last })}>{t('להתחיל מהמדידה הקודמת', 'Start from the last entry')} · <bdi>{w(last)}</bdi></button>}</div>
+    {!more ? <button className="link" onClick={() => setMore(true)}><Plus size={17} />{t('אחוז שומן והיקפים', 'Body fat and girths')}</button> : <>
+      <div className="stack-s"><span className="b">{t('אחוז שומן', 'Body fat')} (%)</span><Stepper small decimal label={t('אחוז שומן', 'Body fat')} value={v.fatPct} step={0.5} max={70} onChange={(x) => s({ fatPct: x })} />{v.fatPct !== null && <div className="chips" role="group" aria-label={t('שיטת מדידה', 'Method')}>{(Object.keys(M) as (keyof typeof M)[]).map((k) => <Chip key={k} on={v.fatMethod === k} onClick={() => s({ fatMethod: k })}>{M[k]}</Chip>)}</div>}</div>
+      <div className="stack-s"><span className="b">{t('היקפים (ס״מ)', 'Girths (cm)')}</span><div className="pg-two">{GIRTHS.map((g) => <Field key={g} label={tl(GIRTH[g])}><NumInput decimal max={300} value={v.girths[g] ?? null} onChange={(x) => { const { [g]: _, ...r } = v.girths; s({ girths: x === null ? r : { ...r, [g]: x } }); }} /></Field>)}</div></div></>}
+    {err && <p className="bad" role="alert">{err}</p>}<button className="btn primary block" onClick={() => void save()}>{t('שמירה', 'Save')}</button></div></Sheet>;
+}
+
+export default function Body() {
+  const today = toDate(Date.now()); const [p, setP] = usePeriod(); const rows = useLiveQuery(async () => (await all('body')).sort((a, b) => a.date.localeCompare(b.date))); const [edit, setEdit] = useState<Row | 'new' | null>(null); const [g, setG] = useState<Girth | null>(null); const [all_, setAll] = useState(false); const marks = useGoalMarks('body');
+  const trend = useMemo(() => weightTrend(rows ?? []), [rows]); if (!rows) return <Page title={t('מדדי גוף', 'Body')} back><p className="sub" role="status">{t('טוען…', 'Loading…')}</p></Page>;
+  const from = periodStart(p, today, rows[0]?.date ?? today); const add = <button className="btn small primary" onClick={() => setEdit('new')}><Plus size={17} />{t('מדידה', 'Entry')}</button>; const M = METHOD();
+  // A rate needs six weigh-ins over two weeks; below that the scale is mostly water.
+  const wk = trend.filter((x) => x.date >= addDays(today, -28)); const span = wk.length ? daysBetween(wk[0]!.date, wk.at(-1)!.date) : 0; const rate = wk.length >= 6 && span >= 14 ? linreg(wk.map((x) => daysBetween(wk[0]!.date, x.date)), wk.map((x) => x.raw)).slope * 7 : null; const now = trend.at(-1); const inP = trend.filter((x) => x.date >= from);
+  const text = rate === null ? t('עוד אין מגמה', 'No trend yet') : Math.abs(rate) < 0.1 ? t('המשקל יציב', 'Your weight is stable') : rate > 0 ? t('המשקל עולה', 'Your weight is going up') : t('המשקל יורד', 'Your weight is going down');
+  const fat = (Object.keys(M) as (keyof typeof M)[]).map((k) => ({ k, l: rows.filter((r) => r.fatPct !== null && (r.fatMethod ?? 'other') === k) })).filter((x) => x.l.length); const sites = GIRTHS.filter((k) => rows.some((r) => r.girths[k] !== undefined)); const site = g && sites.includes(g) ? g : (sites[0] ?? null); const gl = site ? rows.filter((r) => r.girths[site] !== undefined) : [];
+  const list = [...rows].reverse();
+  return <Page title={t('מדדי גוף', 'Body')} back action={add}>
+    {!rows.length ? <Missing>{t('שקילה כמה פעמים בשבוע, באותו זמן ביום, מספיקה כדי לראות כיוון אמיתי.', 'A few weigh-ins a week, at the same time of day, are enough to see a real direction.')}</Missing> : <><PeriodBar value={p} onChange={setP} />
+      {now && <Section title={t('לאן הולך המשקל?', 'Where is my weight heading?')}><div className="card stack"><div><p className="pg-big">{text}</p>{rate === null && <p className="sub">{t(`${wk.length} שקילות ב-28 הימים האחרונים. צריך 6, לאורך שבועיים לפחות.`, `${wk.length} weigh-ins in the last 28 days. It takes 6, over at least two weeks.`)}</p>}</div>
+        <div className="pg-stats"><Big v={num(toUnit(now.trend), 1)} unit={unitName()} label={t(`מגמה, ${fmtDate(now.date)}`, `trend, ${fmtDate(now.date)}`)} />{rate !== null && <Big v={signed(toUnit(rate), 2)} label={`${unitName()} ${t('בשבוע', 'per week')}`} />}{inP.length > 1 && <Big v={signed(toUnit(inP.at(-1)!.trend - inP[0]!.trend), 1)} unit={unitName()} label={t('לאורך התקופה', 'over the period')} />}</div>
+        <TimeChart from={from} to={today} unit={unitName()} maxGap={21} marks={marks} summary={text} series={[{ name: t('מגמה', 'Trend'), pts: trend.map((x) => ({ date: x.date, y: toUnit(x.trend) })) }, { name: t('שקילה', 'Weigh-in'), style: 'dots', hue: 1, pts: trend.map((x) => ({ date: x.date, y: toUnit(x.raw) })) }]} /><p className="cap">{t('שקילה בודדת זזה בגלל נוזלים, אוכל ומלח. הקו מחליק את זה.', 'A single weigh-in moves with water, food and salt. The line smooths that out.')}</p></div></Section>}
+      {fat.length > 0 && <Section title={t('האם אחוז השומן משתנה?', 'Is my body fat changing?')}>{fat.map(({ k, l }) => { const a = l.filter((r) => r.date >= from); const f = a[0], e = a.at(-1); const ok = f && e && daysBetween(f.date, e.date) >= 28; return <div key={k} className="card stack"><div><p className="cap">{M[k]}</p><p className="pg-h">{ok ? <><Num>{signed(e.fatPct! - f.fatPct!)}</Num> {t('נקודות אחוז', 'points')} · {fmtDate(f.date)} – {fmtDate(e.date)}</> : t('צריך שתי מדידות בהפרש של ארבעה שבועות', 'It takes two readings four weeks apart')} {a.length === 1 && <span className="cap"><Num>{num(a[0]!.fatPct!, 1)}%</Num> · {fmtDate(a[0]!.date)}</span>}</p></div>{a.length > 1 && <TimeChart from={from} to={today} unit="%" maxGap={120} marks={marks} summary={`${t('אחוז שומן', 'Body fat')}, ${M[k]}`} series={[{ name: M[k], pts: l.map((r) => ({ date: r.date, y: r.fatPct, hollow: k === 'visual' })) }]} />}</div>; })}<p className="cap" style={{ paddingInline: 4 }}>{t('כל שיטה מוצגת לבד, כי הפערים ביניהן גדולים מהשינוי האמיתי. גם באותה שיטה, הבדל של נקודה או שתיים יכול להיות טעות מדידה.', 'Each method stands alone, because the gaps between them are larger than real change. Even within one, a point or two can be measurement error.')}</p></Section>}
+      {site && <Section title={t('איפה משתנים ההיקפים?', 'Where are my girths changing?')}><div className="chips scroll" role="group" aria-label={t('היקף', 'Girth')}>{sites.map((k) => <Chip key={k} on={k === site} onClick={() => setG(k)}>{tl(GIRTH[k])}</Chip>)}</div><div className="card stack">{(() => { const a = gl.filter((r) => r.date >= from); return a.length > 1 ? <p className="pg-big"><Num>{signed(a.at(-1)!.girths[site]! - a[0]!.girths[site]!)}</Num> {t('ס״מ לאורך התקופה', 'cm over the period')}</p> : <p className="sub">{t('צריך שתי מדידות בתקופה כדי להשוות.', 'It takes two entries in the period to compare.')}</p>; })()}<TimeChart from={from} to={today} unit={t('ס״מ', 'cm')} maxGap={120} marks={marks} summary={tl(GIRTH[site])} series={[{ name: tl(GIRTH[site]), pts: gl.map((r) => ({ date: r.date, y: r.girths[site]! })) }]} /></div></Section>}
+      <Section title={t('כל המדידות', 'All entries')}><div className="list">{list.slice(0, all_ ? 1000 : 8).map((r) => <button key={r.id} onClick={() => setEdit(r)}><span className="grow">{fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}<span className="cap" style={{ display: 'block' }}>{[r.fatPct !== null && `${r.fatPct}%`, ...GIRTHS.filter((k) => r.girths[k] !== undefined).map((k) => `${tl(GIRTH[k])} ${r.girths[k]}`)].filter(Boolean).join(' · ')}</span></span>{r.weightKg !== null && <bdi className="b num">{w(r.weightKg)}</bdi>}</button>)}</div>{!all_ && list.length > 8 && <button className="link" onClick={() => setAll(true)}>{t(`כל ה-${list.length}`, `All ${list.length}`)}</button>}</Section></>}
+    {edit && <Form row={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+  </Page>;
+}

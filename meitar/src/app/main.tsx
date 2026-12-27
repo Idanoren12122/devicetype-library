@@ -65,5 +65,5 @@ function Updates() {
   useEffect(() => { if (wb) toast(t('יש גרסה חדשה', 'A new version is ready'), () => { wb.addEventListener('controlling', () => location.reload()); void navigator.serviceWorker.getRegistration().then((r) => r?.waiting?.postMessage('skipWaiting')); }, t('עדכון', 'Update')); }, [wb]);
   return null;
 }
-document.documentElement.dataset.theme = localStorage.getItem('meitar.theme') ?? 'system'; watchErrors();
+document.documentElement.dataset.theme = localStorage.getItem('meitar.theme') ?? 'dark'; watchErrors();
 createRoot(document.getElementById('root')!).render(<StrictMode><AppProvider><BrowserRouter><Shell /><Updates /></BrowserRouter></AppProvider></StrictMode>);

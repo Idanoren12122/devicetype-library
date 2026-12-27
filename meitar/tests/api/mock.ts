@@ -46,10 +46,13 @@ function anthropic(res: ServerResponse, body: string) {
 
   const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 7, cache_creation_input_tokens: 0 };
   if (!request.stream) {
-    const item = (name: string, grams: number, kcal: number, protein: number) => ({ name, grams, kcal, protein, carbs: 1, fat: 2, fiber: null });
-    const text = JSON.stringify({ items: [item('Cottage', 250, 240.4, 27.53), item('Impossible', 10, 5000, 300)] });
-    const stop = last.includes('SCHEMAFAIL') ? 'schema_enforcement_failed' : 'end_turn';
-    return json(res, 200, { id: 'msg_1', type: 'message', role: 'assistant', model: 'mock', stop_reason: stop, stop_sequence: null, usage, content: [{ type: 'text', text }] });
+    if (last.includes('HANG') || last.includes('ENDLESS')) return; // never answers
+    const item = (name: string, amount: number, kcal: number, protein: number) => ({ name, amount, unit: 'g', amount_stated: amount === 250, kcal, protein, carbs: 1, fat: 2, fiber: null });
+    const answer = last.includes('"type":"image"') ? reading(last) : { items: [item('Cottage', 250, 240.4, 27.53), item('Impossible', 10, 5000, 300)] };
+    const stop = last.includes('SCHEMAFAIL') ? 'schema_enforcement_failed' : last.includes('REFUSE') ? 'refusal' : 'end_turn';
+    const text = last.includes('NOTJSON') ? '{"usable":' : JSON.stringify(answer);
+    const billed = last.includes('COSTLY') ? { ...usage, iterations: [{ type: 'message', model: 'claude-opus-5-6', input_tokens: 1000, output_tokens: 3000 }, { type: 'fallback_message', model: 'claude-opus-5', input_tokens: 1000, output_tokens: 1000 }] } : usage;
+    return json(res, 200, { id: 'msg_1', type: 'message', role: 'assistant', model: 'mock', stop_reason: stop, stop_sequence: null, usage: billed, content: [{ type: 'text', text }] });
   }
 
   res.writeHead(200, { 'content-type': 'text/event-stream' });
@@ -104,6 +107,43 @@ function anthropic(res: ServerResponse, body: string) {
   }
 }
 
+/** Photo readings, including the mistakes a model can make. */
+function reading(last: string) {
+  const item = (name: string, over: object = {}) => ({
+    name_he: `${name} he`, name_en: name, alternatives: [], preparation: '', whole_dish: false, part_of: null, unit: 'g', amount_low: 100, amount: 150, amount_high: 220,
+    amount_printed: false, identity: 'high', portion: 'medium', unknowns: [], kcal: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4, ...over,
+  });
+  const base = { usable: 'ok', reason: '', scene: 'plate', items: [] as object[], label: null as object | null, questions: [] as object[] };
+  const options = (...labels: string[]) => labels.map((en) => ({ he: `${en} he`, en }));
+  if (last.includes('NOFOOD')) return { ...base, usable: 'no_food', reason: 'Only a keyboard is visible.', items: [item('Keyboard')] };
+  if (last.includes('BLURRY')) return { ...base, usable: 'unusable', reason: 'Too dark.' };
+  if (last.includes('WHOLE')) {
+    return { ...base, items: [item('Tahini', { part_of: 1 }), item('Shawarma in pita', { whole_dish: true, unknowns: ['added_oil', 'tahini'] }), item('Pita', { part_of: 1 }), item('Pickles')] };
+  }
+  if (last.includes('LABEL')) {
+    const value = (nutrient: string, amount: number, unit: string) => ({ nutrient, amount, unit });
+    return {
+      ...base, scene: 'label',
+      label: {
+        basis: 'ml', serving_size: 200, name: 'Oat drink', barcode: last.includes('MISREAD') ? '7290000000002' : '7290000000008',
+        values: [value('energy', 184, 'kj'), value('protein', 1, 'g'), value('carbs', 6.6, 'g'), value('fat', 1.5, 'g'), value('salt', 0.1, 'g'), value('calcium', 120, 'mg'), value('vitD', 1.1, 'ug'), value('iron', 14, 'g')],
+      },
+    };
+  }
+  return {
+    ...base,
+    items: [
+      item('Rice', { alternatives: ['Bulgur', 'Rice'], amount_low: 200, amount: 180, amount_high: 90 }), item('rice', { name_he: 'Rice HE' }),
+      item('Salad', { preparation: 'gluten-free', kcal: 5000 }), item('Air', { amount: 0 }),
+    ],
+    questions: [
+      { he: 'שמן?', en: 'Oil?', item: 0, options: options('None', 'A spoon', 'Not sure') }, { he: 'אלרגיה?', en: 'Allergies?', item: null, options: options('Yes', 'No') },
+      { he: 'רוטב?', en: 'Sauce?', item: 9, options: options('Yes', 'No') }, { he: 'רוטב?', en: 'Dressing?', item: 2, options: options('Yes', 'No') },
+      { he: 'עוד?', en: 'More?', item: null, options: options('Yes', 'No') },
+    ],
+  };
+}
+
 function foods(res: ServerResponse, path: string) {
   const nutriments = (over: object) => ({ 'energy-kcal_100g': 97, proteins_100g: 10.1, carbohydrates_100g: 3, fat_100g: 5, ...over });
   if (path.startsWith('/search')) {
@@ -118,8 +158,19 @@ function foods(res: ServerResponse, path: string) {
     });
   }
   if (path.startsWith('/api/v2/product/7290000000001')) return json(res, 200, { product: { code: '7290000000001', product_name: 'Bar', brands: 'Acme, Other', nutriments: nutriments({}) } });
+  if (path.startsWith('/api/v2/product/7290000000002')) {
+    return json(res, 200, {
+      product: {
+        code: '7290000000002', product_name: 'Cola', product_quantity_unit: 'ml', serving_quantity_unit: 'ml', serving_quantity: 330, serving_size: '330 ml', nutrition_data_per: '100g', last_modified_t: 1767225600,
+        nutriments: { 'energy-kcal_100g': 42, proteins_100g: 0, carbohydrates_100g: 10.6, fat_100g: 0, sugars_100g: 10.6, 'saturated-fat_100g': 3, salt_100g: 0.025, 'vitamin-c_100g': '0.012', 'vitamin-d_100g': 0.0000011, calcium_100g: -1, zinc_100g: 14 },
+      },
+    });
+  }
   if (path.startsWith('/foods/search')) {
-    return json(res, 200, { foods: [{ fdcId: 171477, description: 'Chicken breast', foodNutrients: [[1008, 165], [1003, 31], [1005, 0], [1004, 3.6]].map(([nutrientId, value]) => ({ nutrientId, value })) }] });
+    const nutrients: [number, number, string][] = [
+      [1008, 165, 'KCAL'], [1003, 31, 'G'], [1005, 0, 'G'], [1004, 3.6, 'G'], [1258, 1.01, 'G'], [1093, 74, 'MG'], [1114, 0.1, 'UG'], [1106, 6, 'IU'], [1178, 0.34, 'UG'],
+    ];
+    return json(res, 200, { foods: [{ fdcId: 171477, description: 'Chicken breast, cooked', publishedDate: '2019-04-01', foodNutrients: nutrients.map(([nutrientId, value, unitName]) => ({ nutrientId, value, unitName })) }] });
   }
   return json(res, 404, { status: 0 });
 }

@@ -51,7 +51,7 @@ export class Client {
     const reply = await this.post('/sync', { cursor, changes });
     if (reply.status !== 200) throw new Error(`sync ${reply.status} ${JSON.stringify(reply.body)}`);
     this.cursor = reply.body.cursor;
-    return reply.body as { cursor: number; changes: Change[]; more: boolean; rejected: { id: string; code: string }[] };
+    return reply.body as { cursor: number; changes: Change[]; more: boolean; conflicts: Change[]; rejected: { id: string; code: string }[] };
   }
 }
 

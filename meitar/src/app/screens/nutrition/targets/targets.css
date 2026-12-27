@@ -1,0 +1,26 @@
+/* Three goals side by side. The container query uses rem, so large text switches to rows as well as narrow screens. */
+.tg-wrap { container-type: inline-size; }
+.tg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 6px; gap: 4px; }
+.tg-col { display: grid; grid-template-rows: subgrid; grid-row: span 6; gap: 8px; align-content: start; padding: 14px 8px 8px; border-radius: 19px; min-width: 0; position: relative; }
+.tg-col.on { background: var(--accent-soft); }
+.tg-col h3 { font-size: .95rem; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tg-col h3 svg { color: var(--accent); flex: none; }
+.tg-kcal { font: 720 1.55rem/1.05 var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.tg-unit { display: block; color: var(--ink-2); font-size: .74rem; margin-top: 3px; }
+.tg-mac { display: grid; gap: 3px; font-size: .82rem; align-content: start; }
+.tg-mac > div { display: flex; justify-content: space-between; align-items: baseline; gap: 3px; } .tg-mac dt { color: var(--ink-2); font-size: .76rem; } .tg-mac dd { font-weight: 640; margin: 0; }
+.tg-range { font-size: .76rem; color: var(--ink-2); display: flex; flex-direction: column; align-items: flex-start; } .tg-range .num { white-space: nowrap; }
+.tg-why { font-size: .78rem; color: var(--ink-2); line-height: 1.35; }
+.tg-col .btn { min-height: 44px; padding: 0 6px; font-size: .84rem; width: 100%; align-self: end; }
+.tg-now { min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: .84rem; font-weight: 640; color: var(--accent); align-self: end; text-align: center; }
+@container (max-width: 16.3rem) {
+  .tg { grid-template-columns: minmax(0, 1fr); }
+  .tg-col { grid-row: auto; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); padding: 14px; }
+  .tg-col + .tg-col:not(.on) { border-top: .5px solid var(--line); border-radius: 0; }
+}
+.tg-hero { display: grid; gap: 4px; padding-inline: 4px; } .tg-hero .big { font: 740 2.7rem/1 var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.035em; } .tg-hero .big small { font: 600 1rem var(--font); color: var(--ink-2); letter-spacing: 0; }
+.tg-step { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); animation: in .4s var(--ease); } .tg-step h2 { font-size: 1.5rem; }
+.tg-dots { display: flex; gap: 6px; } .tg-dots i { height: 4px; flex: 1; border-radius: 4px; background: var(--surface-2); } .tg-dots i.on { background: var(--accent); }
+.tg-pick button > span { display: grid; gap: 2px; } .tg-two > *, .tg-two input { min-width: 0; } .tg-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px; }
+.tg-need { display: grid; gap: 6px; } .tg-qa { display: grid; gap: 8px; padding-block: 10px; } .tg-qa + .tg-qa { border-top: .5px solid var(--line); } .tg-qa .seg { max-width: 220px; }
+.tg-swap { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; } .tg-swap .num { font-size: 1.9rem; font-weight: 720; letter-spacing: -.03em; } .tg-swap .old { color: var(--ink-3); font-size: 1.3rem; }

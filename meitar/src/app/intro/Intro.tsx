@@ -1,0 +1,35 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useApp } from '../lib/app';
+import { getLang, t } from '../lib/i18n';
+import './intro.css';
+
+/** Headline lines slide up out of a mask; without the animation they are simply text. */
+const Big = ({ lines, as: H = 'h2' }: { lines: string[]; as?: 'h1' | 'h2' }) => <H className="in-big">{lines.map((l) => <span key={l} data-line><span>{l} </span></span>)}</H>;
+const SHOTS: [string, () => string][] = [['today', () => t('היום', 'Today')], ['workout', () => t('אימון', 'Workout')], ['food', () => t('תזונה', 'Food')], ['progress', () => t('התקדמות', 'Progress')]];
+
+/** The 3D layer is an extra: weak connections, reduced motion, old browsers and offline all get the still picture. */
+const allowed = () => { if (matchMedia('(prefers-reduced-motion: reduce)').matches || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return false; try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } };
+
+export default function Intro({ onStart }: { onStart: () => void }) {
+  const { prefs, setPrefs, account } = useApp(); const root = useRef<HTMLElement>(null); const canvas = useRef<HTMLCanvasElement>(null); const track = useRef<HTMLDivElement>(null); const [live, setLive] = useState(false); const lang = getLang(); const rtl = lang === 'he';
+  useEffect(() => {
+    if (!allowed()) return; let off: (() => void) | undefined, gone = false;
+    void import('./stage').then((m) => { if (gone || !root.current || !canvas.current) return; off = m.mount(root.current, canvas.current, rtl, () => setLive(false)); setLive(true); }).catch(() => setLive(false));
+    return () => { gone = true; off?.(); };
+  }, [rtl]);
+  const go = () => { scrollTo(0, 0); onStart(); }; const slide = (d: 1 | -1) => track.current?.parentElement?.scrollBy({ left: d * (rtl ? -1 : 1) * 260, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const start = <button className="btn primary in-cta" onClick={go}>{t('לבנות תוכנית', 'Build a program')}</button>;
+  const scene = (n: number, body: ReactNode, cls = '') => <section data-scene={n} className={`in-scene ${cls}`}><div className="in-pin">{body}</div></section>;
+  return <main className={`intro${live ? ' live' : ''}`} ref={root}>
+    <div className="in-stage" aria-hidden><picture><source media="(orientation: landscape)" srcSet="/intro/string-wide.webp" /><img src="/intro/string.webp" alt="" className={rtl ? '' : 'flip-x'} /></picture><canvas ref={canvas} key={lang} /></div>
+    <header className="in-top"><span className="in-name">{t('מיתר', 'Meitar')}</span><div className="row" style={{ gap: 18 }}>{!account && <Link className="link" to="/login">{t('כניסה', 'Sign in')}</Link>}<button className="link" onClick={() => void setPrefs({ lang: prefs.lang === 'he' ? 'en' : 'he' })}>{prefs.lang === 'he' ? 'English' : 'עברית'}</button></div></header>
+    {scene(1, <><Big as="h1" lines={rtl ? ['נגיעה אחת,', 'והסט רשום'] : ['One tap,', 'set logged']} /><div className="in-small"><p>{t('תוכנית אימונים, יומן ותזונה במקום אחד.', 'Program, training log and food in one place.')}</p>{start}</div></>)}
+    {scene(2, <><Big lines={rtl ? ['מתי מוסיפים', 'משקל?'] : ['When to', 'add weight?']} /><div className="in-small"><p>{t('כשכל הסטים עוברים את טווח החזרות, בטכניקה נקייה. ההחלטה תמיד שלך.', 'When every set beats the rep range with clean technique. You always decide.')}</p></div></>, 'start')}
+    {scene(3, <><Big lines={rtl ? ['כמה נשאר', 'להיום?'] : ['What’s left', 'for today?']} /><div className="in-small"><p>{t('מחפשים מאכל או סורקים ברקוד. הערכה תמיד מסומנת כהערכה.', 'Search a food or scan a barcode. An estimate is always marked as one.')}</p></div></>)}
+    {scene(4, <><div className="in-row"><Big lines={[t('ככה זה נראה', 'Take a look')]} /><div className="in-arrows"><button className="icon-btn" aria-label={t('הקודם', 'Previous')} onClick={() => slide(-1)}>{rtl ? <ChevronRight /> : <ChevronLeft />}</button><button className="icon-btn" aria-label={t('הבא', 'Next')} onClick={() => slide(1)}>{rtl ? <ChevronLeft /> : <ChevronRight />}</button></div></div>
+      <div className="in-view scroll" tabIndex={0} role="group" aria-label={t('מסכים מהאפליקציה', 'Screens from the app')}><div className="in-track" data-track ref={track}>{SHOTS.map(([k, name]) => <figure key={k}><img src={`/intro/${k}-${lang}.webp`} width={390} height={844} loading="lazy" decoding="async" alt={t(`מסך ${name()}, עם נתונים לדוגמה`, `${name()} screen with sample data`)} /><figcaption>{name()}</figcaption></figure>)}</div></div><p className="in-note">{t('נתונים לדוגמה', 'Sample data')}</p></>, 'gallery')}
+    {scene(5, <><Big lines={rtl ? ['מתחילים', 'מהמטרה'] : ['Start with', 'the goal']} /><div className="in-small"><p>{t('עובד גם בלי קליטה ובלי חשבון. הנתונים נשמרים במכשיר הזה.', 'Works offline and without an account. Data stays on this device.')}</p>{start}{!account && <p className="cap"><Link to="/settings/data">{t('שחזור מגיבוי', 'Restore a backup')}</Link></p>}</div></>)}
+  </main>;
+}

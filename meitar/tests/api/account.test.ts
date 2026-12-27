@@ -20,6 +20,37 @@ describe('shared programs', () => {
   });
 });
 
+describe('what a shared program can carry', () => {
+  it('is structure only, whatever the client sends', async () => {
+    const user = await member();
+    const secret = 'LEAKED';
+    const base = program(secret);
+    const custom = {
+      name: { he: 'לחיצה', en: 'Press' }, aliases: [secret], pattern: 'horizontal_press', compound: true, unilateral: false, equipment: ['barbell'], primary: ['chest'], secondary: [], stresses: [],
+      stability: 3, load: 'total', increment: 2.5, cues: { he: [secret], en: [secret] }, mistakes: { he: [secret], en: [] }, alternatives: [], gym: secret,
+    };
+    const item = { ...base.days[0]!.items[0]!, exerciseId: 'mine', weight: 77.7, limits: [secret], gymName: secret };
+    const { status, body } = await user.post('/shares', {
+      ...base, days: [{ ...base.days[0]!, notes: secret, items: [item] }], exercises: { mine: custom, [`${secret}-unused`]: custom }, profile: { limits: [secret] }, sessions: [secret],
+    });
+    expect(status).toBe(201);
+    const { program: shared } = (await new Client().get(`/shares/${body.code}`)).body;
+    expect(JSON.stringify(shared)).not.toMatch(/LEAKED|77\.7|my-machine/);
+    expect(Object.keys(shared)).toEqual(['v', 'name', 'kind', 'days', 'exercises']);
+    expect(Object.keys(shared.days[0].items[0]).sort()).toEqual(['exerciseId', 'id', 'machineId', 'note', 'repMax', 'repMin', 'restSec', 'rir', 'sets', 'warmup']);
+    expect(Object.keys(shared.exercises)).toEqual(['mine']);
+  });
+
+  it('stops working the moment an invitation or share is withdrawn', async () => {
+    const user = await member();
+    const { code } = (await user.post('/invites')).body;
+    expect((await new Client().get(`/invites/${code}`)).body.valid).toBe(true);
+    expect((await user.call('DELETE', `/invites/${code}`)).status).toBe(200);
+    expect((await new Client().get(`/invites/${code}`)).body).toEqual({ valid: false, from: null });
+    expect((await new Client().register({ inviteCode: code })).status).toBe(403);
+  });
+});
+
 describe('export and deletion', () => {
   it('exports everything and then removes it', async () => {
     const user = await member();
@@ -85,6 +116,14 @@ describe('administration', () => {
     expect(Object.keys(row).sort()).toEqual(['bytes', 'createdAt', 'disabled', 'id', 'name', 'role', 'seenAt', 'username']);
   });
 
+  it('has no way to reach the records of a person', async () => {
+    const [user, owner] = [await member(), await ownerClient()];
+    await user.sync([water(4321, { id: `private-${user.username}` })]);
+    for (const path of ['', '/records', '/export', '/sync', '/conversations']) expect((await owner.get(`/admin/users/${user.id}${path}`)).status).toBe(404);
+    expect(JSON.stringify((await owner.get(`/account/export?userId=${user.id}`)).body)).not.toContain(user.username);
+    expect(JSON.stringify((await owner.post('/sync', { cursor: 0, changes: [], userId: user.id })).body)).not.toContain(user.username);
+  });
+
   it('disables an account at once and records it', async () => {
     const [user, owner] = [await member(), await ownerClient()];
     expect((await owner.post(`/admin/users/${owner.id}/disabled`, { disabled: true })).status).toBe(400);
@@ -112,6 +151,19 @@ describe('administration', () => {
     expect(live.body.announcement.en).toBe('Hi');
     expect(JSON.stringify(live.body)).not.toContain('private');
     expect((await new Client().get('/catalog', { 'If-None-Match': live.headers.get('etag')! })).status).toBe(304);
+
+    // A template's number follows its program: not the text around it, not what the client claims, not a detour.
+    const [template] = live.body.templates;
+    expect(template.version).toBe(1);
+    const publish = async (templates: object[]) => {
+      const { body } = await new Client().get('/catalog');
+      return (await owner.call('PUT', '/admin/catalog', { ...body, templates })).body.templates.map((t: { version: number }) => t.version);
+    };
+    expect(await publish([{ ...template, version: 9, description: { he: 'א', en: 'A' } }])).toEqual([1]);
+    const changed = { ...template, program: { ...template.program, name: 'Push 2' } };
+    expect(await publish([changed, { ...template, id: 'other' }])).toEqual([2, 1]);
+    expect(await publish([])).toEqual([]);
+    expect(await publish([changed])).toEqual([3]);
   });
 });
 

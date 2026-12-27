@@ -11,7 +11,15 @@ export interface Env {
   ANTHROPIC_BASE_URL?: string;
   COACH_MODEL?: string;
   COACH_EFFORT?: string;
+  /** Model and effort for photo readings; default: COACH_MODEL and 'low'. */
+  SCAN_MODEL?: string;
+  SCAN_EFFORT?: string;
   AI_DAILY_LIMIT?: string;
+  AI_SCAN_DAILY_LIMIT?: string;
+  /** Ceiling for the whole server per UTC month, in dollars. '0' turns AI off. */
+  AI_MONTHLY_BUDGET_USD?: string;
+  /** How long to wait for a photo reading. */
+  AI_SCAN_TIMEOUT_MS?: string;
   FDC_API_KEY?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
@@ -38,7 +46,7 @@ export type AppEnv = { Bindings: Env; Variables: { user: SessionUser } };
 export type Ctx = Context<AppEnv>;
 
 export class ApiError extends Error {
-  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 502 | 503, readonly code: string, message: string, readonly retryAfter?: number) {
+  constructor(readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 502 | 503 | 504, readonly code: string, message: string, readonly retryAfter?: number) {
     super(message);
   }
 }

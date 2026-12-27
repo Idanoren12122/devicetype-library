@@ -1,11 +1,11 @@
-export class ApiError extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
+export class ApiError extends Error { constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter: number | null = null) { super(message); } }
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; raw?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, { method: init.method ?? (init.body === undefined ? 'GET' : 'POST'), credentials: 'same-origin', signal: init.signal ?? AbortSignal.timeout(30000),
       headers: { 'X-Meitar': '1', ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
   } catch (e) { throw new ApiError(0, 'offline', String(e)); }
-  if (!res.ok) { let code = `http_${res.status}`, msg = res.statusText; try { const j = await res.json(); code = j.error?.code ?? code; msg = j.error?.message ?? msg; } catch { /* non-JSON error page */ } throw new ApiError(res.status, code, msg); }
+  if (!res.ok) { let code = `http_${res.status}`, msg = res.statusText; try { const j = await res.json(); code = j.error?.code ?? code; msg = j.error?.message ?? msg; } catch { /* non-JSON error page */ } throw new ApiError(res.status, code, msg, Number(res.headers.get('Retry-After')) || null); }
   if (init.raw) return res as unknown as T;
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

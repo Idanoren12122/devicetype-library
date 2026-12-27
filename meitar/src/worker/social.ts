@@ -47,11 +47,26 @@ export const invites = new Hono<AppEnv>()
     return c.json({ valid: !!row, from: row?.name ?? null });
   });
 
-/** Structure only: notes are free personal text, and a machine id means nothing in another account. */
-export const stripProgram = (program: SharedProgram): SharedProgram => ({
-  ...program,
-  days: program.days.map((day) => ({ ...day, items: day.items.map((item) => ({ ...item, note: '', machineId: null })) })),
-});
+/**
+ * Structure only, built field by field so that nothing new can slip through. Notes, machine ids and the free text of
+ * custom exercises are personal; exercises the program does not use are left out. Names stay: they are the program.
+ */
+export function stripProgram({ v, name, kind, days, exercises }: SharedProgram, keepTechnique = false): SharedProgram {
+  const used = new Set(days.flatMap((day) => day.items.map((item) => item.exerciseId)));
+  const none = { he: [], en: [] };
+  return {
+    v, name, kind,
+    days: days.map((day) => ({
+      id: day.id, name: day.name,
+      items: day.items.map(({ id, exerciseId, sets, repMin, repMax, rir, restSec, warmup }) => ({ id, exerciseId, machineId: null, sets, repMin, repMax, rir, restSec, warmup, note: '' })),
+    })),
+    exercises: Object.fromEntries(Object.entries(exercises).filter(([id]) => used.has(id)).map(([id, e]) => [id, {
+      name: e.name, aliases: keepTechnique ? e.aliases : [], pattern: e.pattern, compound: e.compound, unilateral: e.unilateral,
+      equipment: e.equipment, primary: e.primary, secondary: e.secondary, stresses: e.stresses, stability: e.stability, load: e.load, increment: e.increment,
+      cues: keepTechnique ? e.cues : none, mistakes: keepTechnique ? e.mistakes : none, alternatives: e.alternatives,
+    }])),
+  };
+}
 
 export const shares = new Hono<AppEnv>()
   .get('/', requireUser, async (c) => {

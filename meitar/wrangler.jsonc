@@ -24,7 +24,12 @@
   "vars": {
     "COACH_MODEL": "claude-opus-5-6",
     "COACH_EFFORT": "low",
-    "AI_DAILY_LIMIT": "40"
+    "AI_DAILY_LIMIT": "40", // questions and meal descriptions per user
+    // Photo readings. SCAN_MODEL "" = COACH_MODEL; a cheaper one is compared in docs/COSTS.md.
+    "SCAN_MODEL": "",
+    "SCAN_EFFORT": "low",
+    "AI_SCAN_DAILY_LIMIT": "15", // per user
+    "AI_MONTHLY_BUDGET_USD": "10" // whole server, estimated; when reached AI pauses until next month and the rest keeps working
   },
   // Invocation logs would record request URLs (food searches, share codes); only our own console.error lines are kept.
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }

@@ -1,10 +1,12 @@
 import type { ScienceSource } from '../science';
+import { NUTRITION_SOURCES } from './nutrition-sources';
 
 /**
  * Bibliographic fields come from PubMed / Crossref records; findings come from the abstracts
  * (EFSA abstract via OpenAlex). Re-check with `node scripts/verify-sources.mjs`. Policy: docs/SCIENCE_POLICY.md.
  */
 export const SOURCES: ScienceSource[] = [
+  ...NUTRITION_SOURCES,
   {
     id: 'acsm-2026-position',
     title: 'American College of Sports Medicine Position Stand. Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews',

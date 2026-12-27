@@ -17,7 +17,7 @@ export const account = new Hono<AppEnv>()
       DB.prepare('SELECT code, uses, max_uses AS maxUses, created_at AS createdAt, expires_at AS expiresAt FROM invites WHERE user_id = ?1').bind(user.id),
       DB.prepare('SELECT code, data, created_at AS createdAt FROM shares WHERE user_id = ?1').bind(user.id),
       DB.prepare('SELECT endpoint, created_at AS createdAt FROM push_subscriptions WHERE user_id = ?1').bind(user.id),
-      DB.prepare('SELECT day, turns, calls FROM ai_usage WHERE user_id = ?1').bind(user.id),
+      DB.prepare('SELECT day, turns, calls, scans FROM ai_usage WHERE user_id = ?1').bind(user.id),
     ]);
     const head = {
       format: 'meitar-export', v: 1, exportedAt: Date.now(),
@@ -37,10 +37,10 @@ export const account = new Hono<AppEnv>()
         controller.enqueue(encoder.encode(`${JSON.stringify(head).slice(0, -1)},"records":[`));
       },
       async pull(controller) {
-        const { results } = await DB.prepare('SELECT id, type, hlc, deleted, data, seq FROM records WHERE user_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3')
-          .bind(user.id, after, EXPORT_PAGE).all<{ id: string; type: string; hlc: string; deleted: number; data: string | null; seq: number }>();
+        const { results } = await DB.prepare('SELECT id, type, hlc, deleted, data, replaced, seq FROM records WHERE user_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3')
+          .bind(user.id, after, EXPORT_PAGE).all<{ id: string; type: string; hlc: string; deleted: number; data: string | null; replaced: string | null; seq: number }>();
         const text = results
-          .map((r) => `{"id":${JSON.stringify(r.id)},"type":"${r.type}","hlc":"${r.hlc}","deleted":${r.deleted ? 'true' : 'false'},"data":${r.data ?? 'null'}}`)
+          .map((r) => `{"id":${JSON.stringify(r.id)},"type":"${r.type}","hlc":"${r.hlc}","deleted":${r.deleted ? 'true' : 'false'},"data":${r.data ?? 'null'}${r.replaced ? `,"replaced":${r.replaced}` : ''}}`)
           .join(',');
         if (text) controller.enqueue(encoder.encode((first ? '' : ',') + text));
         first = false;

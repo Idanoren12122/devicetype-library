@@ -9,7 +9,7 @@ describe('sync', () => {
     const user = await member();
     const records = [water(250), water(500)];
     const pushed = await user.sync(records);
-    expect(pushed).toEqual({ cursor: 2, changes: [], more: false, rejected: [] });
+    expect(pushed).toEqual({ cursor: 2, changes: [], more: false, conflicts: [], rejected: [] });
     const other = await user.sync([], 0);
     expect(strip(other.changes)).toEqual(records);
     expect((await user.sync([], other.cursor)).changes).toEqual([]);
@@ -142,6 +142,78 @@ describe('sync', () => {
     const user = await member();
     await user.sync([water(1)]);
     expect((await user.sync([], 999)).changes).toHaveLength(1);
+  });
+});
+
+describe('conflicts', () => {
+  const ago = (ms: number, device: string) => hlc(Date.now() - ms, device);
+  const cup = (id: string, ml: number, h: string, base?: string | null) => water(ml, { id, hlc: h, ...(base === undefined ? {} : { base }) });
+
+  it('hands back the version an unaware edit replaced, again when the reply was lost, and only then', async () => {
+    const user = await member();
+    const v0 = cup('x', 100, ago(9000, 'aaaaaaaa'), null);
+    expect((await user.sync([v0])).conflicts).toEqual([]);
+    const phone = cup('x', 200, ago(8000, 'aaaaaaaa'), v0.hlc);
+    expect((await user.sync([phone])).conflicts).toEqual([]);
+
+    const laptop = cup('x', 300, ago(7000, 'bbbbbbbb'), v0.hlc);
+    expect((await user.sync([laptop])).conflicts).toEqual([phone]);
+    expect((await user.sync([laptop])).conflicts).toEqual([phone]); // the first reply never arrived
+
+    // Edited again before any reply arrived: the laptop's own version is no conflict, the phone's still is.
+    const again = cup('x', 310, ago(6000, 'bbbbbbbb'), v0.hlc);
+    expect((await user.sync([again])).conflicts).toEqual([phone]);
+
+    // An edit that knows the current version settles it, also for later retries.
+    const informed = cup('x', 320, ago(5000, 'aaaaaaaa'), again.hlc);
+    expect((await user.sync([informed])).conflicts).toEqual([]);
+    expect((await user.sync([informed])).conflicts).toEqual([]);
+    expect((await user.sync([], 0)).changes).toEqual([informed]); // with its base
+  });
+
+  it('does not mistake a retry or an own newer edit for a conflict', async () => {
+    const user = await member();
+    const v1 = cup('x', 100, ago(9000, 'aaaaaaaa'), null);
+    for (let i = 0; i < 2; i++) expect(await user.sync([v1])).toMatchObject({ conflicts: [], rejected: [] });
+    // The reply to v1 was lost, so the next edit still names the older base.
+    const v2 = cup('x', 150, ago(8000, 'aaaaaaaa'), null);
+    for (let i = 0; i < 2; i++) expect((await user.sync([v2])).conflicts).toEqual([]);
+  });
+
+  it('needs a base and a real difference; null is a base', async () => {
+    const user = await member();
+    await user.sync(['silent', 'equal', 'new', 'grave'].map((id) => cup(id, 100, ago(9000, 'aaaaaaaa'), null)));
+    const reply = await user.sync([
+      cup('silent', 200, ago(8000, 'bbbbbbbb')),
+      cup('equal', 100, ago(8000, 'bbbbbbbb'), null),
+      cup('new', 200, ago(8000, 'bbbbbbbb'), null),
+      { ...cup('grave', 0, ago(8000, 'bbbbbbbb'), null), deleted: true, data: null },
+    ]);
+    expect(reply.conflicts.map((c) => [c.id, c.type, (c.data as { ml: number }).ml]).sort()).toEqual([['grave', 'water', 100], ['new', 'water', 100]]);
+    const twice = await user.sync([{ ...cup('grave', 0, ago(7000, 'aaaaaaaa'), null), deleted: true, data: null }]);
+    expect(twice.conflicts).toEqual([]);
+    const revived = await user.sync([cup('grave', 5, ago(6000, 'bbbbbbbb'), null)]);
+    expect(revived.conflicts).toMatchObject([{ id: 'grave', deleted: true, data: null, base: null }]);
+    expect((await user.sync([], 0)).changes.find((c) => c.id === 'silent')).not.toHaveProperty('base');
+  });
+
+  it('answers a stale write with the winner and what the winner was based on', async () => {
+    const user = await member();
+    const mine = cup('x', 100, ago(9000, 'aaaaaaaa'), null);
+    await user.sync([mine]);
+    const winner = cup('x', 200, ago(5000, 'bbbbbbbb'), mine.hlc);
+    await user.sync([winner]);
+    const stale = await user.sync([cup('x', 300, ago(8000, 'cccccccc'), null)]);
+    expect(stale.changes).toEqual([winner]);
+    expect(stale.conflicts).toEqual([]);
+  });
+
+  it('exports an overwritten version and never shows it to another account', async () => {
+    const [a, b] = [await member(), await member()];
+    await a.sync([cup('x', 111, ago(9000, 'aaaaaaaa'), null)]);
+    expect((await b.sync([cup('x', 222, ago(8000, 'bbbbbbbb'), null)])).conflicts).toEqual([]);
+    await a.sync([cup('x', 333, ago(7000, 'cccccccc'), null)]);
+    expect((await a.get('/account/export')).body.records[0].replaced.data.ml).toBe(111);
   });
 });
 

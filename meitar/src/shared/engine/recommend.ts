@@ -42,6 +42,9 @@ export function volumeRecommendations(p: Profile, sets: SetRow[], sessions: With
 }
 export const targetRecommendation = (r: TargetProposal, current: NutritionTarget): New => base({ kind: 'nutrition_target', key: `target:${r.target.from}`, title: L(`יעד קלורי: ${current.macros.kcal} ← ${r.target.macros.kcal}`, `Calorie target: ${current.macros.kcal} → ${r.target.macros.kcal}`), reason: r.reason, data: [{ label: L('הוצאה משוערת', 'Estimated expenditure'), value: `${r.expenditure.kcal} kcal` }, { label: L('ימי תיעוד', 'Logged days'), value: String(r.expenditure.loggedDays) }], sourceIds: REFS.energy, certainty: 'moderate', alternatives: [L('להשאיר את היעד עוד שבועיים', 'Keep the target for two more weeks')], action: { type: 'set_target', target: r.target }, baseline: { kcal: current.macros.kcal } });
 
+/** Weeks of data say the target may be off; the questions that decide are asked on the targets screen. */
+export const targetCheckRecommendation = (text: L10n, today: string): New => base({ kind: 'nutrition_target', key: `target-check:${today.slice(0, 7)}`, title: L('כדאי לבדוק את יעד האכילה', 'Your eating target is worth a check'), reason: text, sourceIds: REFS.energy, certainty: 'moderate' });
+
 /** Looks back at accepted suggestions once enough comparable sessions exist. */
 export function judge(r: Rec, hist: Exposure[], now: number): Rec['outcome'] {
   if (r.status !== 'accepted' || r.outcome || !r.respondedAt || !r.baseline) return null; const after = hist.filter((e) => e.at > r.respondedAt!);

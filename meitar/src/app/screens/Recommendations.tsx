@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Program, Recommendation, WithId } from '../../shared/model';
+import type { NutritionTarget, Program, Recommendation, WithId } from '../../shared/model';
 import { get, patch, put, remove, withoutId } from '../lib/db';
 import { useAll, useApp } from '../lib/app';
 import { fmtDate, t, tl } from '../lib/i18n';
 import { CERT } from '../lib/names';
 import { useSources } from '../lib/science';
-import { saveProgram, uid } from '../lib/training';
+import { saveProgram } from '../lib/training';
 import { Page, Section, Sheet, toast } from '../ui/kit';
 
 export function SourceList({ ids }: { ids: string[] }) {
@@ -17,7 +17,7 @@ export function SourceList({ ids }: { ids: string[] }) {
 export async function accept(r: WithId<Recommendation>): Promise<() => Promise<void>> {
   const back = async () => { await patch('recommendation', r.id, { status: 'undone', respondedAt: Date.now() }); }; let undo = back; const a = r.action;
   if (a.type === 'replace_program') { const p = await get('program', a.programId); if (p) { const before = withoutId(p) as Program; await saveProgram(a.programId, { days: a.days }, r.title.he, r.kind === 'program_change' ? 'coach' : 'engine'); undo = async () => { await saveProgram(a.programId, { days: before.days }, t('ביטול שינוי', 'Undo change')); await back(); }; } }
-  if (a.type === 'set_target') { const id = uid(); await put('nutritionTarget', id, a.target); undo = async () => { await remove('nutritionTarget', id); await back(); }; }
+  if (a.type === 'set_target') { const id = `target-${a.target.from}`; const old = await get('nutritionTarget', id); await put('nutritionTarget', id, a.target); undo = async () => { if (old) await put('nutritionTarget', id, withoutId(old) as NutritionTarget); else await remove('nutritionTarget', id); await back(); }; }
   if (a.type === 'set_principles') { const p = await get('profile', 'profile'); if (p) { const old = p.principles; await patch('profile', 'profile', { principles: { ...old, ...a.principles } }); undo = async () => { await patch('profile', 'profile', { principles: old }); await back(); }; } }
   await patch('recommendation', r.id, { status: 'accepted', respondedAt: Date.now() }); return undo;
 }
@@ -32,7 +32,7 @@ export function RecCard({ r }: { r: WithId<Recommendation> }) {
       {r.alternatives.length > 0 && <div className="stack-s"><h3>{t('אפשרויות אחרות', 'Other options')}</h3><ul className="sub stack-s">{r.alternatives.map((a) => <li key={a.en}>• {tl(a)}</li>)}</ul></div>}
       <SourceList ids={r.sourceIds} />
       {r.outcome && <p className="note">{t('בדיעבד', 'In hindsight')}: {tl(r.outcome.note)}</p>}
-      {r.status === 'open' && <div className="stack-s"><button className="btn primary block" onClick={() => void yes()}>{r.action.type === 'none' ? t('מקובל, אנסה', 'Sounds right, I’ll try') : t('לאשר ולהחיל', 'Approve and apply')}</button><button className="btn block" onClick={() => void no()}>{t('לא מתאים לי', 'Not for me')}</button></div>}
+      {r.status === 'open' && <div className="stack-s">{r.key.startsWith('target-check:') ? <Link className="btn primary block" to="/nutrition/targets">{t('לבדוק עכשיו', 'Check now')}</Link> : <button className="btn primary block" onClick={() => void yes()}>{r.action.type === 'none' ? t('מקובל, אנסה', 'Sounds right, I’ll try') : t('לאשר ולהחיל', 'Approve and apply')}</button>}<button className="btn block" onClick={() => void no()}>{t('לא מתאים לי', 'Not for me')}</button></div>}
     </Sheet></>;
 }
 export default function Recommendations() {

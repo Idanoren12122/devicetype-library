@@ -5,7 +5,7 @@ import { onboard, overflow, start } from './helpers';
 const ROUTES = ['/', '/training', '/training/library', '/exercise/lat-pulldown', '/history', '/nutrition', '/nutrition/targets', '/progress', '/recovery', '/coach', '/recommendations', '/science', '/settings', '/settings/data', '/settings/ai', '/friends', '/workout', '/login', '/register'];
 for (const scheme of ['light', 'dark'] as const) test(`no WCAG A/AA violations, ${scheme}`, async ({ page }) => {
   test.setTimeout(120_000); await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' }); await onboard(page); await start(page); const bad: string[] = [];
-  for (const r of ROUTES) { await page.goto(r); await page.waitForTimeout(500); const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); for (const v of res.violations) bad.push(`${r} ${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`); }
+  for (const r of ROUTES) { await page.goto(r); await page.waitForTimeout(500); const res = await new AxeBuilder({ page: page as never }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); for (const v of res.violations) bad.push(`${r} ${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`); }
   expect(bad).toEqual([]);
 });
 

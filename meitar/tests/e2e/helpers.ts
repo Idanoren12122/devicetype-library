@@ -5,7 +5,7 @@ export interface Row { id: string; type: string; data: any; deleted: number; dir
 export const rows = (p: Page, type: string, db = 'meitar-guest') => p.evaluate(([type, db]) => new Promise<any[]>((ok, no) => { const q = indexedDB.open(db!); q.onerror = () => no(q.error); q.onsuccess = () => { const g = q.result.transaction('rec').objectStore('rec').getAll(); g.onsuccess = () => { q.result.close(); ok(g.result.filter((x) => x.type === type && !x.deleted)); }; }; }), [type, db]) as Promise<Row[]>;
 
 export async function onboard(p: Page, o: { goal?: RegExp; exp?: RegExp; days?: number; method?: RegExp } = {}) {
-  await p.goto('/'); await p.getByRole('button', { name: 'להתחיל' }).click();
+  await p.goto('/'); await p.getByRole('button', { name: 'לבנות תוכנית' }).first().click();
   const next = () => p.getByRole('button', { name: 'המשך' }).click();
   await p.getByRole('button', { name: o.goal ?? /מסת שריר/ }).click(); await next();
   if (o.exp) await p.getByRole('button', { name: o.exp }).click(); await next();

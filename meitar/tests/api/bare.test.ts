@@ -19,7 +19,7 @@ describe('without optional secrets', () => {
 
     owner = clients[replies.findIndex((r) => r.status === 201)]!;
     expect((await owner.get('/health')).body.features).toEqual({ ai: false, usda: false, push: false });
-    for (const path of ['coach', 'meal']) expect(await owner.post(`/ai/${path}`, { messages: [], context: '', lang: 'he' })).toMatchObject({ status: 503, body: { error: { code: 'ai_unavailable' } } });
+    for (const path of ['coach', 'meal', 'meal-scan']) expect(await owner.post(`/ai/${path}`, { messages: [], context: '', lang: 'he' })).toMatchObject({ status: 503, body: { error: { code: 'ai_unavailable' } } });
     expect((await owner.get('/ai/usage')).body).toMatchObject({ used: 0, limit: 0 });
     expect(await owner.get('/push/key')).toMatchObject({ status: 503, body: { error: { code: 'push_unavailable' } } });
 
