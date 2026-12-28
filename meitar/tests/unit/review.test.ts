@@ -12,10 +12,10 @@ import { type Exposure, type SetRow, addDays, floorTo, pairSets, stepIn, toDate 
 import { planWarmup } from '../../src/shared/engine/warmup';
 import { EXERCISES } from '../../src/shared/content/exercises';
 import type { Program, SetLog } from '../../src/shared/model';
-import { all, byB, get, openDb, put } from '../../src/app/lib/db';
+import { all, byB, get, getKv, openDb, put, setKv } from '../../src/app/lib/db';
 import { refreshInsights } from '../../src/app/lib/insights';
 import { setLocale } from '../../src/app/lib/i18n';
-import { type Active, brief, logSet, startWorkout } from '../../src/app/lib/training';
+import { type Active, activeSession, brief, finishWorkout, logSet, savePlan, startWorkout, swapExercise, updateItem } from '../../src/app/lib/training';
 import { draftOf, reweigh, save } from '../../src/app/screens/nutrition/targets/inputs';
 import { mkProfile } from './fixtures';
 
@@ -90,6 +90,22 @@ describe('on the device', () => {
     const rows = (await byB('set', id)).sort((a, b) => a.order - b.order); expect(rows.map((r) => r.restSec)).toEqual([null, null, 180, null, 180, null]); expect(pairSets(rows as SetRow[]).map((p) => p.restSec)).toEqual([null, 180, 180]);
   });
   it('the briefing says which exercise and machine it is about', async () => { const id = await startWorkout({ name: 'x', items: [it_({ machineId: 'm1' })] }); const s = (await get('session', id)) as Active; expect(await brief(s, s.items[0]!, ex, mkProfile(), (x) => byId.get(x))).toMatchObject({ exerciseId: 'leg-press', machineId: 'm1' }); });
+  it('the plan of an exercise belongs to its workout, exercise and machine, and ends with the workout', async () => {
+    const id = await startWorkout({ name: 'x', items: [it_({ machineId: 'm1' })] }); const s = (await activeSession())!, i = s.items[0]!; const look = (o = {}) => brief(s, { ...i, ...o }, ex, mkProfile(), (x) => byId.get(x));
+    const p = { session: id, item: i.id, exercise: i.exerciseId, machine: 'm1', kg: 80, steps: [{ weight: 40, reps: 8, pct: 0.5, restSec: 45 }], skip: false }; await setKv('plans', [{ ...p, session: 'gone', at: 1 }]); const undo = await savePlan(p);
+    expect(await look()).toMatchObject({ plan: { kg: 80 }, warmup: p.steps, skipWarm: false }); expect(await look({ machineId: 'm2' })).toMatchObject({ plan: null, skipWarm: false }); expect(await look({ exerciseId: 'hack-squat' })).toMatchObject({ plan: null }); expect(await getKv('plans')).toHaveLength(1);
+    const back = await savePlan({ ...p, skip: true }); expect((await look({ machineId: 'm2' })).skipWarm).toBe(true); await back(); expect(await look()).toMatchObject({ plan: { kg: 80 }, skipWarm: false }); await undo(); expect((await look()).plan).toBeNull();
+    await savePlan(p); await logSet(s, i, ex, { weight: 80, reps: 5 }); await finishWorkout(id); expect(await getKv('plans')).toBeNull();
+  });
+  it('a load asked for waits through the warm-up, and is dropped with a chosen load, a swap or another machine', async () => {
+    const id = await startWorkout({ name: 'x', items: [it_()] }); const s = (await activeSession())!, i = s.items[0]!; const ask = () => setKv('nextLoad', { session: id, item: i.id, kg: 90, at: 1 }); const next = () => getKv<{ kg: number } | null>('nextLoad'); const p = { session: id, item: i.id, exercise: i.exerciseId, machine: null, kg: 80, steps: [], skip: false };
+    await ask(); await savePlan(p, true); await logSet(s, i, ex, { kind: 'warmup', weight: 40, reps: 8 }); expect((await next())?.kg).toBe(90); await savePlan(p); expect(await next()).toBeNull(); await ask(); await updateItem(id, i.id, { machineId: 'm2' }); expect(await next()).toBeNull(); await ask(); await logSet(s, i, ex, { weight: 90, reps: 5 }); expect(await next()).toBeNull();
+  });
+  it('a swapped exercise keeps its sets and stops waiting for more', async () => {
+    const id = await startWorkout({ name: 'x', items: [it_({ sets: 3 })] }); const other = byId.get('hack-squat')!; const s = (await activeSession())!; await logSet(s, s.items[0]!, ex, { kind: 'warmup', weight: 40, reps: 8 }); await swapExercise(id, s.items[0]!.id, other, mkProfile());
+    const one = (await activeSession())!; expect(one.items).toMatchObject([{ exerciseId: ex.id, skipped: true }, { exerciseId: other.id, sets: 3, skipped: false }]); await logSet(one, one.items[1]!, other, { weight: 60, reps: 8 }); await swapExercise(id, one.items[1]!.id, ex, mkProfile());
+    expect((await activeSession())!.items).toMatchObject([{ skipped: true }, { exerciseId: other.id, sets: 1, skipped: false }, { exerciseId: ex.id, sets: 3 }]);
+  });
   it('two devices that notice the same thing write one suggestion', async () => {
     const seen: string[][] = []; for (const d of ['one', 'two']) { await openDb(`review-${d}`); await put('profile', 'profile', mkProfile()); await put('program', 'P', program); await past('s1', 2, 100, [7, 7]); await refreshInsights(); await refreshInsights(); seen.push((await all('recommendation')).filter((r) => r.kind === 'load_increase').map((r) => r.id)); }
     expect(seen[0]).toHaveLength(1); expect(seen[1]).toEqual(seen[0]);

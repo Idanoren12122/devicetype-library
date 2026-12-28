@@ -124,7 +124,7 @@ function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, nex
   // The chooser closes when the new plan is here, so the old steps never flash by.
   useEffect(() => setChanging(false), [b?.plan?.at]);
   // On a small phone, or with large text, the row in hand comes out from behind the panel whenever the step changes.
-  useEffect(() => { if (!b) return; const id = setTimeout(() => { const row = document.querySelector('.set.now'), dock = document.querySelector('.dock'); if (!row || !dock) return; const under = row.getBoundingClientRect().bottom - dock.getBoundingClientRect().top; if (under > 0) scrollBy({ top: under + 4 }); }, 150); return () => clearTimeout(id); }, [!b, b?.plan?.at, sets.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!b) return; const id = setTimeout(() => { const row = document.querySelector('.set.now'), dock = document.querySelector('.dock'); if (!row || !dock) return; scrollTo({ top: Math.max(0, scrollY + row.getBoundingClientRect().bottom - dock.getBoundingClientRect().top + 4) }); }, 150); return () => clearTimeout(id); }, [!b, b?.plan?.at, sets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!e) return <div className="wo-main"><p className="empty">{t('התרגיל כבר לא קיים בספרייה. אפשר להחליף אותו או לדלג עליו.', 'This exercise no longer exists. Swap it or skip it.')}</p><button className="btn block" onClick={() => openSheet('menu')}>{t('אפשרויות לתרגיל', 'Exercise options')}</button></div>; if (!b) return <div className="wo-main" />;
   const pr = records(b.history); const twoSided = side !== 'both'; const doneAll = doneCount >= item.sets;
   const log = async (kind: 'work' | 'warmup', v?: { weight: number | null; reps: number; rest: number }) => {
@@ -151,7 +151,7 @@ function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, nex
   const extraPrev = prevRows.slice(slots);
   // Three stages, one at a time: choose the load, warm up, log work sets. Nothing to warm up for means straight to work.
   const warms = !timed && !!b.warmupInput && rampFor(b, null).length > 0; const prep = warms && !work.length && !b.skipWarm; const choosing = prep && b.load !== 'bodyweight' && (!b.plan || changing);
-  const ramp = choosing ? rampFor(b, weight) : b.warmup; const step = prep && !choosing ? ramp[warm.length] : undefined; const target = <><Num>{item.sets} × {item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}</Num> {unit}</>;
+  const ramp = choosing ? rampFor(b, weight) : b.warmup; const step = prep && !choosing ? ramp[warm.length] : undefined; const target = <span style={{ whiteSpace: 'nowrap' }}><Num>{item.sets} × {item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}</Num> {unit}</span>;
   const phase = choosing ? t('בחירת משקל עבודה', 'Choose working weight') : step ? t(`חימום ${warm.length + 1} מתוך ${ramp.length}`, `Warm-up ${warm.length + 1} of ${ramp.length}`) : null;
   const feel = (s: WarmupSet) => (b.load === 'bodyweight' ? t('בקלות', 'easy') : s.pct < 0.45 ? t('משקל קל', 'light load') : s.pct < 0.75 ? t('משקל בינוני', 'moderate load') : t('קצת פחות ממשקל העבודה', 'just below the work load'));
   const warmText = (s: Row) => (s.weight === null ? `${s.reps} ${t('חזרות', 'reps')}` : setText(s));
