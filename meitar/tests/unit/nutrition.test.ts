@@ -181,3 +181,23 @@ describe('calibration', () => {
 describe('sources', () => {
   it('every id behind the calculation exists', () => { const ids = new Set(SOURCES.map((s) => s.id)); for (const r of ENERGY_REFS) expect(ids.has(r), r).toBe(true); for (const s of NUTRITION_SOURCES) expect(s.url).toBe(`https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`); });
 });
+
+describe('protein planning across goals', () => {
+  it('includes secondary lifting goals regardless of order', () => {
+    for (const goals of [['health', 'strength'], ['strength', 'health']] as Profile['goals'][]) {
+      expect(N.proteinPlan({ goals, bodyGoal: 'maintain' })).toEqual({ low: 1.6, aim: 1.8, high: 2 });
+    }
+  });
+  it('distinguishes recorded lifting from no lifting in a deficit', () => {
+    const base = person({ goals: ['health'], bodyGoal: 'lose' });
+    expect(N.proteinPerKg(base)).toBe(1.6);
+    expect(N.proteinPerKg({ ...base, movement: move({ trainingPerWeek: 3 }) })).toBe(2);
+  });
+});
+
+it('keeps a moderate deficit distinct and uses DXA only above the reference', () => {
+  const p = person({ bodyGoal: 'lose' });
+  expect(N.dailyProtein(p, 80, 180, 68, 2300, 2500, 65)).toMatchObject({ older: true, weight: 80, perKg: 1.8 });
+  expect(N.dailyProtein(p, 100, 170, 30, 2100, 2500, 84)).toMatchObject({ adjusted: true, weight: 84, perKg: 2 });
+  expect(N.dailyProtein(p, 100, 170, 30, 2100, 2500, 101).adjusted).toBe(false);
+});

@@ -140,26 +140,51 @@ export const ATWATER = { protein: 4, carbs: 4, fat: 9 } as const;
 /** Whole grams cannot hit every number: carbs absorb the remainder, so the gap is at most 2 kcal. */
 export const MACRO_TOLERANCE = 2;
 export const macroEnergy = (m: Pick<Macros, 'protein' | 'carbs' | 'fat'>) => m.protein * 4 + m.carbs * 4 + m.fat * 9;
-export const proteinPerKg = (p: Pick<Profile, 'goals' | 'bodyGoal'>) => {
-  const g = p.goals[0]; if (p.bodyGoal === 'lose' || g === 'recomposition') return 2.0;
-  return g === 'hypertrophy' || g === 'strength' ? 1.8 : g === 'performance' || g === 'endurance' ? 1.6 : 1.4;
-};
+type ProteinProfile = Pick<Profile, 'goals' | 'bodyGoal'> & Partial<Pick<Profile, 'movement'>>;
+// Practical planning bands, not biological thresholds or confidence intervals.
+export function proteinPlan(p: ProteinProfile) {
+  const has = (g: Profile['goals'][number]) => p.goals.includes(g);
+  const lifting = has('strength') || has('hypertrophy') || has('recomposition') || (p.movement?.trainingPerWeek ?? 0) > 0;
+  if (lifting && (p.bodyGoal === 'lose' || has('recomposition'))) return { low: 1.6, aim: 2, high: 2 };
+  if (lifting) return { low: 1.6, aim: 1.8, high: 2 };
+  if (has('performance') || has('endurance') || p.bodyGoal === 'lose') return { low: 1.4, aim: 1.6, high: 1.8 };
+  return { low: 1.2, aim: 1.4, high: 1.6 };
+}
+export const proteinPerKg = (p: ProteinProfile) => proteinPlan(p).aim;
 /** Above BMI 27.5 protein and fat follow the weight at BMI 27.5, so they do not grow with body fat. */
 export const referenceKg = (kg: number, cm: number) => Math.min(kg, 27.5 * (cm / 100) ** 2);
 export interface Conflict { code: 'low_carbs' | 'protein_reduced' | 'low_weight' | 'no_strength_training' | 'gain_high_bmi' | 'floor' | 'energy_mismatch' | 'below_resting' | 'low_fat' | 'big_change'; level: 'info' | 'warn' | 'block'; text: L10n }
-export function splitMacros(kcal: number, refKg: number, perKg: number): { macros: Macros; conflicts: Conflict[] } {
-  const conflicts: Conflict[] = []; const minFat = Math.max(LIMITS.minFatPerKg * refKg, (LIMITS.minFatShare * kcal) / 9); let fat = Math.ceil(Math.max(minFat, (0.25 * kcal) / 9)); let protein = Math.round(refKg * perKg);
+export function splitMacros(kcal: number, refKg: number, perKg: number, proteinKg = refKg): { macros: Macros; conflicts: Conflict[] } {
+  const conflicts: Conflict[] = []; const minFat = Math.max(LIMITS.minFatPerKg * refKg, (LIMITS.minFatShare * kcal) / 9); let fat = Math.ceil(Math.max(minFat, (0.25 * kcal) / 9)); let protein = Math.round(proteinKg * perKg);
   const carbs = () => Math.round((kcal - protein * 4 - fat * 9) / 4);
   // Not enough room: fat moves to its floor first, then protein, but not below 1.6 g/kg.
   if (carbs() < LIMITS.minCarbs) fat = Math.ceil(minFat);
-  if (carbs() < LIMITS.minCarbs) { const least = Math.round(refKg * Math.min(perKg, 1.6)); const fit = Math.floor((kcal - LIMITS.minCarbs * 4 - fat * 9) / 4); const next = Math.max(least, Math.min(protein, fit)); if (next < protein) { protein = next; conflicts.push({ code: 'protein_reduced', level: 'info', text: L('החלבון הופחת מעט כדי להשאיר מקום לפחמימות.', 'Protein was lowered slightly to leave room for carbs.') }); } }
+  if (carbs() < LIMITS.minCarbs) { const least = Math.round(proteinKg * Math.min(perKg, 1.6)); const fit = Math.floor((kcal - LIMITS.minCarbs * 4 - fat * 9) / 4); const next = Math.max(least, Math.min(protein, fit)); if (next < protein) { protein = next; conflicts.push({ code: 'protein_reduced', level: 'info', text: L('החלבון הופחת מעט כדי להשאיר מקום לפחמימות.', 'Protein was lowered slightly to leave room for carbs.') }); } }
   const c = Math.max(0, carbs()); if (c < LIMITS.minCarbs) conflicts.push({ code: 'low_carbs', level: 'warn', text: L(`נשארו רק ${c} גרם פחמימות. שמירה על המשקל תשאיר יותר מקום לאנרגיה באימון.`, `Only ${c} g of carbs are left. Maintaining weight leaves more room for training energy.`) });
   return { macros: { kcal, protein, carbs: c, fat, fiber: Math.round((kcal / 1000) * 14) }, conflicts };
 }
 
 /* ------------------------------------------------------ three alternatives */
 
+// Product heuristics for eligible adults. Keep fat allocation on the original reference.
+// DXA lean mass is a lower bound on reference weight, never a second multiplier.
+function recentLeanKg(body: BodyMeasure[], today: string) {
+  const m = body.filter((v) => v.fatMethod === 'dexa' && v.fatPct != null && v.weightKg != null &&
+    v.date <= today && daysBetween(v.date, today) <= 90).sort((x, y) => y.date.localeCompare(x.date))[0];
+  return m ? m.weightKg! * (1 - m.fatPct! / 100) : null;
+}
+export function dailyProtein(p: ProteinProfile, kg: number, cm: number, age: number, kcal: number, maintenance: number, leanKg: number | null) {
+  const base = proteinPlan(p);
+  const ref = referenceKg(kg, cm);
+  const weight = leanKg != null && leanKg > ref && leanKg <= kg ? leanKg : ref;
+  const deficit = maintenance > 0 ? Math.max(0, 1 - kcal / maintenance) : 0;
+  const mild = p.bodyGoal === 'lose' && base.aim === 2 && deficit < 0.12 && !p.goals.includes('recomposition');
+  const aim = mild ? 1.8 : base.aim;
+  return { low: Math.round(weight * base.low), high: Math.round(weight * base.high),
+    perKg: aim, weight, adjusted: weight > ref, mild, older: age >= 65 };
+}
 export interface GoalOption {
+  proteinInfo?: ReturnType<typeof dailyProtein>;
   goal: EnergyGoal; available: boolean; change: number; changePct: number;
   /** Expected early pace, kg per week. Slows down later as the body adapts. */
   weeklyKg: number; target: NutritionTarget; conflicts: Conflict[];
@@ -175,21 +200,22 @@ export function currentWeight(body: BodyMeasure[], today: string): WeightNow | n
 const recentFat = (body: BodyMeasure[], today: string) => body.filter((b) => b.fatPct !== null && b.fatMethod !== null && b.fatMethod !== 'visual' && b.date <= today && daysBetween(b.date, today) <= 90).sort((a, b) => b.date.localeCompare(a.date))[0]?.fatPct ?? null;
 
 /** The one calculation behind the targets screen and the coach. Reads only; choosing a goal is a separate, explicit step. */
-export function compareGoals(i: CompareInput): Comparison { return compareAt({ ...i, weight: currentWeight(i.body, i.today), fatPct: recentFat(i.body, i.today) }); }
-export function compareAt({ profile: p, weight, today, calibration = 0, fatPct = null }: { profile: Profile; weight: WeightNow | null; today: string; calibration?: number; fatPct?: number | null }): Comparison {
+export function compareGoals(i: CompareInput): Comparison { return compareAt({ ...i, weight: currentWeight(i.body, i.today), leanKg: recentLeanKg(i.body, i.today), fatPct: recentFat(i.body, i.today) }); }
+export function compareAt({ profile: p, weight, today, calibration = 0, fatPct = null, leanKg = null }: { leanKg?: number | null; profile: Profile; weight: WeightNow | null; today: string; calibration?: number; fatPct?: number | null }): Comparison {
   const e = eligibility(p, weight, today); if (e.status !== 'ok' || !weight) return { eligibility: e, weight, expenditure: null, options: [] };
   const x = dailyExpenditure(p, weight.kg, e.age!, { weightAgeDays: e.weightAgeDays!, calibration }); const cm = p.heightCm!; const { input } = activityOf(p); const strength = input.trainingPerWeek > 0; const maintain = to(x.total, 10); const half = (x.range.high - x.range.low) / 2;
   const options = ENERGY_GOALS.map((goal): GoalOption => {
     const change = goalChange(goal, { total: x.total, resting: x.resting, kg: weight.kg, bmi: e.bmi!, age: e.age!, sex: p.sex, experience: p.experience, strength, fatPct });
     const kcal = goal === 'lose' ? Math.max(to(x.total + change, 10), Math.min(maintain, Math.ceil(Math.max(x.resting, LIMITS.minKcal) / 10) * 10)) : to(x.total + change, 10);
-    const { macros, conflicts } = splitMacros(kcal, referenceKg(weight.kg, cm), proteinPerKg({ goals: p.goals, bodyGoal: goal })); const real = kcal - maintain; const pct = Math.round((Math.abs(real) / maintain) * 1000) / 10;
+    const proteinInfo = dailyProtein({ ...p, bodyGoal: goal }, weight.kg, cm, e.age!, kcal, maintain, leanKg);
+    const { macros, conflicts } = splitMacros(kcal, referenceKg(weight.kg, cm), proteinInfo.perKg, proteinInfo.weight); const real = kcal - maintain; const pct = Math.round((Math.abs(real) / maintain) * 1000) / 10;
     let available = true;
     if (goal === 'lose' && !e.deficit) { available = false; conflicts.unshift({ code: 'low_weight', level: 'block', text: L('המשקל נמוך יחסית לגובה, ולכן ירידה לא מוצעת. שמירה או עלייה הדרגתית יתאימו יותר.', 'Weight is low for height, so losing is not offered. Maintaining or a gradual gain fits better.') }); }
     else if (goal === 'lose' && real > -50) { available = false; conflicts.unshift({ code: 'floor', level: 'block', text: L('אין מקום להפחתה בטוחה מעל רמת המנוחה. שמירה על המשקל מתאימה יותר.', 'There is no safe room to cut above resting energy. Maintaining fits better.') }); }
     if (goal === 'gain' && !strength) conflicts.push({ code: 'no_strength_training', level: 'warn', text: L('בלי אימוני כוח, תוספת אכילה הופכת בעיקר לשומן. כדאי להתחיל בשני אימונים בשבוע או לבחור שמירה.', 'Without strength training, extra food mostly becomes fat. Two workouts a week, or maintaining, is a better start.') });
     if (goal === 'gain' && e.bmi! >= 30) conflicts.push({ code: 'gain_high_bmi', level: 'info', text: L('אפשר לבנות שריר גם בשמירה על המשקל, בלי תוספת.', 'Muscle can be built at maintenance too, without a surplus.') });
     const reason = goal === 'maintain' ? L('לאכול בערך כמו ההוצאה היומית.', 'Eat about what you spend in a day.') : goal === 'lose' ? L(`כ־${Math.round(pct)}% פחות מההוצאה היומית.`, `About ${Math.round(pct)}% below daily expenditure.`) : L(`כ־${Math.round(pct)}% מעל ההוצאה היומית.`, `About ${Math.round(pct)}% above daily expenditure.`);
-    return { goal, available, change: real, changePct: pct, weeklyKg: Math.round(kgPerWeek(real) * 100) / 100, conflicts, target: {
+    return { goal, proteinInfo, available, change: real, changePct: pct, weeklyKg: Math.round(kgPerWeek(real) * 100) / 100, conflicts, target: {
       from: today, macros, waterMl: p.sex === 'female' ? 1600 : p.sex === 'male' ? 2000 : 1800, mode: 'auto', reason, goal, range: around(kcal, half, x.resting), method: METHOD, reviewOn: addDays(today, CALIBRATION.reviewDays),
       inputs: { age: e.age!, sex: p.sex, heightCm: cm, weightKg: weight.kg, weightDate: weight.date, activity: p.activity, steps: input.steps, trainingPerWeek: input.trainingPerWeek, trainingMinutes: input.trainingMinutes, otherMinutesPerWeek: input.otherMinutesPerWeek, trainingGoal: p.goals[0] ?? null, experience: p.experience, fatPct, resting: Math.round(x.resting), pal: Math.round(x.parts.pal * 1000) / 1000, expenditure: maintain, calibration: Math.round(x.calibration) },
     } };
@@ -330,7 +356,7 @@ export function calibrate({ profile: p, current, body, meals, marks, today, chec
   if (off < 0 ? late >= lo : late <= hi) return { status: 'keep', expenditure: e, text: L('בשבועיים האחרונים הקצב חזר לטווח. כדאי להמשיך כרגיל.', 'The last two weeks are back in range. Carry on as usual.') };
   const review = addDays(today, C.holdDays);
   // The correction the data points to, then only a small part of it.
-  const now = compareAt({ profile: p, weight, today, calibration: calibrationOf(current), fatPct: recentFat(body, today) }); if (!now.expenditure || elig.status !== 'ok') return { status: 'collecting', needs: [] };
+  const now = compareAt({ profile: p, weight, today, leanKg: recentLeanKg(body, today), calibration: calibrationOf(current), fatPct: recentFat(body, today) }); if (!now.expenditure || elig.status !== 'ok') return { status: 'collecting', needs: [] };
   const x = now.expenditure; const formula = x.total - x.calibration; if (e.kcal < x.resting * 1.1 || e.kcal > x.resting * 2.6) return { status: 'hold', expenditure: e, until: review, text: L('המספרים לא מסתדרים עם מה שהגוף צורך במנוחה. סביר שחלק מהאוכל לא נרשם. היעד נשאר.', 'The numbers do not fit what the body uses at rest. Some food was probably not logged. The target stays.') };
   const wanted = e.kcal + goalChange(goal, { total: e.kcal, resting: x.resting, kg: weight.kg, bmi: elig.bmi!, age: elig.age!, sex: p.sex, experience: p.experience, strength: activityOf(p).input.trainingPerWeek > 0, fatPct: recentFat(body, today) }) - current.macros.kcal;
   if (Math.sign(wanted) !== -off || Math.abs(wanted) < C.minStepShare * current.macros.kcal) return { status: 'keep', expenditure: e, text: L(`${pace.he}, אבל הצריכה בפועל (${e.intake} קק״ל בממוצע) שונה מהיעד. היעד עצמו נראה סביר, ואין צורך לפצות.`, `${pace.en}, but actual intake (${e.intake} kcal on average) differs from the target. The target itself looks reasonable, and there is nothing to make up for.`) };
@@ -338,7 +364,8 @@ export function calibrate({ profile: p, current, body, meals, marks, today, chec
   const yes = CHECKS.find((c) => checks[c.key]); if (yes) return { status: 'hold', expenditure: e, until: review, text: yes.after };
   const step = to(clamp(wanted, -C.stepShare * current.macros.kcal, C.stepShare * current.macros.kcal), 10); const floor = goal === 'gain' ? 0 : Math.ceil(Math.max(x.resting, LIMITS.minKcal) / 10) * 10; const kcal = Math.max(current.macros.kcal + step, floor);
   const real = kcal - current.macros.kcal; if (Math.sign(real) !== -off) return { status: 'hold', expenditure: e, until: review, text: L('היעד כבר קרוב לרמת המנוחה ולא יורד עוד. אפשר לעבור לשמירה או להתייעץ עם דיאטן.', 'The target is already close to resting energy and will not go lower. Switch to maintaining, or talk to a dietitian.') };
-  const o = now.options.find((q) => q.goal === goal)!; const { macros } = splitMacros(kcal, referenceKg(weight.kg, p.heightCm!), proteinPerKg({ goals: p.goals, bodyGoal: goal })); const width = (x.range.high - x.range.low) / 2; const calibration = Math.round(clamp(kcal - o.change - formula, -0.2 * formula, 0.2 * formula));
+  const o = now.options.find((q) => q.goal === goal)!; const protein = dailyProtein({ ...p, bodyGoal: goal }, weight.kg, p.heightCm!, elig.age!, kcal, e.kcal, recentLeanKg(body, today));
+  const { macros } = splitMacros(kcal, referenceKg(weight.kg, p.heightCm!), protein.perKg, protein.weight); const width = (x.range.high - x.range.low) / 2; const calibration = Math.round(clamp(kcal - o.change - formula, -0.2 * formula, 0.2 * formula));
   const reason = L(`${pace.he} לפי ${e.weighIns} שקילות ו־${e.loggedDays} ימים שלמים, ולכן מוצע שינוי קטן של ${Math.abs(real)} קק״ל.`, `${pace.en} across ${e.weighIns} weigh-ins and ${e.loggedDays} complete days, so a small change of ${Math.abs(real)} kcal is suggested.`);
   const target: NutritionTarget = { ...o.target, macros, reason, range: around(kcal, width, x.resting), inputs: { ...o.target.inputs, calibration, expenditure: to(formula + calibration, 10), observed: e.kcal, observedDays: e.loggedDays, observedWeighIns: e.weighIns, previousKcal: current.macros.kcal } };
   return { status: 'propose', expenditure: e, text: reason, proposal: { target, expenditure: e, reason, previous: current } };

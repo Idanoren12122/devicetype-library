@@ -83,7 +83,7 @@ export async function deleteWorkout(id: string) { const sets = await byB('set', 
 /** The usual empty bar: Olympic for compound lifts, a short or curl bar for the rest. */
 const barFor = (compound: boolean) => (getUnits() === 'lb' ? (compound ? 45 : 20) * 0.45359237 : compound ? 20 : 10);
 /* ------------------------------------------------------------- briefing */
-export interface Brief { exerciseId: string; machineId: string | null; history: Exposure[]; last: Exposure | null; lastRaw: Row[]; advice: LoadAdvice; rest: number; warmup: WarmupSet[]; increment: number; machine: WithId<Machine> | null; notes: WithId<Entity<'exerciseNote'>>[]; load: SetLog['load'] }
+export interface Brief { exerciseId: string; machineId: string | null; history: Exposure[]; last: Exposure | null; lastRaw: Row[]; advice: LoadAdvice; rest: number; warmup: WarmupSet[]; warmupInput?: Parameters<typeof planWarmup>[0]; increment: number; machine: WithId<Machine> | null; notes: WithId<Entity<'exerciseNote'>>[]; load: SetLog['load'] }
 /** Everything the workout screen, and the coach, need to know about one exercise right now. */
 export async function brief(session: Active, item: SessionItem, ex: LibraryExercise, profile: Profile, lookup: (id: string) => LibraryExercise | undefined): Promise<Brief> {
   const sets = (await byA('set', item.exerciseId)) as SetRow[]; const ids = [...new Set(sets.map((s) => s.sessionId))];
@@ -95,8 +95,8 @@ export async function brief(session: Active, item: SessionItem, ex: LibraryExerc
   const here = (await byB('set', session.id)) as SetRow[]; const mine = here.filter((s) => s.itemId === item.id && s.kind === 'work').sort((a, b) => b.at - a.at)[0] ?? null;
   const rx = prescribe(profile, ex, ex.id); const rest = recommendRest(rx, ex, mine, learnRest(sets), item.restSec);
   const warmed = new Set<Muscle>(here.filter((s) => s.kind === 'work' && s.itemId !== item.id).flatMap((s) => lookup(s.exerciseId)?.primary ?? []));
-  const warmup = planWarmup({ workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup, bar: ex.equipment.includes('barbell') && load === 'total' ? barFor(ex.compound) : 0 });
-  return { exerciseId: item.exerciseId, machineId: item.machineId, history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
+  const warmupInput = { workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup, bar: ex.equipment.includes('barbell') && load === 'total' ? barFor(ex.compound) : 0 }; const warmup = planWarmup(warmupInput);
+  return { exerciseId: item.exerciseId, machineId: item.machineId, history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmupInput: ex.pattern === 'mobility' ? undefined : warmupInput, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
 }
 
 /** All exposures grouped per exercise+machine. Used by analytics; heavy, so call it from analytics screens only. */
