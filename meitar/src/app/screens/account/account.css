@@ -1,0 +1,24 @@
+/* accounts, settings, sharing, admin */
+.value { color: var(--ink-2); font-size: .92rem; text-align: end; max-width: 55%; overflow-wrap: anywhere; }
+.savebar { position: sticky; z-index: 5; bottom: calc(var(--sab) * .6 + 90px); display: grid; gap: 8px; animation: in .3s var(--ease); } .savebar .btn { box-shadow: var(--shadow-lift); }
+@media (min-width: 900px) { .savebar { bottom: 24px; } }
+.hint { padding-inline: 2px; } .field .cap.bad, .list .bad { color: var(--bad); } .foot { padding-inline: 2px; margin-top: -2px; }
+.list > .tall { align-items: flex-start; flex-direction: column; gap: 10px; padding-block: 14px; } .list > .tall > * { width: 100%; }
+.list input[type=time], .list select { min-height: 44px; border: 0; border-radius: 12px; background: var(--surface-2); padding: 0 12px; font-size: max(1rem, 16px); font-variant-numeric: tabular-nums; }
+.auth { min-height: 100dvh; max-width: 440px; margin-inline: auto; padding: calc(var(--sat) + 14px) var(--pad) calc(var(--sab) + 24px); display: grid; gap: 26px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.auth form { display: grid; gap: 16px; } .auth .err { background: var(--bad-soft); color: var(--bad); border-radius: var(--r-m); padding: 12px 16px; font-size: .92rem; font-weight: 560; }
+.pw { position: relative; display: block; } .pw input { padding-inline-end: 56px !important; } .pw button { position: absolute; inset-inline-end: 3px; top: 3px; } .field [aria-invalid=true] { border-color: var(--bad); }
+.code { font: 640 1.32rem/1.75 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; direction: ltr; text-align: center; background: var(--surface); border-radius: var(--r-l); padding: 22px 12px; box-shadow: var(--shadow); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; } .code span { display: inline-block; margin-inline: .3em; white-space: nowrap; }
+.state { display: grid; gap: 14px; } .state .big { font-size: 1.55rem; font-weight: 720; letter-spacing: -.02em; display: flex; align-items: center; gap: 12px; } .state .big svg { flex: none; }
+.diff { display: grid; gap: 3px; } .diff .was { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.list > .diff { display: grid; }
+.versions { display: grid; gap: 10px; } .version { display: grid; gap: 12px; padding: 18px; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); } .version dl { display: grid; gap: 8px; } .version dl > div { display: grid; grid-template-columns: minmax(84px, .5fr) 1fr; gap: 10px; } .version dt { color: var(--ink-3); font-size: .85rem; padding-top: 1px; } .version dd { margin: 0; overflow-wrap: anywhere; font-weight: 560; }
+@media (min-width: 700px) { .versions { grid-template-columns: 1fr 1fr; align-items: start; } }
+.figures .num { justify-self: start; } .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 20px 14px; }
+.day-list { display: grid; gap: 14px; } .day-list ul { display: grid; gap: 7px; } .day-list li { display: flex; justify-content: space-between; gap: 14px; font-size: .94rem; } .day-list li > .num { color: var(--ink-2); white-space: nowrap; }
+.link-box { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border-radius: 14px; padding-inline-start: 14px; min-height: 50px; } .link-box bdi { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.announce { display: flex; align-items: flex-start; gap: 8px; background: var(--accent-soft); border-radius: var(--r-m); padding: 4px 6px 4px 16px; font-size: .92rem; } [dir=rtl] .announce { padding: 4px 16px 4px 6px; } .announce p { flex: 1; padding-block: 9px; white-space: pre-line; }
+.import-table td:nth-child(n+2), .import-table th:nth-child(n+2) { padding-inline-start: 10px; white-space: nowrap; } .import-table td.note-cell { white-space: normal; min-width: 130px; color: var(--ink-2); }
+.spin { animation: spin 1s linear infinite; } @keyframes spin { to { rotate: 360deg; } }
+.tgl > label { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 34px; } .list > .tgl > label { min-height: 44px; }
+.txt { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }

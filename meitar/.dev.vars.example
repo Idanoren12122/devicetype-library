@@ -1,0 +1,18 @@
+# Copy to .dev.vars for local development. In production: npx wrangler secret put NAME
+# `node scripts/gen-vapid.mjs --all` prints random values for everything marked (generated).
+
+# Required. (generated) Losing or changing it invalidates every password and recovery code.
+PEPPER=
+# Required once, to register the owner account. (generated) Useless while an admin exists.
+SETUP_CODE=
+
+# Optional: AI coach and meal estimation. Without it the on-device coach still works.
+ANTHROPIC_API_KEY=
+# Optional: USDA FoodData Central (https://fdc.nal.usda.gov/api-key-signup). Open Food Facts needs no key.
+FDC_API_KEY=
+
+# Optional: Web Push. All three are needed. (generated, except the subject)
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+# A mailto: or https: contact that push services may use, e.g. https://your-app.example
+VAPID_SUBJECT=

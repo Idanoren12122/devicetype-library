@@ -1,0 +1,76 @@
+---
+# Checks for the app in meitar/. Runs only when the app changes, uses no secret and no paid service.
+name: Meitar
+
+on: # yamllint disable-line rule:truthy
+  pull_request:
+    paths:
+      - 'meitar/**'
+      - '.github/workflows/meitar.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# A newer push makes the older run pointless.
+concurrency:
+  group: meitar-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: meitar
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: meitar/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:api
+      - run: npm audit --omit=dev --audit-level=high
+      - name: No private import file or local secrets in the repository
+        run: test -z "$(git ls-files | grep -E '\.local\.json$|\.dev\.vars$|(^|/)\.env$')"
+
+  # The slow part starts only after the cheap part passed.
+  browsers:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: meitar/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run preflight
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --trace off --reporter=line
+      - name: Real WebKit engine
+        run: |
+          sudo apt-get install -y -qq webkit2gtk-driver xvfb
+          npm run test:webkit
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: failures
+          path: |
+            meitar/test-results
+            meitar/node_modules/.cache/webkit
+          retention-days: 3

@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.json", "compilerOptions": { "types": ["node"], "allowImportingTsExtensions": true }, "include": [".", "../../src/shared/model.ts", "../../src/shared/coach-tools.ts", "../../src/shared/meal-scan.ts", "../../vitest.api.config.ts"] }

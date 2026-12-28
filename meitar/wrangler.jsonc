@@ -1,0 +1,40 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "meitar",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"] // everything else is served without invoking the Worker (headers: public/_headers)
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "meitar",
+      // Placeholder. Run `npx wrangler d1 create meitar` and paste the id it prints. Local dev ignores it.
+      "database_id": "b44c4db7-84c6-471e-a20f-78c61475416a",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "USER_ALARM", "class_name": "UserAlarm" }] },
+  "exports": { "UserAlarm": { "type": "durable-object", "storage": "sqlite" } },
+  "triggers": { "crons": ["23 3 * * *"] }, // daily retention sweep
+  // Non-secret settings. Everything else is a secret: `npx wrangler secret put NAME` (see .dev.vars.example).
+  "vars": {
+    // "" = chosen by task in src/worker/ai-models.ts. COACH_MODEL sets one model for everything; the others set one task.
+    "COACH_MODEL": "",
+    "COACH_QUICK_MODEL": "",
+    "COACH_DEEP_MODEL": "",
+    "MEAL_MODEL": "",
+    "SCAN_MODEL": "",
+    "COACH_EFFORT": "low",
+    "AI_DAILY_LIMIT": "40", // questions and meal descriptions per user
+    "SCAN_EFFORT": "low",
+    "AI_SCAN_DAILY_LIMIT": "15", // per user
+    "AI_USER_SHARE_PERCENT": "40", // of the monthly budget, for one invited person; the owner is not limited
+    "AI_MONTHLY_BUDGET_USD": "10" // whole server, estimated; when reached AI pauses until next month and the rest keeps working
+  },
+  // Invocation logs would record request URLs (food searches, share codes); only our own console.error lines are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

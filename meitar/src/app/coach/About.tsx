@@ -1,0 +1,36 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { X } from 'lucide-react';
+import type { Goal, Principles } from '../../shared/model';
+import { GOALS } from '../../shared/model';
+import { useAll, useApp } from '../lib/app';
+import { t, tl } from '../lib/i18n';
+import { GOAL } from '../lib/names';
+import { uid } from '../lib/training';
+import { ExercisePicker } from '../screens/ExercisePicker';
+import { Num, Page, Section, Sheet, Stepper, toast } from '../ui/kit';
+import { profileOp } from './brain';
+import { flip } from './Parts';
+
+type Num1 = 'workSets' | 'repMin' | 'repMax' | 'rir' | 'minHoursBetweenDirect';
+/** Everything the coach uses as "yours". Nothing gets here without a tap, and everything here can be changed back. */
+export function About() {
+  const { profile: p, ex } = useApp(); const sessions = useAll('session'); const [edit, setEdit] = useState<Num1 | null>(null), [val, setVal] = useState<number | null>(null), [add, setAdd] = useState<'like' | 'dislike' | 'goal' | null>(null), [goalFor, setGoalFor] = useState<string | null>(null);
+  const swaps = useMemo(() => { const n = new Map<string, number>(); for (const s of sessions ?? []) for (const i of s.items) if (i.replacedFrom) n.set(i.replacedFrom, (n.get(i.replacedFrom) ?? 0) + 1); return [...n].filter(([id, c]) => c >= 3 && p && !p.dislikes.includes(id) && !p.favorites.includes(id) && ex(id)).slice(0, 2); }, [sessions, p, ex]);
+  if (!p) return null; const save = async (label: string, f: Parameters<typeof profileOp>[2]) => { const id = uid(); await profileOp(id, label, f); toast(t('נשמר', 'Saved'), () => flip(id, true)); };
+  const N: Record<Num1, [string, string, number, number, number]> = { repMin: [t('מינימום חזרות', 'Minimum reps'), '', 1, 1, 50], repMax: [t('מקסימום חזרות', 'Maximum reps'), '', 1, 1, 50], workSets: [t('סטים לתרגיל', 'Sets per exercise'), '', 1, 1, 10], rir: [t('חזרות בטנק', 'Reps in reserve'), t('0 = עד כשל טכני', '0 = technical failure'), 1, 0, 5], minHoursBetweenDirect: [t('שעות בין אימוני אותו שריר', 'Hours between training a muscle'), '', 12, 0, 168] };
+  const set = (k: Num1, v: number | null) => save(N[k][0], (x) => { const q: Partial<Principles> = { ...x.principles }; if (v === null) delete q[k]; else q[k] = v; if (q.repMin && q.repMax && q.repMin > q.repMax) { if (k === 'repMin') q.repMax = q.repMin; else q.repMin = q.repMax; } return { principles: q }; });
+  const list = (key: 'favorites' | 'dislikes', empty: string) => p[key].length ? <div className="list">{p[key].map((id) => <div key={id}><span className="grow">{ex(id) ? tl(ex(id)!.name) : id}</span><button className="icon-btn" aria-label={t(`להסיר את ${ex(id) ? tl(ex(id)!.name) : id}`, `Remove ${ex(id) ? tl(ex(id)!.name) : id}`)} onClick={() => void save(t('הסרה', 'Removed'), (x) => ({ [key]: x[key].filter((y) => y !== id) }))}><X size={18} /></button></div>)}</div> : <p className="sub">{empty}</p>;
+  const goals = Object.entries(p.exerciseGoals) as [string, Goal][];
+  return <Page title={t('מה המאמן יודע עליך', 'What the coach knows about you')} back="/coach"><p className="sub">{t('רק מה שאישרת. שום דבר כאן לא משתנה לבד.', 'Only what you approved. Nothing here changes by itself.')}</p>
+    {swaps.length > 0 && <Section title={t('כדאי לשאול', 'Worth asking')}>{swaps.map(([id, n]) => <div key={id} className="draft"><p>{t(`${tl(ex(id)!.name)} הוחלף ${n} פעמים. להפסיק להציע אותו?`, `${tl(ex(id)!.name)} was swapped out ${n} times. Stop suggesting it?`)}</p><div className="row"><button className="btn small primary" onClick={() => void save(t('לא להציע', 'Don’t suggest'), (x) => ({ dislikes: [...new Set([...x.dislikes, id])] }))}>{t('להפסיק להציע', 'Stop suggesting')}</button><button className="btn small" onClick={() => void save(t('מועדף', 'Favourite'), (x) => ({ favorites: [...new Set([...x.favorites, id])] }))}>{t('להשאיר', 'Keep it')}</button></div></div>)}</Section>}
+    <Section title={t('איך מתאמנים', 'How you train')}><div className="list">{(Object.keys(N) as Num1[]).map((k) => <button key={k} onClick={() => { setEdit(k); setVal(p.principles[k] ?? null); }}><span className="grow">{N[k][0]}</span>{p.principles[k] === undefined ? <span className="sub">{t('לפי המטרה', 'By goal')}</span> : <Num className="b">{p.principles[k]}</Num>}</button>)}</div></Section>
+    <Section title={t('מטרה לתרגיל', 'Goal per exercise')} action={<button className="link" onClick={() => setAdd('goal')}>{t('הוספה', 'Add')}</button>}>{goals.length ? <div className="list">{goals.map(([id, g]) => <button key={id} onClick={() => setGoalFor(id)}><span className="grow">{ex(id) ? tl(ex(id)!.name) : id}</span><span className="sub">{tl(GOAL[g])}</span></button>)}</div> : <p className="sub">{t('כל התרגילים לפי המטרה הראשית.', 'Every exercise follows your main goal.')}</p>}</Section>
+    <Section title={t('מועדפים', 'Favourites')} action={<button className="link" onClick={() => setAdd('like')}>{t('הוספה', 'Add')}</button>}>{list('favorites', t('אין עדיין. מועדפים מקבלים עדיפות בתוכנית חדשה.', 'None yet. Favourites get priority in a new program.'))}</Section>
+    <Section title={t('לא להציע', 'Don’t suggest')} action={<button className="link" onClick={() => setAdd('dislike')}>{t('הוספה', 'Add')}</button>}>{list('dislikes', t('אין. כל תרגיל שמתאים לציוד יכול להופיע.', 'None. Any exercise that fits your equipment can appear.'))}</Section>
+    <Link className="link" to="/settings/limitations">{t('מגבלות גוף', 'Physical limitations')}</Link>
+    <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit ? N[edit][0] : ''}>{edit && <>{N[edit][1] && <p className="sub">{N[edit][1]}</p>}<Stepper label={N[edit][0]} value={val} onChange={setVal} step={N[edit][2]} min={N[edit][3]} max={N[edit][4]} /><button className="btn primary block" disabled={val === null} onClick={() => { void set(edit, val); setEdit(null); }}>{t('לשמור', 'Save')}</button>{p.principles[edit] !== undefined && <button className="btn block" onClick={() => { void set(edit, null); setEdit(null); }}>{t('לחזור לברירת המחדל', 'Back to default')}</button>}</>}</Sheet>
+    <Sheet open={!!goalFor} onClose={() => setGoalFor(null)} title={goalFor && ex(goalFor) ? tl(ex(goalFor)!.name) : ''}>{goalFor && <div className="list">{GOALS.map((g) => <button key={g} aria-pressed={p.exerciseGoals[goalFor] === g} onClick={() => { void save(t('מטרה לתרגיל', 'Exercise goal'), (x) => ({ exerciseGoals: { ...x.exerciseGoals, [goalFor]: g } })); setGoalFor(null); }}><span className={`grow${p.exerciseGoals[goalFor] === g ? ' b' : ''}`}>{tl(GOAL[g])}</span></button>)}{p.exerciseGoals[goalFor] && <button className="danger" onClick={() => { void save(t('מטרה לתרגיל', 'Exercise goal'), (x) => { const { [goalFor]: _drop, ...rest } = x.exerciseGoals; return { exerciseGoals: rest }; }); setGoalFor(null); }}>{t('להסיר', 'Remove')}</button>}</div>}</Sheet>
+    <ExercisePicker open={!!add} onClose={() => setAdd(null)} onPick={(e) => { const k = add; setAdd(null); if (k === 'goal') setGoalFor(e.id); else void save(tl(e.name), (x) => (k === 'like' ? { favorites: [...new Set([...x.favorites, e.id])], dislikes: x.dislikes.filter((y) => y !== e.id) } : { dislikes: [...new Set([...x.dislikes, e.id])], favorites: x.favorites.filter((y) => y !== e.id) })); }} />
+  </Page>;
+}
