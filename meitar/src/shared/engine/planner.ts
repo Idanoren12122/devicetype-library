@@ -115,24 +115,48 @@ export function generateProgram(p: Profile, deps: PlanDeps): Program {
   const significant = p.limitations.filter((l) => l.severity === 'significant');
   const wantsMobility = p.goals.includes('mobility') || Object.values(p.muscleGoals).some((g) => g?.includes('mobility')) || p.limitations.some((l) => l.area === 'ankle' && l.kind === 'range');
 
-  const days: ProgramDay[] = plan.days.map((d) => {
+  type Pick = { item: ProgramItem; ex: LibraryExercise; pri: boolean; min: number };
+  const make = (top: LibraryExercise, pri: boolean): Pick => {
+    const rx = prescribe(p, top, top.id, deps.catalog);
+    const item: ProgramItem = { id: deps.uid(), exerciseId: top.id, machineId: null, sets: rx.sets, repMin: rx.repMin, repMax: rx.repMax, rir: rx.rir, restSec: null, warmup: null, note: '' };
+    return { item, ex: top, pri, min: itemMinutes(item, top.compound ? rx.restCompound : rx.restIsolation, top.compound) };
+  };
+  const rankFor = (slot: Slot, here: Pick[]) => lib.filter((e) => slot.patterns.includes(e.pattern) && usable(e, eq) && !here.some((x) => x.ex.id === e.id))
+    .map((e) => ({ e, s: scoreExercise(e, p, slot, used) })).filter((x) => x.s > -Infinity).sort((a, b) => b.s - a.s || a.e.id.localeCompare(b.e.id));
+
+  const chosen = plan.days.map((d) => {
     // Priority muscles move up the queue so they survive the time budget.
     const isPri = (k: SlotKey) => (SLOTS[k] as Slot).muscles.some((m) => priority.has(m));
     const queue = [...d.slots.filter((k) => (SLOTS[k] as Slot).must), ...d.slots.filter((k) => !(SLOTS[k] as Slot).must && isPri(k)), ...d.slots.filter((k) => !(SLOTS[k] as Slot).must && !isPri(k))];
-    const picked: { item: ProgramItem; ex: LibraryExercise; pri: boolean; min: number }[] = []; let minutes = 5;
+    const picked: Pick[] = []; let minutes = 5;
     for (const key of queue) {
       const slot = SLOTS[key] as Slot;
-      const pool = lib.filter((e) => slot.patterns.includes(e.pattern) && usable(e, eq) && !picked.some((x) => x.ex.id === e.id));
-      const ranked = pool.map((e) => ({ e, s: scoreExercise(e, p, slot, used) })).filter((x) => x.s > -Infinity).sort((a, b) => b.s - a.s || a.e.id.localeCompare(b.e.id));
+      const ranked = rankFor(slot, picked);
       const blocked = ranked[0] && significant.some((l) => affects(l, ranked[0]!.e));
-      for (const r of pool) if (significant.some((l) => affects(l, r))) avoided.add(r.id);
+      for (const r of ranked) if (significant.some((l) => affects(l, r.e))) avoided.add(r.e.id);
       const top = ranked[0]?.e; if (!top || blocked) continue;
-      const rx = prescribe(p, top, top.id, deps.catalog);
-      const item: ProgramItem = { id: deps.uid(), exerciseId: top.id, machineId: null, sets: rx.sets, repMin: rx.repMin, repMax: rx.repMax, rir: rx.rir, restSec: null, warmup: null, note: '' };
-      const min = itemMinutes(item, top.compound ? rx.restCompound : rx.restIsolation, top.compound);
-      if (minutes + min > p.sessionMinutes && picked.length >= 3) continue;
-      minutes += min; used.set(top.id, (used.get(top.id) ?? 0) + 1); picked.push({ item, ex: top, pri: isPri(key), min });
+      const next = make(top, isPri(key));
+      if (minutes + next.min > p.sessionMinutes && picked.length >= 3) continue;
+      minutes += next.min; used.set(top.id, (used.get(top.id) ?? 0) + 1); picked.push(next);
     }
+    return { d, picked };
+  });
+
+  // Short sessions can end before a weak point gets its turn. It then takes the place of work for muscles that another
+  // exercise of the week already trains directly, isolation before compound, so no muscle is left out and no time is added.
+  for (const m of priority) {
+    const trains = (x: Pick) => x.ex.primary.includes(m);
+    if (chosen.some((c) => c.picked.some(trains))) continue;
+    const options = chosen.flatMap(({ d, picked }) => {
+      const slot = d.slots.map((k) => SLOTS[k] as Slot).find((x) => x.muscles.includes(m)); if (!slot) return [];
+      const best = rankFor(slot, picked).find((r) => r.e.primary.includes(m) && !significant.some((l) => affects(l, r.e))); if (!best) return [];
+      const spare = picked.filter((x) => !x.pri && x.ex.primary.every((y) => chosen.some((c) => c.picked.some((o) => o !== x && o.ex.primary.includes(y)))));
+      return spare.map((out) => ({ picked, out, into: best.e }));
+    }).sort((a, b) => Number(a.out.ex.compound) - Number(b.out.ex.compound) || b.out.min - a.out.min);
+    const swap = options[0]; if (swap) swap.picked.splice(swap.picked.indexOf(swap.out), 1, make(swap.into, true));
+  }
+
+  const days: ProgramDay[] = chosen.map(({ d, picked }) => {
     const compoundFirst = p.principles.compoundFirst ?? deps.catalog?.compoundFirst ?? true;
     const rank = (x: (typeof picked)[number]) => (compoundFirst && !x.ex.compound ? 10 : 0) - (x.pri ? 4 : 0) + (x.ex.pattern.startsWith('trunk') ? 5 : 0);
     const sorted = picked.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((o) => o.x);
