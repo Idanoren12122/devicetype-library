@@ -20,12 +20,13 @@ Checked = implemented **and** verified by a test or in a running browser. How ea
 - [x] All requirements checked again, with a table that a test keeps true (`REQUIREMENTS.md`)
 - [x] The GitHub workflow passed on the pull request
 - [x] README followed from a fresh clone; documents brought up to date
+- [x] A private copy without a server, for trying on a phone; completion report (`FINAL_REPORT.md`)
 
 ## Blocked: needs the owner
 
 | What | Missing |
 |---|---|
-| Public address, and with it use on a phone and by friends | Cloudflare account and explicit approval to deploy |
+| Public address, and with it use on a phone and by friends | Approval to deploy, and a Cloudflare token that may upload a Worker (the first try was refused) |
 | AI answers, reading meal photos, measuring their accuracy | Anthropic API key (paid), weighed meals (`MEAL_EVAL.md`) |
 | USDA foods (the service answers; the shared demo key is over its limit) | Free FDC key |
 | Installing, camera (HEIC), notifications, keyboard and VoiceOver on an iPhone | A physical iPhone and the public address |
