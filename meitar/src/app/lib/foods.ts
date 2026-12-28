@@ -1,4 +1,5 @@
 import type { Food, Macros, Meal, MealItem, Micro, WithId } from '../../shared/model';
+import { asset } from './host';
 import { addDays } from '../../shared/engine/util';
 import { type Amount, type FoodRef, makeItem } from '../../shared/food/calc';
 import type { Indexed } from '../../shared/food/match';
@@ -34,7 +35,7 @@ export function buildTable(f: TableFile, lang: 'he' | 'en'): Table {
   });
   return { version: f.fetched, index, byId };
 }
-const load = async <T,>(file: string): Promise<T> => { const r = await fetch(`/data/${file}`); if (!r.ok) throw new Error(`${file} ${r.status}`); return r.json() as Promise<T>; };
+const load = async <T,>(file: string): Promise<T> => { const r = await fetch(asset(`/data/${file}`)); if (!r.ok) throw new Error(`${file} ${r.status}`); return r.json() as Promise<T>; };
 let table: { lang: string; p: Promise<Table> } | null = null; let micros: Promise<MicroFile> | null = null;
 export function foodTable(): Promise<Table> { const lang = getLang(); if (table?.lang !== lang) { const p = load<TableFile>('foods-il.json').then((f) => buildTable(f, lang)); table = { lang, p }; p.catch(() => { table = null; }); } return table!.p; }
 export function attachMicros(ref: FoodRef, t: Table, m: MicroFile): FoodRef {

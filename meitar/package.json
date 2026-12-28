@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npm run db:local && concurrently -k \"wrangler dev --port 8787\" \"vite\"",
     "build": "tsc --noEmit && vite build",
+    "build:private": "tsc --noEmit && vite build --mode private",
     "preview": "npm run build && npm run db:local && wrangler dev --port 8787",
     "db:local": "wrangler d1 migrations apply meitar --local",
     "typecheck": "tsc --noEmit",

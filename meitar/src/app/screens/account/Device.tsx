@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { asset } from '../../lib/host';
 import { Link } from 'react-router';
 import { BellOff, BellRing, ExternalLink, Plus, X } from 'lucide-react';
 import type { NotifyKind, Prefs } from '../../../shared/model';
@@ -107,7 +108,7 @@ const LICENCES: [string, string, string, string][] = [
   ['React, React Router, Hono, Zod, Workbox', 'MIT', 'קוד|Code', 'https://react.dev'],
   ['Dexie', 'Apache-2.0', 'אחסון במכשיר|On-device storage', 'https://dexie.org'],
   ['barcode-detector, zxing-wasm', 'MIT', 'קריאת ברקודים|Barcode reading', 'https://github.com/Sec-ant/barcode-detector'],
-  ['נוסחי הרישיונות|Licence texts', '', 'קובץ אחד עם הנוסחים המלאים|One file with the full texts', '/licenses.txt'],
+  ['נוסחי הרישיונות|Licence texts', '', 'קובץ אחד עם הנוסחים המלאים|One file with the full texts', asset('/licenses.txt')],
 ];
 function About() {
   const { catalog, features } = useApp(); const two = (x: string) => { const [he, en] = x.split('|'); return t(he!, en ?? he!); };

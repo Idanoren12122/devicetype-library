@@ -5,3 +5,4 @@ dist
 *.local.json
 test-results
 playwright-report
+dist-private/

@@ -3,6 +3,7 @@
  * A restore validates every record against SCHEMAS and keeps the original ids, so importing twice never duplicates.
  */
 import { z } from 'zod';
+import { PRIVATE, hostSave } from './host';
 import { type EntityType, type Machine, type Macros, MICRO_UNITS, MICROS, type Program, SCHEMAS, SINGLETONS, type Session, type SetLog, type WithId } from '../../shared/model';
 import { DAY, toDate } from '../../shared/engine/util';
 import { localName } from '../../shared/engine/planner';
@@ -132,6 +133,7 @@ export async function exportCsv(): Promise<{ name: string; blob: Blob }[]> {
 const iosApp = () => { const n = navigator as Navigator & { standalone?: boolean }; return n.standalone === true || (matchMedia('(display-mode: standalone)').matches && /iPhone|iPad|iPod/.test(n.userAgent)); };
 /** An installed iPhone app has no download manager, so the share sheet ("Save to Files") is the reliable way out. */
 export async function saveFile(blob: Blob, name: string): Promise<void> {
+  if (PRIVATE && await hostSave(blob, name)) return;
   if (iosApp() && navigator.canShare) {
     const file = new File([blob], name, { type: blob.type });
     if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if ((e as DOMException).name === 'AbortError') return; /* closed by the user */ } }

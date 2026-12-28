@@ -1,4 +1,5 @@
 import type { Change } from '../../shared/model';
+import { restart } from './host';
 import { ApiError, api } from './api';
 import { applySync, db, listConflicts, type LocalDb, onWrite, restamp } from './db';
 
@@ -73,7 +74,7 @@ export function startSync(on: boolean) {
     addEventListener('online', () => void syncNow()); addEventListener('focus', () => void syncNow());
     document.addEventListener('visibilitychange', () => void syncNow());
     // Another tab signed in or out: this one must not keep showing, or writing to, the previous account.
-    addEventListener('storage', (ev) => { const e = ev as StorageEvent; if ((e.key === ACCOUNT_KEY || e.key === null) && signedInId() !== (db().account === 'guest' ? null : db().account)) location.assign('/'); });
+    addEventListener('storage', (ev) => { const e = ev as StorageEvent; if ((e.key === ACCOUNT_KEY || e.key === null) && signedInId() !== (db().account === 'guest' ? null : db().account)) restart(); });
   }
   void refreshState().catch(() => {}); if (on) void syncNow();
 }

@@ -1,4 +1,5 @@
 import type { Account } from '../../lib/app';
+import { restart } from '../../lib/host';
 import { readAccount, signIn, signOut } from '../../lib/app';
 import { db, openDb } from '../../lib/db';
 import { disableNotifications } from '../../lib/notify';
@@ -18,7 +19,7 @@ export async function enter(a: Account, isNew: boolean, adopt = isNew) {
 const markOwner = async (id: string) => { try { await (await caches.open('meitar-meta')).put('/account', new Response(id)); } catch { /* no cache storage */ } };
 export async function leave(wipe: boolean) { await disableNotifications().catch(() => {}); await markOwner('guest'); await signOut(wipe); }
 /** Guest data has no server copy: this really is the end of it. */
-export async function wipeDevice() { await disableNotifications().catch(() => {}); await db().delete(); location.assign('/'); }
+export async function wipeDevice() { await disableNotifications().catch(() => {}); await db().delete(); restart(); }
 
 const INVITE = 'meitar.invite';
 export const invite = { get: () => sessionStorage.getItem(INVITE) ?? '', set: (c: string) => sessionStorage.setItem(INVITE, c), clear: () => sessionStorage.removeItem(INVITE) };

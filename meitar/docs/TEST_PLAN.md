@@ -8,6 +8,7 @@ How each acceptance scenario is checked, and where. Names in quotes are test tit
 | API | `npm run test:api` | A real `wrangler dev` with a local D1 database; the AI provider, Open Food Facts and USDA are local stand-ins |
 | Browser | `npm run build`, then `npx playwright test --trace off` | The production build in Chromium with a phone profile, and the real Worker for accounts and sync |
 | WebKit | `npm run build`, then `npm run test:webkit` (Linux: `apt-get install webkit2gtk-driver xvfb`) | The production build in WebKitGTK 2.52, the engine family of Safari |
+| Private copy | `npm run build:private`, then `node tests/private/private.mjs` | The copy for one person, with no server: opened in a folder, in a sandboxed frame, under a strict policy, at iPhone width |
 | Types, lint, build | `npm run typecheck` · `npm run lint` · `npm run build` | |
 
 `PW_BASE=http://localhost:<port>` points the browser suite at a server that already runs.

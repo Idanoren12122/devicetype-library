@@ -1,9 +1,11 @@
 import { openAccount } from './db';
+import { PRIVATE } from './host';
 
 export class ApiError extends Error { constructor(readonly status: number, readonly code: string, message: string, readonly retryAfter: number | null = null) { super(message); } }
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal; raw?: boolean; account?: string | null } = {}): Promise<T> {
   // The server refuses when the browser's session belongs to someone other than the person whose data is open here.
   let res: Response; const who = init.account === undefined ? openAccount() : init.account;
+  if (PRIVATE) throw new ApiError(0, 'offline', 'No server in this copy.');
   try {
     res = await fetch(`/api${path}`, { method: init.method ?? (init.body === undefined ? 'GET' : 'POST'), credentials: 'same-origin', signal: init.signal ?? AbortSignal.timeout(30000),
       headers: { 'X-Meitar': '1', ...(who ? { 'X-Meitar-Account': who } : {}), ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
