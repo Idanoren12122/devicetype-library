@@ -72,7 +72,10 @@ describe('warm-up & rest', () => {
   const ex = { compound: true, primary: ['chest'], secondary: [], stresses: [], load: 'total' } as never;
   const base = { workWeight: 115, exercise: ex, repMax: 6, increment: 5, warmedDirect: new Set<never>(), experience: 'advanced' as const, limitedAreas: new Set<string>(), routine: null };
   it('ramps below the work weight and shrinks when warm', () => {
-    const w = planWarmup(base); expect(w.length).toBeGreaterThanOrEqual(3); expect(w.every((s) => s.weight! < 115 && s.weight! % 5 === 0)).toBe(true);
+    const w = planWarmup(base); expect(w.map((s) => [s.weight, s.reps, s.restSec])).toEqual([[45, 8, 45], [75, 4, 60], [100, 2, 120]]);
+    expect(planWarmup({ ...base, workWeight: 200 })).toHaveLength(3);
+    expect(planWarmup({ ...base, exercise: { compound: false, primary: ['chest'], secondary: [], stresses: [], load: 'total' }, warmedIndirect: new Set(['chest'] as never[]) }).map((s) => s.reps)).toEqual([4]);
+    expect(w.every((s) => s.weight! < 115 && s.weight! % 5 === 0)).toBe(true);
     expect(planWarmup({ ...base, warmedDirect: new Set(['chest'] as never[]) }).length).toBeLessThan(w.length);
     expect(planWarmup({ ...base, routine: [] })).toEqual([]);
   });

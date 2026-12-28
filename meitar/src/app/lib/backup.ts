@@ -37,7 +37,7 @@ async function read(file: Blob): Promise<Parsed> {
   if (file.size > MAX_BYTES) throw new Error(t('הקובץ גדול מדי.', 'The file is too large.'));
   let j: Record<string, unknown>;
   try { j = JSON.parse((await file.text()).replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { throw new Error(t('זה לא קובץ גיבוי תקין. הוא אולי נקטע בהורדה.', 'This isn’t a valid backup file. The download may have been cut short.')); }
-  if (!j || typeof j !== 'object' || j.app !== 'meitar' || !Array.isArray(j.records)) throw new Error(t('הקובץ לא נוצר במיתר.', 'This file was not made by Meitar.'));
+  if (!j || typeof j !== 'object' || j.app !== 'meitar' || !Array.isArray(j.records)) throw new Error(t('הקובץ לא נוצר ב־Form.', 'This file was not made by Form.'));
   if (j.v !== 1) throw new Error(t('הגיבוי נוצר בגרסה חדשה יותר. צריך לעדכן את האפליקציה ולנסות שוב.', 'This backup comes from a newer version. Update the app and try again.'));
   const seen = new Set<string>(); const records: Valid[] = []; let invalid = 0;
   for (const raw of j.records) {

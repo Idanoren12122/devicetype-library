@@ -95,7 +95,8 @@ export async function brief(session: Active, item: SessionItem, ex: LibraryExerc
   const here = (await byB('set', session.id)) as SetRow[]; const mine = here.filter((s) => s.itemId === item.id && s.kind === 'work').sort((a, b) => b.at - a.at)[0] ?? null;
   const rx = prescribe(profile, ex, ex.id); const rest = recommendRest(rx, ex, mine, learnRest(sets), item.restSec);
   const warmed = new Set<Muscle>(here.filter((s) => s.kind === 'work' && s.itemId !== item.id).flatMap((s) => lookup(s.exerciseId)?.primary ?? []));
-  const warmupInput = { workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup, bar: ex.equipment.includes('barbell') && load === 'total' ? barFor(ex.compound) : 0 }; const warmup = planWarmup(warmupInput);
+  const indirect = new Set<Muscle>(here.filter((s) => s.kind === 'work' && s.itemId !== item.id).flatMap((s) => lookup(s.exerciseId)?.secondary ?? []));
+  const warmupInput = { workWeight: advice.weight, exercise: { ...ex, load }, repMax: item.repMax, increment, warmedDirect: warmed, warmedIndirect: indirect, experience: profile.experience, limitedAreas: new Set(profile.limitations.map((l) => l.area)), routine: item.warmup, bar: ex.equipment.includes('barbell') && load === 'total' ? barFor(ex.compound) : 0 }; const warmup = planWarmup(warmupInput);
   return { exerciseId: item.exerciseId, machineId: item.machineId, history, last, lastRaw: last ? sets.filter((s) => s.sessionId === last.sessionId && s.kind === 'work' && s.machineId === item.machineId).sort((a, b) => a.order - b.order) : [], advice, rest, warmupInput: ex.pattern === 'mobility' ? undefined : warmupInput, warmup: ex.pattern === 'mobility' ? [] : warmup, increment, machine, notes: (await byA('exerciseNote', item.exerciseId)).sort((a, b) => b.at - a.at), load };
 }
 
