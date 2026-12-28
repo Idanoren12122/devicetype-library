@@ -225,10 +225,11 @@ export function compareAt({ profile: p, weight, today, calibration = 0, fatPct =
 /** The approved correction carried by the active target, so a change of goal keeps what was learned. */
 export const calibrationOf = (t: Pick<NutritionTarget, 'mode' | 'inputs'> | null | undefined) => (t?.mode === 'auto' && typeof t.inputs?.calibration === 'number' ? t.inputs.calibration : 0);
 
+const outOfAge = (age: number) => age < LIMITS.minAge || age > LIMITS.maxAge;
 /** The one target in force on `date`, or null for tracking only. Past days keep the target they had. */
 export function activeTarget<T extends NutritionTarget>(targets: T[], p: Pick<Profile, 'bodyGoal' | 'care' | 'birthDate'> | null, today: string, date = today): T | null {
   const t = targets.filter((x) => x.from <= date).sort((a, b) => a.from.localeCompare(b.from)).at(-1) ?? null; if (!t || date < today || t.mode === 'professional') return t;
-  return p && (p.bodyGoal === 'track' || p.care?.length || (p.birthDate && ageOn(p.birthDate, today) < LIMITS.minAge)) ? null : t;
+  return p && (p.bodyGoal === 'track' || p.care?.length || (p.birthDate && outOfAge(ageOn(p.birthDate, today)))) ? null : t;
 }
 
 /* ------------------------------------------------- manual / professional */
