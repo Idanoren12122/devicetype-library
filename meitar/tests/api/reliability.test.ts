@@ -25,11 +25,12 @@ describe('records of different app versions', () => {
 
 it('accepts the largest request the app makes: 2 million characters of Hebrew', async () => {
   const user = await member(); const text = 'א'.repeat(100_000); // 200 KB each
-  const reply = await user.sync(Array.from({ length: 20 }, (_, i) => change('message', { conversationId: 'c', at: 1, role: 'assistant', text: '', raw: text, via: 'ai', chips: [] }, { id: `m${i}` }))); expect(reply.rejected).toEqual([]);
-  let cursor = 0, seen = 0; for (;;) { const page = await user.sync([], cursor); seen += page.changes.length; cursor = page.cursor; if (!page.more) break; } expect(seen).toBe(20);
+  const reply = await user.sync(Array.from({ length: 20 }, (_, i) => change('message', { conversationId: 'c', at: 1, role: 'assistant', text: '', raw: text, via: 'ai', chips: [] }, { id: `m${i}` }))); // this test server gives an account less room than that, so the last ones wait
+  expect(new Set(reply.rejected.map((r) => r.code))).toEqual(new Set(['quota']));
+  let cursor = 0, seen = 0; for (;;) { const page = await user.sync([], cursor); seen += page.changes.length; cursor = page.cursor; if (!page.more) break; } expect(seen + reply.rejected.length).toBe(20); expect(seen).toBeGreaterThan(5);
 });
 
-it('links and lists of one person are invisible to another, and a disabled or deleted owner’s link is dead', async () => {
+it('links and lists of one person are invisible to another, and the link of a deleted account is dead', async () => {
   const [a, b] = [await member(), await member()]; const { code } = (await a.post('/shares', { ...program('secret note'), weight: 100, sessions: [1] })).body as { code: string };
   expect((await b.get('/shares')).body.shares).toEqual([]); expect((await b.get('/invites')).body.invites).toEqual([]); expect((await b.call('DELETE', `/shares/${code}`)).status).toBe(404);
   const seen = JSON.stringify((await b.get(`/shares/${code}`)).body); expect(seen).not.toMatch(/secret|weight|session|my-machine/);

@@ -62,7 +62,7 @@ export async function write(items: Write[]): Promise<void> {
   const parsed = items.map((i) => ({ ...i, data: i.data === null ? null : SCHEMAS[i.type].parse(i.data) }));
   // Inside a caller's transaction nothing is saved until the outermost one commits (an inner one "completes" sooner), and a listener's own reads would close it early.
   let outer = Dexie.currentTransaction as (typeof Dexie.currentTransaction & { parent?: typeof Dexie.currentTransaction }) | null; while (outer?.parent) outer = outer.parent;
-  if (outer) { outer.on('complete', tell); outer.on('abort' as 'error', (e: unknown) => failed((e as { target?: { error?: unknown } } | null)?.target?.error)); }
+  if (outer) { outer.on('complete', tell); const o = outer; o.on('abort' as 'error', (e: unknown) => { if (!told.has(o)) { told.add(o); failed((e as { target?: { error?: unknown } } | null)?.target?.error); } }); }
   await d.transaction('rw', d.rec, d.kv, async () => {
     const device = ((await d.kv.get('device'))?.v as string) ?? newDeviceId(); let hlc = ((await d.kv.get('hlc'))?.v as string) ?? null; const rows: Rec[] = [];
     const offset = ((await d.kv.get('clockOffset'))?.v as number) ?? 0;
@@ -74,9 +74,11 @@ export async function write(items: Write[]): Promise<void> {
       else rows.push({ id: i.id, type: i.type, data: i.data, deleted: 0, dirty: 1, hlc, base: baseOf(old), newer: carried(old, i.type, i.data as Record<string, unknown>), ...keys(i.type, i.data as Record<string, unknown>) });
     }
     await d.rec.bulkPut(rows); await d.kv.bulkPut([{ k: 'device', v: device }, { k: 'hlc', v: hlc }]);
-  }).catch((e) => { if (!outer) failed(e); throw e; });
+  }).catch((e) => { if (outer) told.add(outer); failed(e); throw e; });
   if (!outer) tell();
 }
+/** Steps whose failure was already announced: once is enough, and the first cause is the precise one. */
+const told = new WeakSet<object>();
 const tell = () => listeners.forEach((f) => f());
 export const put = <T extends EntityType>(type: T, id: string, data: Entity<T>) => write([{ type, id, data } as Write]);
 export const remove = (type: EntityType, id: string) => write([{ type, id, data: null } as Write]);

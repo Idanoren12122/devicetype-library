@@ -97,7 +97,7 @@ it('a save the device has no room for is announced, also inside a larger step, a
   const heard: boolean[] = []; const off = D.onWriteFailed((full) => heard.push(full)); const full = Object.assign(new Error('no space'), { name: 'QuotaExceededError' });
   const spy = vi.spyOn(db().kv, 'bulkPut').mockImplementation((() => { throw full; }) as never);
   await expect(put('gym', 'g', gym('A'))).rejects.toThrow(); expect(heard).toEqual([true]); heard.length = 0;
-  await expect(patch('gym', 'none', { name: 'x' })).resolves.toBeUndefined(); const d = db(); await expect(d.transaction('rw', d.rec, d.kv, () => put('gym', 'h', gym('B')))).rejects.toThrow(); await vi.waitFor(() => expect(heard).toHaveLength(1));
+  await expect(patch('gym', 'none', { name: 'x' })).resolves.toBeUndefined(); const d = db(); await expect(d.transaction('rw', d.rec, d.kv, () => put('gym', 'h', gym('B')))).rejects.toThrow(); await new Promise((ok) => { setTimeout(ok, 20); }); expect(heard).toEqual([true]);
   spy.mockRestore(); off(); expect(await all('gym')).toEqual([]);
 });
 
