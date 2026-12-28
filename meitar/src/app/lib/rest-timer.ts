@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getKv, setKv } from './db';
+import { db, getKv, setKv } from './db';
 import { loadPrefs } from './app';
 import { pushWakeups } from './notify';
 import { t } from './i18n';
 
 /** Timestamps, not ticks: iOS suspends timers, so remaining time is always derived from the clock. */
 export interface Rest { startedAt: number; endsAt: number; target: number; pausedLeft: number | null; fired: boolean }
-export const startRest = async (sec: number) => { unlockAudio(); const now = Date.now(); await setKv('rest', { startedAt: now, endsAt: now + sec * 1000, target: sec, pausedLeft: null, fired: false } satisfies Rest); void pushWakeups(); };
+const restRow = (sec: number): Rest => { const now = Date.now(); return { startedAt: now, endsAt: now + sec * 1000, target: sec, pausedLeft: null, fired: false }; };
+/** Saves a set and the rest that follows it in one step: an app closed right after the tap keeps both, or neither. `sec` null ends any running rest. */
+export async function saveWithRest(save: () => Promise<unknown>, sec: number | null) {
+  if (sec) unlockAudio(); const d = db(); let changed = false;
+  await d.transaction('rw', d.rec, d.kv, async () => { await save(); if (sec) { await setKv('rest', restRow(sec)); changed = true; } else if (await getKv('rest')) { await setKv('rest', null); changed = true; } });
+  if (changed) void pushWakeups();
+}
 export const stopRest = async () => { if (await getKv('rest')) { await setKv('rest', null); void pushWakeups(); } };
 /** Ends the rest and marks the start of the next set, so actual rest is measured rather than estimated. */
 export const beginSet = async () => { await setKv('setStart', Date.now()); await stopRest(); };

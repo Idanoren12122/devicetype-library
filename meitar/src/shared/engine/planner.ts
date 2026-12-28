@@ -1,6 +1,7 @@
 import { type Equipment, type L10n, type LibraryExercise, type Muscle, type Pattern, type Principles, type Profile, type Program, type ProgramDay, type ProgramItem } from '../model';
 import { isLater } from '../content/flags';
 import { prescribe } from './defaults';
+import { alternates, orderDay } from './order';
 import { L } from './util';
 
 /** How the week is divided. `auto` picks by days, experience and goal. */
@@ -156,11 +157,12 @@ export function generateProgram(p: Profile, deps: PlanDeps): Program {
     const swap = options[0]; if (swap) swap.picked.splice(swap.picked.indexOf(swap.out), 1, make(swap.into, true));
   }
 
+  const compoundFirst = p.principles.compoundFirst ?? deps.catalog?.compoundFirst ?? true; let takesTurns = false;
   const days: ProgramDay[] = chosen.map(({ d, picked }) => {
-    const compoundFirst = p.principles.compoundFirst ?? deps.catalog?.compoundFirst ?? true;
     const rank = (x: (typeof picked)[number]) => (compoundFirst && !x.ex.compound ? 10 : 0) - (x.pri ? 4 : 0) + (x.ex.pattern.startsWith('trunk') ? 5 : 0);
     const sorted = picked.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((o) => o.x);
-    const items = sorted.map((x) => x.item);
+    if (alternates(sorted.map((x) => x.ex), priority)) takesTurns = true;
+    const items = orderDay(sorted, (x) => x.ex, { priority, compoundFirst }).map((x) => x.item);
     if (wantsMobility && (d.slots.includes('calf') || d.slots.includes('squat'))) {
       const mob = lib.find((e) => e.id === 'knee-to-wall-ankle-mobilization');
       if (mob && !p.dislikes.includes(mob.id)) items.unshift({ id: deps.uid(), exerciseId: mob.id, machineId: null, sets: 2, repMin: 10, repMax: 15, rir: 4, restSec: 45, warmup: [], note: '' });
@@ -174,6 +176,7 @@ export function generateProgram(p: Profile, deps: PlanDeps): Program {
     : L(`${main.sets} סטים של ${main.repMin}–${main.repMax} חזרות בתרגילים המורכבים, בהתאם למטרה ולניסיון.`, `${main.sets} sets of ${main.repMin}–${main.repMax} on compounds, matched to your goal and experience.`));
   why.push(main.rir === 0 ? L('סטי העבודה עד כשל טכני: עוצרים כשהטכניקה נשברת, לא אחריה.', 'Work sets go to technical failure: stop when form breaks, not after.') : L(`עוצרים כ-${main.rir} חזרות לפני כשל.`, `Stop about ${main.rir} reps before failure.`));
   if (priority.size) why.push(L('שרירים שסימנת בעדיפות מופיעים מוקדם יותר ונשמרים גם כשהזמן קצר.', 'Muscles you prioritised come earlier and are kept when time is short.'));
+  if (takesTurns) why.push(L('באימוני פלג עליון וכל הגוף מתחילים בחזה ובגב לסירוגין, כדי שכל אחד ינוח בזמן שהשני עובד. אפשר לשנות את הסדר בכל רגע.', 'Upper and full-body days open with chest and back taking turns, so one rests while the other works. The order is yours to change.'));
   if (avoided.size) why.push(L(`${avoided.size} תרגילים הוצאו מהבחירה בגלל המגבלות שציינת.`, `${avoided.size} exercises were ruled out because of the limitations you listed.`));
   if (wantsMobility) why.push(L('נוספה עבודת ניידות קצרה לקרסול לפני אימוני רגליים.', 'Short ankle mobility work was added before leg training.'));
   if (p.daysPerWeek > 6) why.push(L('נבנו שישה אימונים ויום מנוחה אחד.', 'Six sessions were built, leaving one rest day.'));

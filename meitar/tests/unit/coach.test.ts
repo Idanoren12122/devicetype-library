@@ -252,3 +252,19 @@ describe('gaps found by the coverage review', () => {
   it('lateral raises with dumbbells are a lateral raise, not a shoulder press', async () => { await begin('leg-press'); await say('הרחקת כתפיים במשקולות 10 ל־12'); expect((await sets())[0]).toMatchObject({ exerciseId: 'dumbbell-lateral-raise', weight: 10, reps: 12 }); });
   it('lateral raises without the equipment ask which one', async () => { await begin('leg-press'); await say('הרחקת כתפיים 10 ל־12'); expect((await pending())!.options.every((o) => /הרחק|כתף/.test(o.label))).toBe(true); expect(await sets()).toHaveLength(0); });
 });
+
+describe('phrases from the polish brief, word for word, inside a running workout', () => {
+  it('logs, corrects and asks about the exercise in hand', async () => {
+    const e = lib.get('leg-press')!; await past('old', 7, [{ exerciseId: 'leg-press', weight: 100, reps: 7, load: e.load }]); await begin('leg-press', 'machine-curl');
+    await say('100 ל־8'); expect((await say('כמה עשיתי בפעם שעברה?')).text).toMatch(/100/); await say('עשיתי שש חזרות'); await say('גם בשני שש'); expect((await sets()).filter((s) => s.sessionId !== 'old').map((s) => [s.weight, s.reps])).toEqual([[100, 8], [100, 6], [100, 6]]);
+  });
+  it('"six each hand" counts both sides', async () => { await begin('dumbbell-curl'); await say('12 ל־6'); const r = await say('שש כל יד'); expect(r.text).not.toMatch(/לא הבנתי/); const l = await sets(); expect(l.length).toBeGreaterThan(1); expect(l.slice(1).every((s) => s.reps === 6)).toBe(true); });
+  it('"raise the weight by five kilos"', async () => { await begin('leg-press'); await say('100 ל־8'); const r = await say('תעלה את המשקל בחמישה קילו'); expect(r.text).toMatch(/105/); expect(await sets()).toHaveLength(1); await say('עשיתי שש חזרות'); expect((await sets()).map((x) => x.weight)).toEqual([100, 105]); await say('תוריד את המשקל ב־2.5 קילו'); await say('שש חזרות'); expect((await sets()).at(-1)!.weight).toBe(102.5); });
+  it('"the machine is taken, find me an alternative"', async () => { await begin('leg-press', 'machine-curl'); expect((await say('המכונה תפוסה, תמצא לי חלופה')).text).toMatch(/במקום לחיצת רגליים/); expect((await pending())!.options.length).toBeGreaterThan(0); });
+  it('"only two days this week", "why am I not progressing", food', async () => {
+    await put('program', 'P', program); for (const x of ['יש לי רק יומיים להתאמן השבוע', 'למה אני לא מתקדם בתרגיל?', 'אכלתי אורז ועוף', 'כמה נשאר לי לאכול היום?']) { const r = await say(x); expect(r.text, x).not.toMatch(/לא הבנתי|לא יודע לענות|לא נשמר/); }
+  });
+  it('what is left to eat is subtracted from a real target, never from a guess', async () => {
+    expect((await say('כמה נשאר לי לאכול היום?')).text).toMatch(/אין יעד/); await put('nutritionTarget', 'T', { from: today, macros: { kcal: 2400, protein: 150, carbs: 250, fat: 80, fiber: 30 }, waterMl: 2500, mode: 'manual', reason: { he: 'x', en: 'x' }, goal: null, range: null, method: '', inputs: {}, reviewOn: null }); expect((await say('כמה נשאר לי לאכול היום?')).text).toMatch(/נשארו 2,400 קק״ל, נשארו 150/);
+  });
+});

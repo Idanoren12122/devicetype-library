@@ -4,6 +4,7 @@ import { current, fractional, isPlateau, lastTrained, records, trend, weeklyVolu
 import { byReps, isTimed } from '../../shared/content/flags';
 import { prescribe } from '../../shared/engine/defaults';
 import { CARE_TEXT, type GoalOption, activeTarget, calibrationOf, compareGoals, mealTotal, sum } from '../../shared/engine/nutrition';
+import { macrosUnknown } from '../../shared/food/calc';
 import { localName } from '../../shared/engine/planner';
 import { readiness, recentSleep, sleepDays } from '../../shared/engine/recovery';
 import { type SetRow, addDays, fromDate, round1, toDate, weekStart } from '../../shared/engine/util';
@@ -173,8 +174,13 @@ export async function answerFeel(level: 'good' | 'ok' | 'bad', env: Env): Promis
 }
 
 /* ------------------------------------------------------------- nutrition */
-export async function answerToday(env: Env): Promise<Reply> {
+export async function answerToday(env: Env, left = false): Promise<Reply> {
   const d = today(); const meals = await byA('meal', d); const have = sum(meals.map(mealTotal)); const target = activeTarget(await all('nutritionTarget'), env.profile, d); const hide = env.prefs.hideCalories; const f = (n: number) => num(Math.round(n)); const pair = (a: number, b: number | undefined) => (b ? isolate(`${f(a)} / ${f(b)}`) : f(a)); const m = target?.macros;
+  if (left) {
+    const go = [chip('go', '/nutrition', t('ליומן', 'Open diary'))]; if (!m) { const now = await answerToday(env); return { ...now, text: `${now.text} ${t('אין יעד יומי, אז אי אפשר לומר כמה נשאר.', 'There is no daily target, so there is no “left” to show.')}`, chips: [...now.chips!, chip('go', '/nutrition/targets', t('לקבוע יעד', 'Set a target'))] }; }
+    const rest = (have: number, of: number, unit: string) => { const d = Math.round(of - have); return d >= 0 ? t(`נשארו ${f(d)} ${unit}`, `${f(d)} ${unit} left`) : t(`${f(-d)} ${unit} מעל היעד`, `${f(-d)} ${unit} over the target`); }; const vague = meals.some((x) => x.items.some(macrosUnknown));
+    return { text: `${meals.length ? '' : t('היום עוד לא נרשם אוכל. ', 'No food logged today yet. ')}${hide ? '' : `${rest(have.kcal, m.kcal, t('קק״ל', 'kcal'))}, `}${rest(have.protein, m.protein, t('ג׳ חלבון', 'g protein'))}.`, details: `${t('לפי מה שנרשם בלבד.', 'Based only on what was logged.')}${vague ? t(' בחלק מהמזונות חסרים ערכים, אז אכלת יותר ממה שנספר.', ' Some foods lack values, so more was eaten than counted.') : ''}`, chips: go };
+  }
   if (!meals.length) return { text: t('היום עוד לא נרשם אוכל.', 'No food logged today yet.'), chips: [chip('go', '/nutrition', t('ליומן', 'Open diary'))] };
   return { text: `${hide ? '' : t(`${pair(have.kcal, m?.kcal)} קק״ל. `, `${pair(have.kcal, m?.kcal)} kcal. `)}${t(`חלבון ${pair(have.protein, m?.protein)} ג׳, פחמימות ${pair(have.carbs, m?.carbs)} ג׳, שומן ${pair(have.fat, m?.fat)} ג׳.`, `Protein ${pair(have.protein, m?.protein)} g, carbs ${pair(have.carbs, m?.carbs)} g, fat ${pair(have.fat, m?.fat)} g.`)}`, details: `${t(`לפי ${meals.length} ארוחות שנרשמו.`, `From ${meals.length} logged meals.`)}${meals.some((x) => x.items.some((i) => i.estimated)) ? t(' חלק מהערכים משוערים.', ' Some values are estimates.') : ''}`, chips: [chip('go', '/nutrition', t('ליומן', 'Open diary'))] };
 }

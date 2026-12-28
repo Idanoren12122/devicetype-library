@@ -202,7 +202,7 @@ export type Ask =
   | { type: 'swap'; from: string[]; fromMuscles: Muscle[]; to: string[] }
   | { type: 'add'; ids: string[] }
   | { type: 'week'; days: number } | { type: 'improve' } | { type: 'short' } | { type: 'feel'; level: 'good' | 'ok' | 'bad' }
-  | { type: 'compare_goals' } | { type: 'delete_set' } | { type: 'today_food' } | { type: 'help' } | { type: 'missed' }
+  | { type: 'compare_goals' } | { type: 'delete_set' } | { type: 'today_food'; left?: boolean } | { type: 'nudge'; by: number | null; to: number | null; lb: boolean } | { type: 'help' } | { type: 'missed' }
   | { type: 'portion'; parts: Part[] }
   | { type: 'prefer'; ids: string[]; like: boolean } | { type: 'prefer_reps'; min: number; max: number }
   | { type: 'pain'; urgent: boolean; ids: string[]; muscles: Muscle[] };
@@ -228,6 +228,11 @@ export function parseAsk(input: string, aliases: Alias[]): Ask | null {
   }
   if (word('כמה זמן|how long').test(n) && word('לחכות|להמתין|בין (?:ה)?סטים|between sets|wait').test(n)) return { type: 'rest', ...on() };
   if (word('כמה').test(n) && word('סטים').test(n) || (word('how many').test(n) && word('sets').test(n))) return { type: 'volume', ...on() };
+  if (word('(?:ת|ל?ה)עלה|תעלי|להעלות|תעביר|תוסיף|תוסיפי|להוסיף|תוריד|תורידי|להוריד|raise|increase|add|lower|drop|reduce').test(n) && word('(?:[הבל]|ב?ה)?משקל|קג|קילו|kg|lb|lbs|weight|load').test(n) && !word('סטים?|sets?|חזרות|reps?').test(n)) {
+    const said = saidNumbers(input); const down = word('תוריד|תורידי|להוריד|lower|drop|reduce').test(n); const abs = /(?:^| )(?:ל ?|to )\d/.test(numerals(n));
+    if (said.length === 1 && said[0]! > 0) return { type: 'nudge', by: abs ? null : down ? -said[0]! : said[0]!, to: abs ? said[0]! : null, lb: word('lbs?').test(n) };
+  }
+  if (word('כמה|how much').test(n) && word('נשאר|נשארו|left').test(n) && word('לאכול|אוכל|eat|food|קלוריות|calories|חלבון|protein').test(n)) return { type: 'today_food', left: true };
   if (word('מה אכלתי|what did i eat|what have i eaten').test(n)) return { type: 'today_food' };
   if ((word('כמה|נשאר|נשארו').test(n) && word('קלוריות|חלבון|אכלתי|פחמימות|שומן').test(n)) || (word('how (?:much|many)').test(n) && word('calories|protein|eat(?:en)?|ate').test(n) && word('today|left').test(n))) return word('לאכול|[בל]?מסה|[בל]?חיטוב|should').test(n) && !word('היום|נשאר').test(n) ? { type: 'compare_goals' } : { type: 'today_food' };
   if (word('כמה|מה').test(n) && word('חימום|להתחמם|warm ?up').test(n) || word('what(?:s| is)? (?:the |my )?warm ?up|how (?:do i|should i) warm ?up').test(n)) return { type: 'warmup', ...on() };

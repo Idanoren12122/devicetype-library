@@ -19,10 +19,15 @@ import type { Env } from './state';
 import { type Suggestion, suggest } from './suggest';
 import './coach.css';
 
-const FRESH = 12 * 3_600_000;
+export const FRESH = 12 * 3_600_000;
 export default function Coach() { const [q] = useSearchParams(); return q.get('view') === 'about' ? <About /> : <Chat />; }
 
-const working = (tool: string | null) => (!tool ? t('חושב', 'Thinking') : /evidence/.test(tool) ? t('מחפש במאגר המחקרים', 'Searching the studies') : /food|meal|nutrition/.test(tool) ? t('בודק תזונה', 'Checking nutrition') : /^(?:log|edit|delete|swap|skip|start|adjust)/.test(tool) ? t('רושם', 'Recording') : /propose/.test(tool) ? t('מכין הצעה', 'Preparing a proposal') : t('בודק ביומן', 'Checking your log'));
+export const working = (tool: string | null) => (!tool ? t('חושב', 'Thinking') : /evidence/.test(tool) ? t('מחפש במאגר המחקרים', 'Searching the studies') : /food|meal|nutrition/.test(tool) ? t('בודק תזונה', 'Checking nutrition') : /^(?:log|edit|delete|swap|skip|start|adjust)/.test(tool) ? t('רושם', 'Recording') : /propose/.test(tool) ? t('מכין הצעה', 'Preparing a proposal') : t('בודק ביומן', 'Checking your log'));
+
+/** How much of the screen the on-screen keyboard covers, for whatever has to stay above it. */
+export function useKeyboard() {
+  useEffect(() => { const v = visualViewport; if (!v) return; const f = () => { const kb = Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`); document.documentElement.classList.toggle('typing-on', kb > 80); }; v.addEventListener('resize', f); v.addEventListener('scroll', f); return () => { v.removeEventListener('resize', f); v.removeEventListener('scroll', f); document.documentElement.classList.remove('typing-on'); document.documentElement.style.removeProperty('--kb'); }; }, []);
+}
 
 function Chat() {
   const app = useApp(); const { account, features, prefs } = app; const [q] = useSearchParams(); const nav = useNavigate(); const conversations = useAll('conversation'); const [blank] = useState<string>(uid); const [made, setMade] = useState<string | null>(null);
@@ -46,7 +51,7 @@ function Chat() {
   // Suggestions and cards load a moment after the answer. Opening details later must not move the page.
   const settle = useRef(0), body = useRef<HTMLElement>(null); useEffect(() => { settle.current = Date.now() + 900; }, [last?.id, conv, busy]);
   useEffect(() => { const e = body.current; if (!e) return; const o = new ResizeObserver(() => { if (near.current && Date.now() < settle.current && e.querySelector('.mine')) down(false); }); o.observe(e); return () => o.disconnect(); }, []);
-  useEffect(() => { const v = visualViewport; if (!v) return; const f = () => { const kb = Math.max(0, innerHeight - v.height - v.offsetTop); document.documentElement.style.setProperty('--kb', `${kb > 80 ? kb : 0}px`); document.documentElement.classList.toggle('typing-on', kb > 80); }; v.addEventListener('resize', f); v.addEventListener('scroll', f); return () => { v.removeEventListener('resize', f); v.removeEventListener('scroll', f); document.documentElement.classList.remove('typing-on'); document.documentElement.style.removeProperty('--kb'); }; }, []);
+  useKeyboard();
 
   const fresh = () => { stop.current?.abort(); setMade(uid()); setList(false); nav('/coach?new=1', { replace: true }); };
   const loading = all === undefined || conversations === undefined;
@@ -63,8 +68,8 @@ function Chat() {
   </main>;
 }
 /** "Thinking" appears only when an answer takes long enough to notice. */
-function Wait() { const [on, set] = useState(false); useEffect(() => { const x = setTimeout(() => set(true), 250); return () => clearTimeout(x); }, []); return on ? <p className="status">{working(null)}</p> : null; }
-function Details({ children }: { children: string }) { const [open, set] = useState(false); return <div className="more"><button className="quiet" aria-expanded={open} onClick={() => set(!open)}>{open ? t('פחות', 'Less') : t('פירוט', 'Details')}<ChevronDown size={15} aria-hidden /></button>{open && <div className="body"><Text>{children}</Text></div>}</div>; }
+export function Wait() { const [on, set] = useState(false); useEffect(() => { const x = setTimeout(() => set(true), 250); return () => clearTimeout(x); }, []); return on ? <p className="status">{working(null)}</p> : null; }
+export function Details({ children }: { children: string }) { const [open, set] = useState(false); return <div className="more"><button className="quiet" aria-expanded={open} onClick={() => set(!open)}>{open ? t('פחות', 'Less') : t('פירוט', 'Details')}<ChevronDown size={15} aria-hidden /></button>{open && <div className="body"><Text>{children}</Text></div>}</div>; }
 
 /** What fits this moment, under the last answer. */
 function Quick({ env, onPick }: { env: Env; onPick: (s: Suggestion) => void }) { const s = useLiveQuery(() => suggest(env), [env]); return s?.items.length ? <div className="opts soft" role="group" aria-label={t('הצעות', 'Suggestions')}>{s.items.slice(0, 3).map((x) => <button key={x.label} className="opt" onClick={() => onPick(x)}>{x.label}</button>)}</div> : null; }
@@ -75,7 +80,7 @@ function Hero({ env, onPick, aiOff }: { env: Env; onPick: (s: Suggestion) => voi
     {aiOff === 'consent' && <button className="quiet" onClick={() => nav('/settings/ai')}>{t('להפעיל AI לשאלות פתוחות', 'Turn on AI for open questions')}</button>}</section>;
 }
 
-function Composer({ busy, streaming, onSend, onStop, away, onDown, active }: { busy: boolean; streaming: boolean; onSend: (text: string, id: string) => void; onStop: () => void; away: boolean; onDown: () => void; active: boolean }) {
+export function Composer({ busy, streaming, onSend, onStop, away, onDown, active }: { busy: boolean; streaming: boolean; onSend: (text: string, id: string) => void; onStop: () => void; away: boolean; onDown: () => void; active: boolean }) {
   const [text, setText] = useState(''); const id = useRef<string>(uid()), box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { const e = box.current; if (e) { e.style.height = 'auto'; e.style.height = `${Math.min(e.scrollHeight, 132)}px`; } }, [text]);
   // The draft keeps its id until it is gone, so a double tap sends the same message once.

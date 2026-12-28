@@ -10,14 +10,16 @@ import { type Exposure, type SetRow, toDate } from '../../shared/engine/util';
 import type { Muscle, Profile } from '../../shared/model';
 import { all, byA, byB, db, get, getKv, patch, put, remove, setKv, setsOfSessions, withoutId, write } from './db';
 import { isTimed } from '../../shared/content/flags';
-import { startRest, stopRest } from './rest-timer';
-import { getUnits, stepOf } from './i18n';
+import { saveWithRest, stopRest } from './rest-timer';
+import { getUnits, stepOf, t } from './i18n';
 
 export const uid = () => crypto.randomUUID();
 export type Active = WithId<Session>;
 /** The exercise last in view, kept on this device only. */
 export interface Focus { session: string; item: string; at: number }
 export type Row = WithId<SetLog>;
+/** A load asked for before the next set. It fills the field and is used by the next set; nothing is logged by it. */
+export interface NextLoad { session: string; item: string; kg: number; at: number }
 
 export const activeSession = async (): Promise<Active | null> => (await byB('session', 'active')).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
 export const activeProgram = async () => (await all('program')).filter((p) => p.active).sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
@@ -63,8 +65,7 @@ export async function logSet(session: Active, item: SessionItem, ex: Pick<Librar
     kind: 'work', load: ex.load, repsMax: null, partials: 0, side: 'both', rir: null, failure: false, technique: null, rom: null, pain: null, painNote: '', certainty: 'exact', note: '',
     restTargetSec: rest?.target ?? null, restSec, restMeasured: restSec !== null && measured, ...s, sessionId: session.id, itemId: item.id, exerciseId: item.exerciseId, machineId: item.machineId, order: maxOrder(sets) + 1, at: now,
   };
-  await put('set', id, data); await setKv('setStart', null);
-  if (opts.autoRest) await startRest(opts.autoRest); else await stopRest();
+  await saveWithRest(async () => { await put('set', id, data); await setKv('setStart', null); await setKv('nextLoad', null); }, opts.autoRest || null);
   return { ...data, id };
 }
 export async function deleteSet(id: string) { const s = await get('set', id); if (!s) return null; await remove('set', id); return s; }
@@ -114,6 +115,17 @@ export async function saveProgram(id: string, change: Partial<Pick<Program, 'nam
     { type: 'program', id, data: { ...cur, ...change, revision: p.revision + 1 } },
   ]);
 }
+/** Carries a change made during a workout into the program, as a new revision. Returns the undo, or null when there was nothing to change. */
+async function intoProgram(session: Pick<Session, 'programId' | 'dayId'>, f: (items: ProgramItem[]) => ProgramItem[], reason: string) {
+  const p = session.programId ? await get('program', session.programId) : null; const day = p?.days.find((d) => d.id === session.dayId); if (!p || !day) return null;
+  const items = f(day.items); if (JSON.stringify(items) === JSON.stringify(day.items)) return null;
+  await saveProgram(p.id, { days: p.days.map((d) => (d.id === day.id ? { ...d, items } : d)) }, reason); return () => saveProgram(p.id, { days: p.days }, `undo:${reason}`);
+}
+export async function orderInProgram(sessionId: string) {
+  const s = await get('session', sessionId); if (!s) return null; const at = (id: string) => { const n = s.items.findIndex((i) => i.exerciseId === id || i.replacedFrom === id); return n < 0 ? Infinity : n; };
+  return intoProgram(s, (l) => l.map((x, i) => ({ x, i })).sort((a, b) => (at(a.x.exerciseId) === at(b.x.exerciseId) ? a.i - b.i : at(a.x.exerciseId) - at(b.x.exerciseId))).map((o) => o.x), t('סדר מהאימון', 'Order from a workout'));
+}
+export const swapInProgram = (session: Pick<Session, 'programId' | 'dayId'>, from: string, ex: LibraryExercise, profile: Profile) => intoProgram(session, (l) => { const n = l.findIndex((i) => i.exerciseId === from); return n < 0 ? l : l.map((i, k) => (k === n ? { ...newItem(ex, profile), id: i.id, sets: i.sets } : i)); }, t('הוחלף תרגיל', 'Exercise replaced'));
 export async function restoreRevision(programId: string, revId: string) { const r = await get('programRevision', revId); if (r) await saveProgram(programId, { name: r.name, kind: r.kind, days: r.days }, `restore:${r.revision}`); }
 export async function activateProgram(id: string) { const list = await all('program'); await write(list.filter((p) => p.active !== (p.id === id)).map((p) => ({ type: 'program' as const, id: p.id, data: { ...(withoutId(p) as Program), active: p.id === id } }))); }
 export async function addProgram(p: Program) { const id = uid(); await put('program', id, { ...p, active: false }); if (p.active) await activateProgram(id); return id; }

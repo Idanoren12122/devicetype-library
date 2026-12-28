@@ -11,7 +11,7 @@ import { byA, byB, get, getKv, patch, put, setKv } from '../lib/db';
 import { DEFAULT_PROFILE } from '../lib/app';
 import { fmtDate, fromUnit, getLang, getUnits, hm, t, tl, w } from '../lib/i18n';
 import { refreshInsights } from '../lib/insights';
-import { type Active, activeSession, addExercise, brief, deleteSet, editItems, finishWorkout, logSet, startWorkout, swapExercise, updateItem } from '../lib/training';
+import { type Active, type NextLoad, activeSession, addExercise, brief, deleteSet, editItems, finishWorkout, logSet, startWorkout, swapExercise, updateItem } from '../lib/training';
 import { answerAdvice, answerCompare, answerImprove, answerRecord, answerFeel, answerPrevious, answerReps, answerRest, answerSleep, answerStuck, answerToday, answerVolume, answerWarmup, answerWeek } from './answers';
 import { type Share, applyShares, portion, textMeal } from './food';
 import { atomic, getOp, lastOp, pendingKey, run, toggleOp } from './ops';
@@ -35,7 +35,7 @@ export type Cmd =
   | { do: 'sleep'; minutes: number; feel: boolean } | { do: 'feel'; level: 'good' | 'ok' | 'bad' }
   | { do: 'like'; exercise: string; like: boolean } | { do: 'reps'; min: number; max: number }
   | { do: 'undo'; op: string } | { do: 'ask'; q: Question; exercise: string } | { do: 'week'; slots: number }
-  | { do: 'part'; scan: string; shares: Share[] } | { do: 'body'; kg: number } | { do: 'none' };
+  | { do: 'part'; scan: string; shares: Share[] } | { do: 'body'; kg: number } | { do: 'next_load'; item: string; kg: number } | { do: 'none' };
 
 const lb = (kg: number) => fromUnit(kg);
 const pick = (items: SessionItem[], env: Env, cmd: (i: SessionItem) => Cmd): Option[] => items.slice(0, 5).map((i) => ({ label: exName(env.ex(i.exerciseId)), cmd: cmd(i) }));
@@ -114,7 +114,8 @@ async function onAsk(a: NonNullable<ReturnType<typeof parseAsk>>, text: string, 
     case 'week': return answerWeek(a.days, false, env);
     case 'missed': { const p = await planned(); return p ? { text: t(`אין צורך להשלים. התוכנית היא תור, והאימון הבא הוא עדיין ${localName(p.day.name, getLang())}.`, `Nothing to make up. The program is a queue, and ${localName(p.day.name, getLang())} is still next.`), ask: { need: 'choice', options: [{ label: t('להתחיל אותו', 'Start it'), cmd: { do: 'start', day: p.day.id } }, { label: t('נשארו לי יומיים השבוע', 'I have two days left this week'), cmd: { do: 'week', slots: 2 } }] } } : noWorkout(); }
     case 'compare_goals': return answerCompare(env);
-    case 'today_food': return answerToday(env);
+    case 'today_food': return answerToday(env, a.left);
+    case 'nudge': return onNudge(a, op, env);
     case 'portion': return portion(a.parts, text, op, env);
     case 'prefer': return onPrefer(a.ids, a.like, env);
     case 'prefer_reps': return { text: t(`לזכור ${a.min}–${a.max} חזרות כהעדפה שלך? זה משפיע על הצעות חדשות. התוכנית הקיימת לא משתנה.`, `Remember ${a.min}–${a.max} reps as your preference? It affects new suggestions; the current program stays as it is.`), ask: { need: 'choice', options: [{ label: t('לזכור', 'Remember'), cmd: { do: 'reps', min: a.min, max: a.max } }] } };
@@ -143,9 +144,20 @@ async function question(q: Question, a: { ids: string[]; muscles: Muscle[] }, en
 }
 const answer = (q: Question, id: string, env: Env): Promise<Reply> => ({ stuck: answerStuck, previous: answerPrevious, reps: answerReps, advice: answerAdvice, rest: answerRest, warmup: answerWarmup, record: answerRecord })[q](id, env);
 
+/** "תעלה את המשקל בחמישה קילו": sets the load of the next set. The program and what was logged stay as they are. */
+async function onNudge(a: { by: number | null; to: number | null; lb: boolean }, op: string, env: Env): Promise<Reply> {
+  const l = await live(); if (!l) return noWorkout(); const item = currentItem(l); if (!item) return { text: t('כל התרגילים הושלמו.', 'All exercises are done.') };
+  const kg = (n: number) => (a.lb || getUnits() === 'lb' ? lb(n) : n); const waiting = await getKv<NextLoad>('nextLoad'); const last = l.sets.filter((s) => s.itemId === item.id && s.kind === 'work' && s.weight !== null).at(-1);
+  const now = waiting?.item === item.id ? waiting.kg : last?.weight ?? (await expected(l.session, item, env)); if (a.to === null && now === null) return { text: t('עוד אין משקל לתרגיל הזה, אז אין ממה להעלות. אפשר לכתוב למשל ״60 ל־8״.', 'There is no load for this exercise yet to change. Try “60 for 8”.') };
+  const next = a.to !== null ? kg(a.to) : Math.round((now! + kg(a.by!)) * 100) / 100; if (next <= 0) return { text: t(`המשקל עכשיו ${w(now!)}, אז אי אפשר להוריד כל כך הרבה.`, `The load is ${w(now!)} now, so it can’t go down that far.`) };
+  const r = await exec({ do: 'next_load', item: item.id, kg: next }, op, env); const jump = now ? (next - now) / now : 0;
+  return { ...r, ...(jump > 0.1 ? { details: t(`זו עלייה של ${Math.round(jump * 100)}%. אם החזרות יורדות מתחת לטווח, אפשר לחזור למשקל הקודם.`, `That is ${Math.round(jump * 100)}% more. If the reps drop below the range, go back to the previous load.`) } : {}), ...(now !== null ? { ask: { need: 'choice' as const, options: [{ label: t(`להחזיר ל־${w(now)}`, `Back to ${w(now)}`), cmd: { do: 'next_load' as const, item: item.id, kg: now } }] } } : {}) };
+}
+
 /* ---------------------------------------------------------------- logging */
-async function onLog(i: Log, op: string, env: Env): Promise<Reply> {
+async function onLog(said: Log, op: string, env: Env): Promise<Reply> {
   const l = await live(); const done = await getOp(op); if (done) return { text: t(`כבר נרשם: ${done.label}.`, `Already logged: ${done.label}.`), chips: [chip('op', op, done.label)] };
+  const set = await getKv<NextLoad>('nextLoad'); const i: Log = l && set && said.weight === null && !said.warmup && !said.exercise && !said.ambiguous.length && !said.muscles.length && currentItem(l)?.id === set.item ? { ...said, weight: set.kg } : said;
   const cmd = (item: SessionItem | null, exercise: string | null): Extract<Cmd, { do: 'log' }> => ({ do: 'log', log: i, item: item?.id ?? null, exercise: item?.exerciseId ?? exercise });
   const named = i.exercise || i.ambiguous.length || i.muscles.length; const ids = i.exercise ? [i.exercise] : i.ambiguous;
   if (!l) {
@@ -359,6 +371,7 @@ export async function exec(c: Cmd, op: string, env: Env): Promise<Reply> {
   const saved = (text: string, label: string, more: Partial<Reply> = {}): Reply => ({ text, chips: [chip('op', op, label)], ...more });
   switch (c.do) {
     case 'none': return { text: t('בסדר.', 'OK.') };
+    case 'next_load': { const l = await live(); const item = l?.session.items.find((x) => x.id === c.item); if (!l || !item) return noWorkout(); await setKv('nextLoad', { session: l.session.id, item: item.id, kg: c.kg, at: Date.now() } satisfies NextLoad); return { text: t(`הסט הבא ב${exName(env.ex(item.exerciseId))}: ${w(c.kg)}. עוד לא נרשם סט.`, `Next set of ${exName(env.ex(item.exerciseId))}: ${w(c.kg)}. Nothing is logged yet.`) }; }
     case 'log': { if (!c.exercise) return which(t('באיזה תרגיל?', 'Which exercise?'), await suggestions(env, (id) => ({ ...c, exercise: id })), c); if (!c.log.sets.length) return { text: t('כמה חזרות?', 'How many reps?') }; return doLog(c, op, env); }
     case 'weight': {
       const l = await live(); const rows = l?.sets.filter((s) => s.itemId === c.item && s.weight === null) ?? []; if (!rows.length) return { text: t('אין סט שחסר לו משקל.', 'No set is missing its load.') };

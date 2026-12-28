@@ -1,5 +1,6 @@
 import type { LibraryExercise, Muscle, Principles, Profile, ProgramDay, ProgramItem } from '../../shared/model';
 import { prescribe } from '../../shared/engine/defaults';
+import { orderDay } from '../../shared/engine/order';
 import { itemMinutes, usable } from '../../shared/engine/planner';
 
 export interface WeekInput {
@@ -44,7 +45,7 @@ export function planWeek(i: WeekInput): WeekPlan {
     }
     for (const m of here) times.set(m, times.get(m)! + 1);
     items.sort((a, b) => Number(ex.get(b.exerciseId)!.compound) - Number(ex.get(a.exerciseId)!.compound));
-    if (items.length) sessions.push(view(items, null));
+    if (items.length) sessions.push(view(orderDay(items, (x) => ex.get(x.exerciseId)!, { priority: new Set(i.profile.priorityMuscles), compoundFirst: i.profile.principles.compoundFirst ?? i.catalog?.compoundFirst ?? true }), null));
   }
   return finish(sessions, false);
 }
