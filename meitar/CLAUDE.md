@@ -20,3 +20,13 @@ Local-first fitness PWA. Read `docs/ARCHITECTURE.md` before touching sync, auth 
 - CSP forbids `<style>` tags, inline scripts and third-party hosts. React `style={}` is fine.
 - Touch targets ≥ 44 px, inputs ≥ 16 px, no horizontal page scroll at 320 px, colour never the only signal.
 - This repo is public: no personal data, no names of real users, no secrets, no real user numbers in fixtures.
+
+## Working economically
+- Search first, read only the lines needed, never re-read an unchanged file. Limit output at the source (`| tail`, `| grep -E "FAIL|passed"`), but on a failure read the full error.
+- Send independent calls together. Edit instead of rewriting. State conclusions, do not paste results back.
+- Strongest model: load, nutrition, sync, auth and AI rules, and reviews. Cheaper model: lookups, summaries, mechanical edits. A subagent only when its reading would flood the main context; one reviewer at a time.
+- Checks: `scripts/check.sh` (types, lint, unit) or `scripts/check.sh all`. One line each, real errors on failure, full logs in a file.
+- Many files, one fact: the `reader` agent (cheap model).
+- Test in rings: the touched file, then the unit suite, then the browser suite once per milestone. Never skip the last ring before saying "done".
+- Progress lives in `docs/PROGRESS.md`. Commit and push at every green milestone, because a usage limit can stop work at any moment.
+- Budget check in cloud sessions: `get_session` returns `rate_limit_info` (status and reset time) and an estimated cost, but no remaining percentage. When the status is not `allowed`: commit, push, start no agent.

@@ -111,6 +111,32 @@ Verdict: stay on Cloudflare. No idle pause, unlimited static traffic, and the ow
 - **USDA FDC** ([guide](https://fdc.nal.usda.gov/api-guide/)) [V]: public domain (CC0), credit requested. 1,000 requests/hour per IP, then blocked for an hour; `DEMO_KEY` is 30/hour and 50/day, so use our own key server-side.
 - Search order: own foods and recents → Israeli DB offline → OFF for barcodes → USDA. Always show the source and make values editable: wrong data is the top food complaint.
 
+## 7. Charts, motion and exercise data
+
+Versions, licences and unpacked sizes from the npm registry, 27 Dec 2026. Unpacked size is not what a visitor downloads.
+
+| Option | Licence, size | Verdict |
+|---|---|---|
+| Recharts 3.11 | MIT, 9.0 MB | Quick to start; heavy, and right-to-left axes and gaps need overrides |
+| Chart.js 4.6 | MIT, 6.7 MB | Canvas: text is invisible to screen readers without a second version |
+| uPlot 1.6 | MIT, 0.5 MB | Fast; canvas too |
+| **Own SVG (chosen)** | – | Few chart types, full control of gaps, estimates, direction and text summaries |
+| Motion 15 | MIT, 1.1 MB | Not needed: CSS covers the app, GSAP runs only on the opening page |
+| Exercise pictures | see section 2 | Rights unclear or restricted, so drawings are our own |
+
+## 8. Development tools examined
+
+Read as text only; none was installed or run.
+
+| Tool | Finding | Decision |
+|---|---|---|
+| Design, testing, review and API skills in the session | Available | Used for charts, debugging, reviews and the AI integration |
+| [nutritional-specialist](https://github.com/ailabs-393/ai-labs-claude-skills), [USDA MCP](https://github.com/seraphinerenard/usda-fdc-mcp), [Open Food Facts MCP](https://github.com/AiAgentKarl/openfoodfacts-mcp-server) | Named in the brief, not reviewed. They would serve a developer's assistant, not people using the deployed app | The server calls both food databases directly |
+| [OmniRoute](https://github.com/diegosouzapw/OmniRoute) | Self-hosted router; no instance or key was reachable from the development environment, so image support, speed and privacy could not be tried | Not used. A local router could not serve friends anyway |
+| [claude-token-skills](https://github.com/faizanOckto/claude-token-skills) | MIT, two text files, no code | Useful habits summarised in `CLAUDE.md`; most overlap with existing ones |
+| [rtk](https://github.com/rtk-ai/rtk) | Apache-2.0. Shortens command output, telemetry off by default, exit codes kept according to its README. Needs a downloaded binary and a global hook that rewrites every shell command | Not added: commands here are already trimmed, and hidden test output is a risk |
+| [context-mode](https://github.com/mksglu/context-mode) | Elastic License 2.0. Hooks around every tool call, local index. Needs Node 24.15; this environment has 22 | Not added |
+
 ## Top 15 decisions for Meitar
 
 1. **One tap logs an unchanged set**, prefilled from last time: it is the action repeated 25 times per workout.

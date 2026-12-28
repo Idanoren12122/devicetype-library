@@ -115,3 +115,14 @@ Code: `src/shared/engine/nutrition.ts`. In force from 2026-12-27. Any change to 
 - Sleep target: 7–9 h adults, 8–10 h teenagers (`hirshkowitz-2015-sleep-duration`). One short night adds context but never changes load by itself; several in a row may suggest a shorter session (`craven-2022-sleep-loss`, `knowles-2018-sleep-strength`). `lamon-2021-sleep-mps` tested a full night awake: do not cite it for ordinary short nights.
 - Readiness uses self-report first (`saw-2016-self-report`). Wearable sleep and calories are estimates and never drive targets alone (`doherty-2024-wearables`). Soreness is information, not a growth score (`damas-2016-damage`).
 - **Minimum observations (J, statistical caution)**: sleep–performance association ≥14 workouts with sleep data, both short and long nights present, and a rank correlation beyond its ~95% threshold; learned rest ≥12 comparable set pairs; weight trend ≥14 days; body-composition change ≥2 measurements on the same device under the same conditions, ≥4 weeks apart (`tinsley-2022-body-composition`). Below the minimum, show the count and "too early to say". Above it, say "association", never "because".
+
+## Load and trend rules in code
+All thresholds here are **J**: cautious choices, not findings.
+- **Increase** only when every planned set beats the top of the range on the same, verified load with good technique and full range. Extra sets beyond the plan never cancel it.
+- **Coarse jump**: when the smallest step is large for the load, the target rises (at most 13 reps) until the estimate says the new load still allows the bottom of the range.
+- **No lighter load exists**: hold, with fewer reps or an easier variation. A cut never rounds down to an empty bar.
+- **Units**: people who use pounds get pound steps; storage stays in kg.
+- **One trend verdict everywhere**: the last 90 days on the machine in use now, at least 4 sessions over 14 days. Up or down needs a slope of two standard errors and a change worth one rep (about 2.5% of estimated max). A plateau also needs 5 sessions over 21 days.
+- **Beginners** start with stable exercises; heavy hinges and free squats come later unless marked as favourites. The split can be chosen; "automatic" follows days and experience.
+- **"What the log has taught us"**: exercises need 3 with a verdict; a muscle needs 2 exercises; suitable volume needs 12 four-week blocks, each compared with its own exercise's average; a program change needs three weeks after it and two shared exercises; sleep and food need 14 workouts, a real spread between low and high days, and a rank correlation past its ~95% threshold. Food counts only days marked complete. All are associations and change nothing by themselves.
+- **Movement drawings** are generic and original. No coach has reviewed them.

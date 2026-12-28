@@ -107,6 +107,14 @@ Deleting a share or an invitation takes effect with the next request: 404, or `v
 
 A catalog template's `version` rises by one when its program changes and at no other time; the client's number is ignored.
 
+## Movement drawings and wide screens
+
+`shared/content/demos.ts` describes each movement as poses of one jointed figure plus a generic machine; `ui/Demo.tsx` draws and animates it as SVG. All 108 built-in exercises have one, custom exercises only when pattern and equipment match. The code is original, about 25 KB compressed, loaded on demand and stored for offline use. Reduced motion shows still positions.
+
+`Page wide` puts a screen in two columns from 1100 px, the first one sticky. Below that the same markup is one column in reading order.
+
+**Nested writes.** `write()` tells listeners only when the outermost Dexie transaction has completed. An inner one reports completion before the data can be read.
+
 ## Data ownership, retention and backup
 
 **Photos.** Progress photos never leave the device: no endpoint accepts them. A meal photo is sent only when a reading is requested, passes through the Worker's memory to the AI provider, and is not stored, cached or logged here. The app keeps photos in IndexedDB, so they are only as safe as the device and the exported backup.

@@ -12,6 +12,7 @@ Prices were read on the linked official pages on **2026-12-27**, in US dollars w
 
 - The app is complete without AI, so $0 is a real option.
 - `AI_MONTHLY_BUDGET_USD` is **10** for the whole server. With the configured model that covers one or two people with the usage below, not ten. When it is reached, AI pauses until the next month (UTC) and the rest keeps working.
+- One person may use at most `AI_USER_SHARE_PERCENT` (40) of that budget; the server's owner has no share limit. Cost is booked before a call, with input at the 1.25× cache-write price, and corrected afterwards, so parallel calls cannot pass the ceiling. Set a limit at Anthropic too.
 - The cheaper model has not been compared on real meal photos. Do that before switching: `SCAN_MODEL` changes photo readings only, `COACH_MODEL` the rest.
 
 ## AI

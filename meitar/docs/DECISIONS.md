@@ -27,3 +27,11 @@ The rules engine and data model are plain TypeScript with no browser dependency,
 **8. Volume is shown as direct and indirect.** A single blended number hides an assumption.
 
 **9. A 3D opening page, a flat app.** The opening page may impress; the app must be quick with one hand. Three.js, GSAP and Lenis are therefore loaded only on the opening page. Three.js and Lenis are MIT; GSAP uses its own no-charge licence, which allows commercial use but is not open source. Notices ship in `public/licenses.txt`.
+
+**10. Own movement drawings.** Free picture sets have unclear or restricted rights (`RESEARCH.md`), and a missing demonstration leaves beginners stuck. One jointed figure in code covers every exercise, works offline and matches the design. The price: it is schematic, and says so.
+
+**11. Own charts.** See the comparison in `RESEARCH.md` section 7. Gaps, estimated points, right-to-left dates and text summaries mattered more than a wide choice of chart types.
+
+**12. Personal history enters through a private file.** Only a signed-in admin can import it, after a preview, and repeating it adds nothing. It is never part of the code or of what friends receive.
+
+**13. No token-saving hooks in the project.** `rtk` and `context-mode` were read, not run (`RESEARCH.md` section 8). Their useful habits are in `CLAUDE.md`.
