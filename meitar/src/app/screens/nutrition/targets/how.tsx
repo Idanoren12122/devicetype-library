@@ -31,11 +31,13 @@ export function How({ open, onClose, c, p, hide }: { open: boolean; onClose: () 
     {!hide && c.options.some((o) => o.available) && <div className="stack-s">
       <h3>{t('חלבון יומי', 'Daily protein')}</h3>
       <p className="sub">{t('טווח משוער לפי המטרות ואימוני הכוח שדווחו. היעד בפועל מתחשב גם בחלוקת האנרגיה.', 'Planning range based on goals and reported lifting. The actual target also accounts for available energy.')}</p>
-      {ref < c.weight.kg && <p className="sub">{t('משקל הייחוס הוגבל לפי BMI של 27.5. ההערכה עלולה להיות נמוכה אצל אנשים שריריים.', 'Reference weight capped at BMI 27.5. This may underestimate needs for muscular people.')}</p>}
+      {c.options.some((o) => o.proteinInfo?.older) && <p className="sub">{t('מגיל 65 יש חשיבות לשימור שריר. הגיל לבדו אינו מעלה את יעד החלבון.', 'From age 65, preserving muscle matters. Age alone does not raise the protein target.')}</p>}
+      {c.options.some((o) => o.available && o.proteinInfo?.mild) && <p className="sub">{t('בגירעון מתון נבחר יעד מתון יותר בתוך הטווח.', 'A smaller deficit uses a lower target within the range.')}</p>}
+      {c.options.some((o) => o.proteinInfo?.adjusted) ? <p className="sub">{t('מסת הגוף הרזה במדידת DXA עדכנית גבוהה ממשקל הייחוס לפי BMI ולכן שימשה לחישוב החלבון.', 'Recent DXA lean mass exceeds the BMI reference and was used for protein.')}</p> : ref < c.weight.kg && <p className="sub">{t('משקל הייחוס הוגבל לפי BMI של 27.5. ההערכה עלולה להיות נמוכה אצל אנשים שריריים.', 'Reference weight capped at BMI 27.5. This may underestimate needs for muscular people.')}</p>}
       {c.options.filter((o) => o.available).map((o) => {
         const plan = proteinPlan({ ...p, bodyGoal: o.goal });
         const label = o.goal === 'lose' ? t('חיטוב', 'Loss') : o.goal === 'gain' ? t('מסה', 'Gain') : t('תחזוקה', 'Maintenance');
-        return <p key={o.goal}>{label} · <Num>{Math.round(ref * plan.low)}–{Math.round(ref * plan.high)}</Num> {t('גרם, יעד', 'g, target')} <Num>{o.target.macros.protein}</Num></p>;
+        return <p key={o.goal}>{label} · <Num>{o.proteinInfo?.low ?? Math.round(ref * plan.low)}–{o.proteinInfo?.high ?? Math.round(ref * plan.high)}</Num> {t('גרם, יעד', 'g, target')} <Num>{o.target.macros.protein}</Num></p>;
       })}
     </div>}
     <SourceList ids={[...ENERGY_REFS, ...merged]} />
