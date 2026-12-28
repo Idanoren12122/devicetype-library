@@ -46,7 +46,7 @@ export function story({ weeks = 26, prefsOver = {}, extraPerSession = 0 }: { wee
 export async function seed(page: Page, rows: SeedRow[], path = '/progress') {
   await page.goto('/settings/data'); await page.waitForFunction(async () => (await indexedDB.databases()).some((d) => d.name === 'meitar-guest'));
   await page.evaluate((rows) => new Promise<void>((ok, no) => {
-    const s = (v: unknown) => (typeof v === 'string' ? v : ''); const K: Record<string, [string, string]> = { set: ['exerciseId', 'sessionId'], session: ['date', 'status'], machine: ['exerciseId', ''], exerciseNote: ['exerciseId', ''], nutritionTarget: ['from', ''], recommendation: ['key', 'status'], food: ['barcode', ''] };
+    const s = (v: unknown) => (typeof v === 'string' ? v : ''); const K: Record<string, [string, string]> = { set: ['exerciseId', 'sessionId'], session: ['date', 'status'], machine: ['exerciseId', ''], exerciseNote: ['exerciseId', ''], nutritionTarget: ['from', ''], recommendation: ['key', 'status'], food: ['barcode', ''], message: ['conversationId', ''] };
     const q = indexedDB.open('meitar-guest'); q.onerror = () => no(q.error); q.onsuccess = () => { const tx = q.result.transaction('rec', 'readwrite'); const st = tx.objectStore('rec'); for (const r of rows) { const [a, b] = K[r.type] ?? ['date', '']; st.put({ ...r, hlc: '1700000000000-0000-aaaaaaaa', deleted: 0, dirty: 1, a: s(r.data[a]), b: b ? s(r.data[b]) : '' }); } tx.oncomplete = () => { q.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
   }), rows); await page.goto(path);
 }

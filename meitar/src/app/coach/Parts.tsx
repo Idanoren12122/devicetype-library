@@ -16,8 +16,8 @@ import { getOp, toggleOp } from './ops';
 import type { Env } from './state';
 
 const EditSet = lazy(() => import('../screens/Workout').then((m) => ({ default: m.EditSet })));
-/** Numbers and ranges keep their direction inside Hebrew. */
-const NUMS = /([+−-]?\d(?:[\d.,:]*\d)?(?:\s?[–×/]\s?\d(?:[\d.,:]*\d)?)*%?)/g;
+/** Numbers and ranges keep their direction inside Hebrew. The hyphen of a prefix ("ב-35") is not a minus. */
+const NUMS = /((?:(?<!\p{L})[+−-])?\d(?:[\d.,:]*\d)?(?:\s?[–×/]\s?\d(?:[\d.,:]*\d)?)*%?)/gu;
 const inline = (s: string): ReactNode => s.split(/\*\*(.+?)\*\*/g).map((x, i) => { const y = x.split(NUMS).map((p, k) => (k % 2 ? <bdi key={k} dir="ltr" className="n">{p}</bdi> : p)); return i % 2 ? <strong key={i}>{y}</strong> : <Fragment key={i}>{y}</Fragment>; });
 export const Text = ({ children }: { children: string }) => <>{children.split('\n').map((l, i) => (l ? <p key={i} dir="auto" className={/^(?:•|\d+\.) /.test(l) ? 'li' : undefined}>{inline(l)}</p> : null))}</>;
 

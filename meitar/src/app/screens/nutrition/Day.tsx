@@ -7,7 +7,7 @@ import { activeTarget, mealTotal, sum, sumMicros } from '../../../shared/engine/
 import { addDays, fromDate } from '../../../shared/engine/util';
 import { macroMissing } from '../../../shared/food/calc';
 import { useApp } from '../../lib/app';
-import { all, byA, remove } from '../../lib/db';
+import { all, byA, put, remove, withoutId } from '../../lib/db';
 import { ago, fmtDate, getLang, num, t, tl } from '../../lib/i18n';
 import { SLOT } from '../../lib/names';
 import { photoDrafts } from '../../lib/scan';
@@ -33,7 +33,7 @@ export default function Day() {
   const title = date === today ? t('היום', 'Today') : date === addDays(today, -1) ? t('אתמול', 'Yesterday') : date === addDays(today, 1) ? t('מחר', 'Tomorrow') : fmtDate(date, { weekday: 'long' });
   useEffect(() => { document.title = `${t('תזונה', 'Food')} · ${'Form'}`; scrollTo(0, 0); }, []);
   const go = (x: string) => setQ(x === today ? {} : { d: x }, { replace: true }); const He = getLang() === 'he'; const Prev = He ? ChevronRight : ChevronLeft, Next = He ? ChevronLeft : ChevronRight;
-  const head = <header><div className="n-date"><button onClick={() => { const i = picker.current; if (!i) return; try { i.showPicker(); } catch { i.focus(); } }}><h1>{title}</h1><span className="sub">{fmtDate(date, { day: 'numeric', month: 'long', ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) })}</span></button><input ref={picker} type="date" className="n-picker" tabIndex={-1} aria-label={t('בחירת תאריך', 'Choose a date')} value={date} max={addDays(today, 7)} onChange={(e) => e.target.value && go(e.target.value)} /></div>
+  const head = <header><div className="n-date"><h1><button onClick={() => { const i = picker.current; if (!i) return; try { i.showPicker(); } catch { i.focus(); } }}><span>{title}</span> <span className="sub">{fmtDate(date, { day: 'numeric', month: 'long', ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) })}</span><span className="sr">, {t('בחירת תאריך', 'choose a date')}</span></button></h1><input ref={picker} type="date" className="n-picker" tabIndex={-1} aria-label={t('בחירת תאריך', 'Choose a date')} value={date} max={addDays(today, 7)} onChange={(e) => e.target.value && go(e.target.value)} /></div>
     <div className="row" style={{ gap: 0 }}><button className="icon-btn" aria-label={t('יום קודם', 'Previous day')} onClick={() => go(addDays(date, -1))}><Prev size={24} /></button><button className="icon-btn" aria-label={t('יום הבא', 'Next day')} disabled={date >= addDays(today, 7)} onClick={() => go(addDays(date, 1))}><Next size={24} /></button></div></header>;
   if (!d) return <main className="page" aria-busy="true">{head}</main>;
 
@@ -45,7 +45,7 @@ export default function Day() {
     <section className="card n-hero" aria-label={t('סיכום היום', 'Day summary')}>
       <div className="n-top">{!hide && big(t('אנרגיה', 'Energy'), eaten.kcal, T?.kcal, t('קק״ל', 'kcal'), false)}{big(t('חלבון', 'Protein'), eaten.protein, T?.protein, t('ג׳', 'g'), vague('protein'))}</div>
       <div className="n-rest">
-        {([[t('פחמימות', 'Carbs'), eaten.carbs, T?.carbs, vague('carbs')], [t('שומן', 'Fat'), eaten.fat, T?.fat, vague('fat')], [t('סיבים', 'Fibre'), fib.known ? fib.total : null, T?.fiber, fib.known > 0 && fib.known < fib.of]] as [string, number | null, number | null | undefined, boolean][]).map(([k, v, of, part]) => <div key={k}><span className="cap">{k}</span><span className="b"><Num>{v === null ? '–' : `${part ? '≥' : ''}${num(v)}`}</Num>{of ? <small> / {num(of)}</small> : v !== null && <small> {t('ג׳', 'g')}</small>}</span>{of ? <Bar v={v ?? 0} of={of} /> : null}</div>)}
+        {([[t('פחמימות', 'Carbs'), eaten.carbs, T?.carbs, vague('carbs')], [t('שומן', 'Fat'), eaten.fat, T?.fat, vague('fat')], [t('סיבים', 'Fibre'), fib.known ? fib.total : null, T?.fiber, fib.known > 0 && fib.known < fib.of]] as [string, number | null, number | null | undefined, boolean][]).map(([k, v, of, part]) => <div key={k}><span className="cap">{k}</span><span className="b"><bdi dir="ltr"><span className="num">{v === null ? '–' : `${part ? '≥' : ''}${num(v)}`}</span>{of ? <small> / {num(of)}</small> : null}</bdi>{!of && v !== null && <small> {t('ג׳', 'g')}</small>}</span>{of ? <Bar v={v ?? 0} of={of} /> : null}</div>)}
       </div>
       <div className="row between n-foot"><button className="link" onClick={() => setValues(true)}>{t('כל הערכים', 'All values')}</button>{!target && (profile?.bodyGoal !== 'track' ? <Link className="link" to="/nutrition/targets">{t('לקבוע יעד', 'Set a target')}</Link> : null)}</div>
     </section>
@@ -62,7 +62,7 @@ export default function Day() {
         {l.flatMap((m) => m.items.map((i, index) => <button key={`${m.id}-${index}`} onClick={() => setEdit({ meal: m.id, index, item: i, slot: s })}><ItemLine i={i} /><Main m={i.macros} className="sub" /></button>))}</div>; })}</div>
     </Section>
 
-    <Section title={t('מים', 'Water')}><div className="n-water"><div className="row between"><button className="n-huge" onClick={() => setWater(true)} aria-label={t(`${num(ml_)} מ״ל, פירוט`, `${num(ml_)} ml, details`)}><Num>{num(ml_)}</Num><small> {target ? `/ ${num(target.waterMl)} ` : ''}{t('מ״ל', 'ml')}</small></button><div className="row"><button className="btn small" aria-label={t('הוספת 250 מ״ל', 'Add 250 ml')} onClick={() => void drink(250)}>+<Num>250</Num></button><button className="btn small" aria-label={t('הוספת 500 מ״ל', 'Add 500 ml')} onClick={() => void drink(500)}>+<Num>500</Num></button></div></div>{target && <Bar v={ml_} of={target.waterMl} />}</div></Section>
+    <Section title={t('מים', 'Water')}><div className="n-water"><div className="row between"><button className="n-huge" onClick={() => setWater(true)}><bdi dir="ltr"><span className="num">{num(ml_)}</span>{target && <small> / {num(target.waterMl)}</small>}</bdi><small> {t('מ״ל', 'ml')}</small><span className="sr">, {t('פירוט', 'details')}</span></button><div className="row"><button className="btn small" aria-label={t('הוספת 250 מ״ל', 'Add 250 ml')} onClick={() => void drink(250)}><Num>+250</Num></button><button className="btn small" aria-label={t('הוספת 500 מ״ל', 'Add 500 ml')} onClick={() => void drink(500)}><Num>+500</Num></button></div></div>{target && <Bar v={ml_} of={target.waterMl} />}</div></Section>
 
     {d.sup.length > 0 && <Section title={t('תוספים', 'Supplements')} action={<button className="link" onClick={() => setPills(true)}>{t('עריכה', 'Edit')}</button>}><div className="list">{d.sup.map((s) => { const on = d.took.has(s.id); return <button key={s.id} role="checkbox" aria-checked={on} onClick={() => void tick(s.id, date, !on)}><span className={`n-tick${on ? ' on' : ''}`} aria-hidden>{on && <Check size={16} />}</span><span className="grow">{s.name}{s.dose && <span className="cap"> · {s.dose}</span>}</span></button>; })}</div></Section>}
 
@@ -75,7 +75,7 @@ export default function Day() {
     <SupplementsSheet open={pills} onClose={() => setPills(false)} />
     <SlotSheet slot={menu} date={date} meals={menu ? bySlot(menu) : []} onClose={() => setMenu(null)} />
     <Sheet open={water} onClose={() => setWater(false)} title={t('מים', 'Water')}><div className="row"><NumInput className="input" aria-label={t('כמות במ״ל', 'Amount in ml')} value={ml} onChange={setMl} max={5000} /><button className="btn primary" disabled={!ml} onClick={() => { if (ml) void drink(ml); setWater(false); }}>{t('הוספה', 'Add')}</button></div>
-      {d.water.length > 0 && <div className="list">{d.water.map((w) => <div key={w.id}><span className="grow num">{num(w.ml)} {t('מ״ל', 'ml')}</span><button className="icon-btn" aria-label={t('מחיקה', 'Delete')} onClick={() => void remove('water', w.id)}><Trash2 size={18} /></button></div>)}</div>}</Sheet>
+      {d.water.length > 0 && <div className="list">{d.water.map((w) => <div key={w.id}><span className="grow num">{num(w.ml)} {t('מ״ל', 'ml')}</span><button className="icon-btn" aria-label={t(`מחיקת ${num(w.ml)} מ״ל`, `Delete ${num(w.ml)} ml`)} onClick={() => void remove('water', w.id).then(() => toast(t('נמחק', 'Deleted'), () => put('water', w.id, withoutId(w))))}><Trash2 size={18} /></button></div>)}</div>}</Sheet>
   </main>;
 }
 

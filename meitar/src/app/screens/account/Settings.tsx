@@ -5,6 +5,7 @@ import { getLang, t, tl } from '../../lib/i18n';
 import { useSync } from '../../lib/hooks';
 import { EXP, GOAL } from '../../lib/names';
 import { Forward, Page, Section } from '../../ui/kit';
+import { iso } from '../../ui/bidi';
 import { Announcement } from './Announcement';
 import { SyncWord } from './SyncWord';
 import './account.css';
@@ -21,14 +22,14 @@ function Index() {
     <Section title={t('האימון שלי', 'My training')}><div className="list">
       <Item to="/settings/profile" label={t('פרטים אישיים', 'Personal details')} value={p?.name} />
       <Item to="/settings/goals" label={t('מטרות', 'Goals')} value={p?.goals.slice(0, 2).map((g) => tl(GOAL[g])).join(', ')} />
-      <Item to="/settings/schedule" label={t('ניסיון ולוח זמנים', 'Experience and schedule')} value={p && t(`${p.daysPerWeek} בשבוע · ${tl(EXP[p.experience])}`, `${p.daysPerWeek} a week · ${tl(EXP[p.experience])}`)} />
+      <Item to="/settings/schedule" label={t('ניסיון ולוח זמנים', 'Experience and schedule')} value={p && iso(t(`${p.daysPerWeek} בשבוע · ${tl(EXP[p.experience])}`, `${p.daysPerWeek} a week · ${tl(EXP[p.experience])}`))} />
       <Item to="/settings/equipment" label={t('ציוד וחדרי כושר', 'Equipment and gyms')} value={p?.equipment.length} />
       <Item to="/settings/limitations" label={t('מגבלות', 'Limitations')} value={p?.limitations.length || t('אין', 'None')} />
       <Item to="/settings/exercises" label={t('תרגילים אהובים ולא רצויים', 'Favourites and dislikes')} value={(p?.favorites.length ?? 0) + (p?.dislikes.length ?? 0) || undefined} />
       <Item to="/settings/principles" label={t('עקרונות האימון', 'Training principles')} value={personal ? t(`${personal} אישיים`, `${personal} personal`) : t('לפי המטרה', 'By goal')} />
     </div></Section>
     <Section title={t('האפליקציה', 'App')}><div className="list">
-      <Item to="/settings/app" label={t('שפה, יחידות ומראה', 'Language, units and look')} value={`${getLang() === 'he' ? 'עברית' : 'English'} · ${prefs.units === 'kg' ? t('ק״ג', 'kg') : 'lb'}`} />
+      <Item to="/settings/app" label={t('שפה, מסך הבית וטיימר', 'Language, home screen and timer')} value={`${getLang() === 'he' ? 'עברית' : 'English'} · ${prefs.units === 'kg' ? t('ק״ג', 'kg') : 'lb'}`} />
       <Item to="/settings/notifications" label={t('התראות', 'Notifications')} value={on ? on : t('כבויות', 'Off')} />
       <Item to="/settings/install" label={t('התקנה במסך הבית', 'Add to Home Screen')} />
     </div></Section>

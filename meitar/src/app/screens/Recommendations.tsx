@@ -3,11 +3,14 @@ import { Link } from 'react-router';
 import type { NutritionTarget, Program, Recommendation, WithId } from '../../shared/model';
 import { get, patch, put, remove, withoutId } from '../lib/db';
 import { useAll, useApp } from '../lib/app';
-import { fmtDate, inUnits, t, tl } from '../lib/i18n';
+import { fmtDate, inUnits, t, tl as plain } from '../lib/i18n';
+import { iso } from '../ui/bidi';
 import { CERT } from '../lib/names';
 import { useSources } from '../lib/science';
 import { saveProgram } from '../lib/training';
 import { Page, Section, Sheet, toast } from '../ui/kit';
+/** Written sentences with ranges in them (“8–12”) keep their order in Hebrew. */
+const tl = (x: Parameters<typeof plain>[0]) => iso(plain(x));
 
 export function SourceList({ ids }: { ids: string[] }) {
   const all = useSources() ?? []; const list = ids.flatMap((id) => { const s = all.find((x) => x.id === id); return s ? [s] : []; }); if (!list.length) return null;

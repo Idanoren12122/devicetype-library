@@ -52,7 +52,7 @@ export function Goals({ c, active, pick, hide, onChoose }: { c: Comparison; pick
   return <div className="tg-wrap"><div className="tg">{c.options.map((o) => {
     const on = active?.mode === 'auto' && active.goal === o.goal; const x = on ? active : o.target; const pace = Math.abs(o.weeklyKg);
     return <article key={o.goal} className={`tg-col${on ? ' on' : ''}`} aria-label={GOAL_NAME(o.goal)}>
-      <h3>{on && <Check size={16} aria-hidden />}{GOAL_NAME(o.goal)}</h3>
+      <h3 aria-level={2}>{on && <Check size={16} aria-hidden />}{GOAL_NAME(o.goal)}</h3>
       {o.available || on ? <>
         {hide ? <span className="sub">{o.goal === 'maintain' ? t('כמו ההוצאה', 'Same as spending') : t(`${num(o.changePct)}% ${o.goal === 'lose' ? 'פחות' : 'יותר'}`, `${num(o.changePct)}% ${o.goal === 'lose' ? 'less' : 'more'}`)}</span> : <div><Num className="tg-kcal">{num(x.macros.kcal)}</Num><span className="tg-unit">{t('קק״ל ליום', 'kcal a day')}</span></div>}
         <span className="tg-range">{!hide && x.range && <>{t('טווח', 'Range')} <Num>{num(x.range.low)}–{num(x.range.high)}</Num></>}</span>

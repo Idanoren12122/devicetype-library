@@ -3,12 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import type { L10n } from '../../shared/model';
 import { type NewStudy, researchQuery } from '../../shared/research';
 import type { ScienceSource, SourceKind, Topic } from '../../shared/science';
-import { fmtDate, t, tl } from '../lib/i18n';
+import { fmtDate, t, tl as plain } from '../lib/i18n';
+import { iso } from '../ui/bidi';
 import { CERT } from '../lib/names';
 import { ApiError } from '../lib/api';
 import { foundStudies, searchStudies, useSources, vetted } from '../lib/science';
 import { Chip, Num, Page } from '../ui/kit';
 import '../coach/coach.css';
+/** Written sentences with ranges in them (“8–12”) keep their order in Hebrew. */
+const tl = (x: Parameters<typeof plain>[0]) => iso(plain(x));
 
 const n = (he: string, en: string): L10n => ({ he, en });
 const KIND: Record<SourceKind, L10n> = { meta_analysis: n('מטא־אנליזה', 'Meta-analysis'), systematic_review: n('סקירה שיטתית', 'Systematic review'), rct: n('ניסוי מבוקר', 'Controlled trial'), position_stand: n('נייר עמדה', 'Position stand'), observational: n('מחקר תצפיתי', 'Observational study'), narrative_review: n('סקירה', 'Narrative review'), validation: n('מחקר תיקוף', 'Validation study'), guideline: n('הנחיות', 'Guideline') };

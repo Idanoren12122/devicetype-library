@@ -4,7 +4,7 @@ import { DEFAULT_PROFILE, useApp, useByA } from '../lib/app';
 import { all, getKv } from '../lib/db';
 import { t } from '../lib/i18n';
 import { uid } from '../lib/training';
-import { Sheet, Toaster, toast } from '../ui/kit';
+import { Sheet, toast } from '../ui/kit';
 import type { Progress } from './ai';
 import type { Pending } from './brain';
 import { type Ai, choose, command, retry, send } from './chat';
@@ -20,7 +20,7 @@ import './coach.css';
 export function CoachSheet({ onClose, rest }: { onClose: () => void; rest: ReactNode }) {
   useKeyboard(); const [opened] = useState(() => Date.now()); const [blank] = useState<string>(uid);
   const conv = useLiveQuery(async () => { const l = (await all('conversation')).filter((c) => c.id === blank || opened - c.updatedAt < FRESH).sort((a, b) => b.updatedAt - a.updatedAt); return l[0]?.id ?? blank; }, []);
-  return <Sheet open onClose={onClose} title={t('מאמן', 'Coach')}>{rest}{conv && <Talk conv={conv} opened={opened} />}<Toaster top /></Sheet>;
+  return <Sheet open onClose={onClose} title={t('מאמן', 'Coach')}>{rest}{conv && <Talk conv={conv} opened={opened} />}</Sheet>;
 }
 function Talk({ conv, opened }: { conv: string; opened: number }) {
   const app = useApp(); const { account, features, prefs } = app; const [run, setRun] = useState<{ p: Progress | null } | null>(null); const stop = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null);
