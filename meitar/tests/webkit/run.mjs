@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const BASE = process.env.PW_BASE ?? 'http://localhost:8799', PORT = 4455, OUT = 'node_modules/.cache/webkit';
+const BASE = process.env.PW_BASE ?? `http://localhost:${process.env.E2E_PORT ?? 8799}`, PORT = 4455, OUT = 'node_modules/.cache/webkit';
 const MINI = ['/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', '/usr/lib/x86_64-linux-gnu/webkitgtk-6.0/MiniBrowser'].find(existsSync);
 if (!MINI) { console.error('WebKitGTK is not installed: apt install webkit2gtk-driver'); process.exit(2); }
 mkdirSync(OUT, { recursive: true });

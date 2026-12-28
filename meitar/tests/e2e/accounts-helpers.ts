@@ -2,7 +2,7 @@ import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
 import { type APIRequestContext, type Browser, type BrowserContext, type Page, expect, request } from '@playwright/test';
 import type { Change, EntityType, Profile, Program } from '../../src/shared/model';
 
-export const BASE = process.env.PW_BASE ?? 'http://localhost:8799';
+export const BASE = process.env.PW_BASE ?? `http://localhost:${process.env.E2E_PORT ?? 8799}`;
 const SETUP = 'e2e-setup-code-0123456789';
 export const OWNER = { username: 'e2e_owner', name: 'Owner', password: 'owner-pass-for-tests' };
 export interface Person { id: string; username: string; name: string; password: string; api: APIRequestContext }
