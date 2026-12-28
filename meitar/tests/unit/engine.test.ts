@@ -8,7 +8,7 @@ import { isPlateau, records, trend, volume } from '../../src/shared/engine/analy
 import { planWarmup } from '../../src/shared/engine/warmup';
 import { learnRest, recommendRest } from '../../src/shared/engine/rest';
 import { PRESCRIPTIONS, prescribe } from '../../src/shared/engine/defaults';
-import { adaptProgram, generateProgram, nextDay } from '../../src/shared/engine/planner';
+import { adaptProgram, alternativesFor, generateProgram, nextDay } from '../../src/shared/engine/planner';
 import { bmr, initialTarget, proposeTarget, weightTrend } from '../../src/shared/engine/nutrition';
 import { readiness, sleepVsPerformance } from '../../src/shared/engine/recovery';
 import { addDays, type SetRow } from '../../src/shared/engine/util';
@@ -104,6 +104,7 @@ describe('planner', () => {
     const p = generateProgram(mkProfile({ equipment: [...eq] }), deps); const lib = new Map(EXERCISES.map((e) => [e.id, e])); expect(p.days.flatMap((d) => d.items).every((i) => lib.get(i.exerciseId)!.equipment.every((q) => (eq as readonly string[]).includes(q) || q === 'bodyweight'))).toBe(true); expect(p.days.every((d) => d.items.length >= 3)).toBe(true);
   });
   it('missing workouts does not reset the queue', () => { const p = { days: [{ id: 'A', name: '', items: [] }, { id: 'B', name: '', items: [] }] }; expect(nextDay(p, [{ dayId: 'A', startedAt: 1 }]).id).toBe('B'); expect(nextDay(p, []).id).toBe('A'); });
+  it('a loaded press is not answered with push-ups first', () => { for (const id of ['incline-machine-press', 'machine-chest-press', 'barbell-bench-press']) { const e = EXERCISES.find((x) => x.id === id); if (!e) continue; const top = alternativesFor(id, mkProfile(), EXERCISES, 3); expect(top.length).toBe(3); expect(top.every((x) => x.load !== 'bodyweight'), top.map((x) => x.id).join()).toBe(true); } });
   it('goal change keeps exercises', () => { const p = generateProgram(mkProfile(), deps); const a = adaptProgram(p.days, mkProfile({ goals: ['strength'] }), EXERCISES); expect(a.changes.length).toBeGreaterThan(0); expect(a.days.map((d) => d.items.map((i) => i.exerciseId))).toEqual(p.days.map((d) => d.items.map((i) => i.exerciseId))); });
 });
 

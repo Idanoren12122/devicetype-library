@@ -133,3 +133,19 @@ for (const theme of ['light', 'dark'] as const) test(`no WCAG A/AA violations in
   const p = await open(context, [heavy()], past(BENCH, 60, [6, 6]), { theme }); await p.emulateMedia({ reducedMotion: 'reduce' }); const bad: string[] = [];
   await STAGES(p, async (stage) => { await p.waitForTimeout(800); const r = await new AxeBuilder({ page: p as never }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); bad.push(...r.violations.map((v) => `${stage} ${v.id}: ${v.nodes[0]!.target.join(' ')}`)); }); expect(bad).toEqual([]);
 });
+
+test('no rest timer after the last set of the workout, and one between sets', async ({ context }) => {
+  const p = await open(context, [heavy()], past(BENCH, 60, [5, 5])); await b(p, 'לדלג על החימום').click(); await b(p, 'לרשום סט 1').click(); await expect(p.locator('.dock .rest')).toBeVisible();
+  await b(p, 'לרשום סט 2').click(); await expect(p.getByRole('button', { name: /לסיים אימון/ })).toBeVisible(); await expect(p.locator('.dock .rest')).toHaveCount(0); expect(await kv(p, 'rest')).toBeFalsy();
+});
+test('the coach over the workout keeps its title and the rest timer in view', async ({ context }) => {
+  const p = await open(context, [heavy()], past(BENCH, 60, [5, 5])); await b(p, 'לדלג על החימום').click(); await b(p, 'לרשום סט 1').click(); await p.getByRole('button', { name: /^לשאול את המאמן/ }).click(); const d = p.getByRole('dialog', { name: 'מאמן' }); const box = d.getByRole('textbox');
+  for (const x of ['כמה לנוח בין סטים?', 'המשקל כבד מדי', 'כמה עשיתי בפעם שעברה?']) { await box.fill(x); await box.press('Enter'); await expect(d.locator('.mine').last()).toHaveText(x); await expect(d.locator('.thread > :last-child')).toHaveClass(/talk/); }
+  const at = await d.evaluate((e) => { const y = (q: string) => { const r = e.querySelector(q)!.getBoundingClientRect(); return [r.top, r.bottom]; }; return { sheet: y('.sheet-body'), head: y('.sheet-head'), rest: y('.rest'), scrolled: e.querySelector('.sheet-body')!.scrollTop }; });
+  expect(at.scrolled).toBeGreaterThan(0); expect(at.head[0]).toBeGreaterThanOrEqual(at.sheet[0]! - 1); expect(at.rest[0]).toBeGreaterThanOrEqual(at.head[1]! - 1); expect(at.rest[1]).toBeLessThan(at.sheet[1]!); if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/coach-in.png` });
+});
+test('a message with undo leaves finish and the coach button free, above the dock', async ({ context }) => {
+  const p = await open(context, [heavy(), item('machine-chest-press')], past(BENCH, 60, [5, 5])); await b(p, 'לדלג על החימום').click(); await expect(p.locator('.toast')).toBeVisible(); await p.waitForTimeout(400);
+  const y = async (q: string) => (await p.locator(q).boundingBox())!; const toast = await y('.toast'), dock = await y('.dock'), top = await y('.wo-top'); expect(toast.y + toast.height).toBeLessThanOrEqual(dock.y); expect(toast.y).toBeGreaterThan(top.y + top.height); if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/toast.png` });
+  await p.getByRole('button', { name: /^לשאול את המאמן/ }).click({ timeout: 3000 }); await expect(p.getByRole('dialog', { name: 'מאמן' })).toBeVisible();
+});

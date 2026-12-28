@@ -12,6 +12,7 @@ import { DEFAULT_PROFILE } from '../lib/app';
 import { fmtDate, fromUnit, getLang, getUnits, hm, t, tl, w } from '../lib/i18n';
 import { refreshInsights } from '../lib/insights';
 import { type Active, type NextLoad, activeSession, addExercise, brief, deleteSet, editItems, finishWorkout, logSet, startWorkout, swapExercise, updateItem } from '../lib/training';
+import { stopRest } from '../lib/rest-timer';
 import { answerAdvice, answerCompare, answerImprove, answerRecord, answerFeel, answerPrevious, answerReps, answerRest, answerSleep, answerStuck, answerToday, answerVolume, answerWarmup, answerWeek } from './answers';
 import { type Share, applyShares, portion, textMeal } from './food';
 import { atomic, getOp, lastOp, pendingKey, run, toggleOp } from './ops';
@@ -116,6 +117,7 @@ async function onAsk(a: NonNullable<ReturnType<typeof parseAsk>>, text: string, 
     case 'compare_goals': return answerCompare(env);
     case 'today_food': return answerToday(env, a.left);
     case 'nudge': return onNudge(a, op, env);
+    case 'load_feel': return onFeel(a.heavy, env);
     case 'portion': return portion(a.parts, text, op, env);
     case 'prefer': return onPrefer(a.ids, a.like, env);
     case 'prefer_reps': return { text: t(`לזכור ${a.min}–${a.max} חזרות כהעדפה שלך? זה משפיע על הצעות חדשות. התוכנית הקיימת לא משתנה.`, `Remember ${a.min}–${a.max} reps as your preference? It affects new suggestions; the current program stays as it is.`), ask: { need: 'choice', options: [{ label: t('לזכור', 'Remember'), cmd: { do: 'reps', min: a.min, max: a.max } }] } };
@@ -145,6 +147,13 @@ async function question(q: Question, a: { ids: string[]; muscles: Muscle[] }, en
 const answer = (q: Question, id: string, env: Env): Promise<Reply> => ({ stuck: answerStuck, previous: answerPrevious, reps: answerReps, advice: answerAdvice, rest: answerRest, warmup: answerWarmup, record: answerRecord })[q](id, env);
 
 /** "תעלה את המשקל בחמישה קילו": sets the load of the next set. The program and what was logged stay as they are. */
+/** “Too heavy” without a number: offers one step down (or up) and changes nothing until it is chosen. */
+async function onFeel(heavy: boolean, env: Env): Promise<Reply> {
+  const l = await live(); if (!l) return noWorkout(); const item = currentItem(l); const e = item && env.ex(item.exerciseId); if (!item || !e) return { text: t('כל התרגילים הושלמו.', 'All exercises are done.') };
+  const waiting = await getKv<NextLoad>('nextLoad'); const now = waiting?.item === item.id ? waiting.kg : l.sets.filter((s) => s.itemId === item.id && s.kind === 'work' && s.weight !== null).at(-1)?.weight ?? (await expected(l.session, item, env)); const step = (await brief(l.session, item, e, env.profile, env.ex)).increment;
+  const to = now === null ? 0 : Math.round((now + (heavy ? -step : step)) * 100) / 100; if (now === null || to <= 0) return { text: heavy ? t('אפשר לבחור משקל קל יותר במסך האימון, או לכתוב למשל ״תוריד ל־20 קילו״.', 'Pick a lighter load on the workout screen, or write “lower to 20 kg”.') : t('אפשר לבחור משקל כבד יותר במסך האימון, או לכתוב למשל ״תעלה ל־20 קילו״.', 'Pick a heavier load on the workout screen, or write “raise to 20 kg”.') };
+  return { text: t(`המשקל ב${exName(e)} הוא ${w(now)}. לשנות לסט הבא?`, `${exName(e)} is at ${w(now)}. Change it for the next set?`), ask: { need: 'choice', options: [{ label: heavy ? t(`להוריד ל־${w(to)}`, `Lower to ${w(to)}`) : t(`להעלות ל־${w(to)}`, `Raise to ${w(to)}`), cmd: { do: 'next_load', item: item.id, kg: to } }] } };
+}
 async function onNudge(a: { by: number | null; to: number | null; lb: boolean }, op: string, env: Env): Promise<Reply> {
   const l = await live(); if (!l) return noWorkout(); const item = currentItem(l); if (!item) return { text: t('כל התרגילים הושלמו.', 'All exercises are done.') };
   const kg = (n: number) => (a.lb || getUnits() === 'lb' ? lb(n) : n); const waiting = await getKv<NextLoad>('nextLoad'); const last = l.sets.filter((s) => s.itemId === item.id && s.kind === 'work' && s.weight !== null).at(-1);
@@ -232,6 +241,7 @@ async function doLog(c: Extract<Cmd, { do: 'log' }>, op: string, env: Env): Prom
         kind, weight: log.weight ?? (e.load === 'bodyweight' ? 0 : null), reps: s.reps, repsMax: s.repsMax, partials: s.partials, side, rir: log.failure ? 0 : log.rir, failure: log.failure,
         certainty: !known ? 'unverified' : log.approx ? 'estimated' : 'exact', ...(k ? { restSec: null } : {}),
       }, { id, autoRest: lastOne && env.prefs.restAutoStart ? (restAfter ?? null) : null });
+      if (lastOne && kind === 'work') { const after = await live(); if (after && !currentItem(after)) await stopRest(); } // nothing left to rest for
       made.push(id); refs.push({ type: 'set', id });
     }
     return refs;

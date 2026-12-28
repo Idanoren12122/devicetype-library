@@ -99,12 +99,12 @@ export function scoreExercise(ex: LibraryExercise, p: Profile, slot: { muscles: 
   return s;
 }
 
-/** Same movement first, then same muscle; respects gear, dislikes and limitations. */
+/** Same movement first, then same muscle; respects gear, dislikes and limitations. A loaded exercise is not answered with push-ups while something loadable fits. */
 export function alternativesFor(id: string, p: Profile, library: LibraryExercise[], limit = 8): LibraryExercise[] {
   const ex = library.find((e) => e.id === id); if (!ex) return [];
   const eq = new Set(p.equipment);
   return library.filter((e) => e.id !== id && e.primary.some((m) => ex.primary.includes(m)))
-    .map((e) => ({ e, s: scoreExercise(e, p, { muscles: ex.primary, patterns: [ex.pattern] }, new Map()) + (e.pattern === ex.pattern ? 25 : 0) + (ex.alternatives.includes(e.id) ? 10 : 0) - (usable(e, eq) ? 0 : 50) }))
+    .map((e) => ({ e, s: scoreExercise(e, p, { muscles: ex.primary, patterns: [ex.pattern] }, new Map()) + (e.pattern === ex.pattern ? 25 : 0) + (ex.alternatives.includes(e.id) ? 10 : 0) - (usable(e, eq) ? 0 : 50) - (ex.load !== 'bodyweight' && e.load === 'bodyweight' ? 30 : 0) }))
     .filter((x) => x.s > -Infinity).sort((a, b) => b.s - a.s).slice(0, limit).map((x) => x.e);
 }
 

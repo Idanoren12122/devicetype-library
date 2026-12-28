@@ -25,6 +25,12 @@ test('one tap repeats a recent food; yesterday can be copied and undone', async 
   await p.getByRole('button', { name: 'כמו ביום הקודם' }).click(); await expect.poll(async () => (await rows(p, 'meal')).filter((x) => x.data.date === iso()).length).toBe(2); await p.getByRole('button', { name: 'ביטול' }).click(); await expect.poll(async () => (await rows(p, 'meal')).filter((x) => x.data.date === iso()).length).toBe(0);
   await p.goto('/nutrition/add?slot=breakfast'); await p.getByRole('button', { name: 'הוספת דייסה' }).click(); await expect.poll(async () => (await rows(p, 'meal')).filter((x) => x.data.date === iso() && x.data.items[0].name === 'דייסה').length).toBe(1);
 });
+test('repeating the last breakfast logs it once and then offers to correct it', async ({ page: p }) => {
+  await seed(p, { path: '/nutrition/add?slot=breakfast', rows: [meal('a', iso(1), 'breakfast', [mealItem('דייסה', 250, RICE)])] }); const mine = async () => (await rows(p, 'meal')).filter((x) => x.data.date === iso()).length;
+  await p.getByRole('button', { name: /^כמו ב/ }).click(); const added = p.getByRole('button', { name: /^נוסף\. לשינוי כמויות/ }); await expect(added).toBeVisible(); expect(await mine()).toBe(1);
+  await p.getByRole('button', { name: 'ביטול' }).click(); await expect(p.getByRole('button', { name: /^כמו ב/ })).toBeVisible(); expect(await mine()).toBe(0);
+  await p.getByRole('button', { name: /^כמו ב/ }).click(); await added.click(); await expect(p).toHaveURL(/\/nutrition$/); await expect(p.getByRole('button', { name: /דייסה/ }).first()).toBeVisible(); expect(await mine()).toBe(1);
+});
 test('free text goes through review and asks for a missing amount', async ({ page: p }) => {
   await seed(p, { path: '/nutrition/add?slot=lunch' }); let calls = 0; await p.route('**/api/ai/**', (r) => { calls++; return r.abort(); }); await p.getByRole('button', { name: 'טקסט' }).click(); await p.getByRole('textbox', { name: 'מה אכלת' }).fill('200 גרם חזה עוף, 2 ביצים, אורז'); await p.getByRole('button', { name: 'המשך לבדיקה' }).click();
   const add = p.getByRole('dialog').getByRole('button', { name: 'הוספה ליומן' }); await expect(add).toBeDisabled(); await p.getByTestId('draft').getByRole('button', { name: /חסרה כמות/ }).click(); await p.getByRole('dialog').last().getByRole('textbox', { name: 'כמות' }).fill('150'); await p.getByRole('button', { name: 'סיום' }).click(); await add.click();
