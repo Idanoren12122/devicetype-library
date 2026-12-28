@@ -59,5 +59,5 @@ Chromium phone profile, first visit with an empty cache, 1.6 Mbit/s, 150 ms late
 - **iPhone:** everything ran in desktop Chromium with a phone profile. Not tested on a physical iPhone or in Safari: installing to the home screen, storage limits, the camera with HEIC photos, the real keyboard, notifications, the share sheet, VoiceOver.
 - **AI:** the coach and meal photos ran against hand-written replies, never against a live model, because no key is configured. The error of portion estimates is therefore **unknown**; `MEAL_EVAL.md` is the protocol for measuring it.
 - **Push:** signatures and scheduling are tested; delivery to a real phone is not.
-- **Food search online:** the Open Food Facts and USDA adapters are tested against stored replies.
+- **Food search online:** automated tests use stored replies. On 2026-12-28 the server's own Open Food Facts code was also run once against the live service: a Hebrew search, an English search and three barcodes, two of them Israeli, returned correct names and values per 100 g in 0.1–0.6 s. USDA answered but refused the shared demo key (429), so reading a live USDA reply is **not verified**.
 - **Deployment:** everything ran locally. The product has never been deployed.

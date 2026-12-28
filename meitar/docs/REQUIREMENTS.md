@@ -33,4 +33,4 @@ An independent review on 2026-12-27 split both briefs into 224 requirements: 147
 
 ## Cannot be checked here
 
-A real iPhone or Android phone, delivery of notifications, live AI answers, the accuracy of meal photos, USDA search, and anything that needs a public address. See "Blocked" in `PROGRESS.md`.
+A real iPhone or Android phone, delivery of notifications, live AI answers, the accuracy of meal photos, live USDA results, and anything that needs a public address. See "Blocked" in `PROGRESS.md`.

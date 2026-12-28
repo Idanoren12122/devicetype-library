@@ -23,7 +23,7 @@ Checked = implemented **and** verified by a test or in a running browser. How ea
 |---|---|
 | Public address, and with it use on a phone and by friends | Cloudflare account and explicit approval to deploy |
 | AI answers, reading meal photos, measuring their accuracy | Anthropic API key (paid), weighed meals (`MEAL_EVAL.md`) |
-| USDA foods | Free FDC key |
+| USDA foods (the service answers; the shared demo key is over its limit) | Free FDC key |
 | Installing, camera (HEIC), notifications, keyboard and VoiceOver on an iPhone | A physical iPhone and the public address |
 
 ## Known limits, accepted
