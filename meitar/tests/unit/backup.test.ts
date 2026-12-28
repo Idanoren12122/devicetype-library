@@ -91,7 +91,7 @@ describe('backup and restore', () => {
 const parse = (s: string) => { const rows: string[][] = [[]]; let c = '', q = false; for (let i = 0; i < s.length; i++) { const ch = s[i]!; if (q) { if (ch === '"') { if (s[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; } else if (ch === '"') q = true; else if (ch === ',') { rows.at(-1)!.push(c); c = ''; } else if (ch === '\r') { rows.at(-1)!.push(c); c = ''; rows.push([]); i++; } else c += ch; } return rows.slice(0, -1); };
 describe('csv', () => {
   it('opens cleanly in a spreadsheet, keeps unknowns empty and runs no formulas', async () => {
-    await fill(); const files = await exportCsv(); expect(files.map((f) => f.name.replace(/-\d.*/, ''))).toEqual(['meitar-sets', 'meitar-body', 'meitar-meals', 'meitar-sleep', 'meitar-recovery']);
+    await fill(); const files = await exportCsv(); expect(files.map((f) => f.name.replace(/-\d.*/, ''))).toEqual(['form-sets', 'form-body', 'form-meals', 'form-sleep', 'form-recovery']);
     const t = Object.fromEntries(await Promise.all(files.map(async (f) => { const b = await bytes(f.blob); expect(b.slice(0, 3)).toEqual([0xef, 0xbb, 0xbf]); const rows = parse(await f.blob.text()); expect(new Set(rows.map((r) => r.length)).size).toBe(1); return [f.name.split('-')[1], Object.fromEntries(rows[0]!.map((h, i) => [h.replace('\uFEFF', ''), rows[1]![i]]))]; })));
     expect(t.sets).toMatchObject({ machine: 'M, "one"', weight_kg: '97.5', reps: '5', reps_max: '6', certainty: 'unverified', note: 'line1\nline2', rir: '', workout: 'עליון' });
     expect(t.meals).toMatchObject({ food: "'=SUM(A1)", meal_note: "'-1+2", kcal: '200', fiber_g: '', iron_mg: '1.2', vitA_ug: '30', calcium_mg: '', source_id: 'x1', estimated: 'true' });

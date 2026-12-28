@@ -39,6 +39,9 @@ Every entity is a record `{id, type, hlc, deleted, base?, data}`.
   - The copy is dropped by the next edit that names the current version as its `base` (or one without a conflict), and after 30 days in any case. It does not count towards the 40 MB.
   - A write that *loses* is not in `conflicts`: its author gets the winner in `changes` and still has its own version.
   - Detection and write are one SQL statement inside the push transaction, so two devices pushing at once cannot both miss each other.
+- **App versions differ between devices.** A field this version does not know, or a new choice in `profile`/`prefs`, is kept with the row (`Rec.newer`) and sent back with the next edit; other records it cannot read wait in `kv` (`later:<id>`) and are tried again on every sync. So an older app neither erases nor hides what a newer one wrote.
+- The app sends deletions first (in a full account they make room), at most 200 records and about 2 million characters a request. A record over 256 KB is set aside as `too_large` without being sent.
+- A reply cursor behind the one that was sent means the database was restored: the app offers everything it holds again, without a `base`.
 - Deletes are tombstones. An HLC more than 5 minutes ahead of server time is rejected (a broken clock must not win forever).
 
 ## HTTP API

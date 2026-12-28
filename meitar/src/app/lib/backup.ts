@@ -37,6 +37,8 @@ async function read(file: Blob): Promise<Parsed> {
   if (file.size > MAX_BYTES) throw new Error(t('הקובץ גדול מדי.', 'The file is too large.'));
   let j: Record<string, unknown>;
   try { j = JSON.parse((await file.text()).replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { throw new Error(t('זה לא קובץ גיבוי תקין. הוא אולי נקטע בהורדה.', 'This isn’t a valid backup file. The download may have been cut short.')); }
+  // "What the server holds about you" is the same data in the server's own wrapping.
+  if (j && typeof j === 'object' && j.format === 'meitar-export' && Array.isArray(j.records)) j = { ...j, app: 'meitar', records: (j.records as ({ deleted?: unknown } | null)[]).filter((r) => !r?.deleted) };
   if (!j || typeof j !== 'object' || j.app !== 'meitar' || !Array.isArray(j.records)) throw new Error(t('הקובץ לא נוצר ב־Form.', 'This file was not made by Form.'));
   if (j.v !== 1) throw new Error(t('הגיבוי נוצר בגרסה חדשה יותר. צריך לעדכן את האפליקציה ולנסות שוב.', 'This backup comes from a newer version. Update the app and try again.'));
   const seen = new Set<string>(); const records: Valid[] = []; let invalid = 0;
@@ -108,7 +110,7 @@ const cell = (v: Cell): string => {
   if (v === null || v === undefined) return ''; if (typeof v !== 'string') return String(v);
   const s = /^\s*[=+\-@\t\r]/.test(v) ? `'${v}` : v; return /[",\r\n]/.test(s) || s !== s.trim() ? `"${s.replaceAll('"', '""')}"` : s;
 };
-const sheet = (name: string, head: string[], rows: Cell[][]) => ({ name: `meitar-${name}-${toDate(Date.now())}.csv`, blob: new Blob([`\uFEFF${[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' }) });
+const sheet = (name: string, head: string[], rows: Cell[][]) => ({ name: `form-${name}-${toDate(Date.now())}.csv`, blob: new Blob([`\uFEFF${[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' }) });
 const stamp = (ms: number | null) => { if (ms === null) return ''; const d = new Date(ms); return `${toDate(ms)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const byDate = <T extends { date: string }>(l: T[]) => [...l].sort((a, b) => a.date.localeCompare(b.date));
 

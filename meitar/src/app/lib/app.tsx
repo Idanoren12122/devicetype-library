@@ -1,13 +1,14 @@
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import type { Catalog, Entity, EntityType, Exercise, LibraryExercise, Prefs, Profile, WithId } from '../../shared/model';
+import type { Catalog, Entity, EntityType, Exercise, LibraryExercise, Prefs, Profile, Session, SetLog, WithId } from '../../shared/model';
 import { EXERCISES } from '../../shared/content/exercises';
 import type { Alias } from '../../shared/engine/parse';
 import { setPublished } from '../../shared/engine/defaults';
 import { ApiError, api } from './api';
-import { all, byA, get, getKv, openDb, patch, put, setKv } from './db';
-import { setLocale } from './i18n';
+import { all, byA, db, get, getKv, onWriteFailed, openDb, patch, put, setKv } from './db';
+import { setLocale, t } from './i18n';
 import { startSync } from './sync';
+import { toast } from '../ui/kit';
 
 export interface Account { id: string; username: string; name: string; role: 'user' | 'admin' }
 export interface Features { ai: boolean; usda: boolean; push: boolean }
@@ -28,14 +29,26 @@ const browserLang = () => (navigator.language.startsWith('en') ? 'en' : 'he') as
 const ACCOUNT_KEY = 'meitar.account', LEAVING = 'meitar.leaving';
 export const readAccount = (): Account | null => { try { return JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as Account | null; } catch { return null; } };
 
+/** Kept with the guest's database: what belongs to the server connection, to this browser's notifications, or to no account in particular. */
+const STAYS = new Set(['cursor', 'syncedAt', 'skippedAt', 'rejected', 'pushOn', 'wakeups', 'notified', 'lang', 'quiet', 'features', 'catalog', 'pendingRecovery', 'insightsDay']);
+/** About the open workout, and about the person's plan. */
+const OF_WORKOUT = new Set(['rest', 'setStart', 'nextLoad', 'warmSkip', 'focus']), OF_PLAN = new Set(['calibrationHold', 'coach.week']);
 /** Moves on-device work into the account that was just created or signed in to. Newer record wins. */
 async function adoptGuest(a: Account, isNew: boolean) {
   const guest = await openDb('guest'); const recs = await guest.rec.toArray(); const photos = await guest.photos.toArray(); const kv = await guest.kv.toArray();
   const d = await openDb(a.id); if (!recs.length && !photos.length) return;
   // An existing account keeps its own profile, settings and active program; guest workouts are still added.
   await d.transaction('rw', d.rec, d.photos, d.kv, async () => {
+    // One open workout: the account's own goes on, and the one from here is kept as finished.
+    const open = (await d.rec.where('[type+b]').equals(['session', 'active']).toArray()).some((r) => !r.deleted && !recs.some((g) => g.id === r.id));
+    if (open) for (const r of recs) if (r.type === 'session' && !r.deleted && (r.data as Session).status === 'active') { const s = r.data as Session; r.data = { ...s, status: 'done', endedAt: Math.max(s.startedAt, ...recs.filter((x) => x.type === 'set' && !x.deleted && (x.data as SetLog).sessionId === r.id).map((x) => (x.data as SetLog).at)) } satisfies Session; r.b = 'done'; }
     for (const r of recs) { if (!isNew && (r.type === 'profile' || r.type === 'prefs')) continue; if (!isNew && r.type === 'program' && r.data) r.data = { ...(r.data as object), active: false }; const o = await d.rec.get(r.id); if (!o || o.hlc < r.hlc) await d.rec.put({ ...r, dirty: 1 }); }
-    await d.photos.bulkPut(photos); for (const k of kv) if (['device', 'hlc', 'rest'].includes(k.k) && !(await d.kv.get(k.k))) await d.kv.put(k);
+    await d.photos.bulkPut(photos); 
+    for (const k of kv) {
+      if (STAYS.has(k.k) || (open && OF_WORKOUT.has(k.k)) || (!isNew && OF_PLAN.has(k.k))) continue; const o = (await d.kv.get(k.k))?.v;
+      if (k.k === 'photoDrafts') await d.kv.put({ k: k.k, v: [...((o as unknown[] | null | undefined) ?? []), ...((k.v as unknown[] | null) ?? [])] }); // meal photos waiting for a connection exist nowhere else
+      else if (o === undefined || o === null || (k.k === 'hlc' && String(k.v) > String(o))) await d.kv.put(k);
+    }
   });
   const g = await openDb('guest'); await g.transaction('rw', g.rec, g.photos, g.kv, async () => { await g.rec.clear(); await g.photos.clear(); await g.kv.clear(); }); await openDb(a.id);
 }
@@ -83,6 +96,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try { const h = await api<{ features: Features }>('/health'); setFeatures(h.features); await setKv('features', h.features); await setKv('catalog', await api<Catalog>('/catalog')); } catch { /* offline: cached copy is used */ }
     })();
   }, [account]);
+  useEffect(() => onWriteFailed((full) => toast(full ? t('לא נשמר: אין מקום פנוי במכשיר.', 'Not saved: this device is out of space.') : t('השינוי לא נשמר. כדאי לנסות שוב.', 'The change wasn’t saved. Try again.'))), []);
   const data = useLiveQuery(async () => {
     if (!ready) return null;
     const [profile, prefs, own, catalog] = await Promise.all([get('profile', 'profile'), get('prefs', 'prefs'), all('exercise'), getKv<Catalog>('catalog')]);
@@ -98,7 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return {
       account, features, prefs: data.prefs, profile: data.profile, catalog: data.catalog, library, ex: (id) => m.get(id),
       aliases: library.map((e) => ({ id: e.id, names: [e.name.he, e.name.en, ...e.aliases] })),
-      setPrefs: async (p) => { const { id: _, ...cur } = { ...data.prefs, id: '' }; await put('prefs', 'prefs', { ...cur, ...((await get('prefs', 'prefs')) as Prefs | undefined), ...p }); },
+      setPrefs: async (p) => { const { id: _, ...cur } = { ...data.prefs, id: '' }; const d = db(); await d.transaction('rw', d.rec, d.kv, async () => { await put('prefs', 'prefs', { ...cur, ...((await get('prefs', 'prefs')) as Prefs | undefined), ...p }); }); },
       setProfile: async (p) => { if (await get('profile', 'profile')) await patch('profile', 'profile', p); else await put('profile', 'profile', { ...DEFAULT_PROFILE, ...p }); },
     };
   }, [data, account, features]);
