@@ -194,3 +194,10 @@ describe('protein planning across goals', () => {
     expect(N.proteinPerKg({ ...base, movement: move({ trainingPerWeek: 3 }) })).toBe(2);
   });
 });
+
+it('keeps a moderate deficit distinct and uses DXA only above the reference', () => {
+  const p = person({ bodyGoal: 'lose' });
+  expect(N.dailyProtein(p, 80, 180, 68, 2300, 2500, 65)).toMatchObject({ older: true, weight: 80, perKg: 1.8 });
+  expect(N.dailyProtein(p, 100, 170, 30, 2100, 2500, 84)).toMatchObject({ adjusted: true, weight: 84, perKg: 2 });
+  expect(N.dailyProtein(p, 100, 170, 30, 2100, 2500, 101).adjusted).toBe(false);
+});
