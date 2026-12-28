@@ -1,10 +1,11 @@
 /** Client for the AI layer. Protocol: src/worker/ai.ts. */
 import type { ChatMessage, WithId } from '../../shared/model';
+import type { NewStudy } from '../../shared/research';
 import type { ScienceSource } from '../../shared/science';
 import { ApiError, api } from '../lib/api';
 import { byA, db, getKv, setKv, write } from '../lib/db';
 import { getLang, t } from '../lib/i18n';
-import { loadSources } from '../lib/science';
+import { foundStudies, loadSources } from '../lib/science';
 import { type Chip, chip } from './brain';
 import { DETAILS, buildContext, fingerprint } from './context';
 import { atomic } from './ops';
@@ -66,6 +67,16 @@ export function checkCitations(text: string, sources: ScienceSource[]): { known:
   return { known: [...known.values()], unknown: [...unknown] };
 }
 
+/** Citations outside the library that a live search on this device really returned. They stay marked as unreviewed. */
+export function checkNew(cited: string[], found: NewStudy[]): { known: NewStudy[]; unknown: string[] } {
+  const known = new Map<string, NewStudy>(); const low = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const unknown = cited.filter((c) => {
+    const id = /^PMID:?\s*(\d+)$/i.exec(c)?.[1], by = /^(.+) (\d{4})$/.exec(c); const doi = c.replace(/\.$/, '').toLowerCase();
+    const s = found.find((x) => (id ? x.pmid === id : c.startsWith('10.') ? x.doi?.toLowerCase() === doi : !!by && String(x.year) === by[2] && low(x.authors).includes(low(by[1]!)))); if (s) known.set(s.pmid, s); return !s;
+  });
+  return { known: [...known.values()], unknown };
+}
+
 export const errorText = (code: string): string => {
   switch (code) {
     case 'offline': return t('אין חיבור כרגע. רישום ושאלות על הנתונים שלך עובדים גם בלי אינטרנט.', 'No connection right now. Logging and questions about your data still work offline.');
@@ -106,8 +117,8 @@ export async function answerWithAi(messageId: string, env: Env, signal: AbortSig
       log.push({ raw: done.input, text: '' }, { raw: { role: 'assistant', content: done.content }, text: said });
       const calls = done.stop_reason === 'tool_use' ? done.content.filter((b) => b.type === 'tool_use') : [];
       if (!calls.length) {
-        const cut = done.stop_reason === 'max_tokens' ? `\n\n${t('(התשובה קוצרה)', '(cut short)')}` : ''; const c = checkCitations(shown, await loadSources()); const warn = c.unknown.length ? `${DETAILS}${t(`לא נמצא במאגר המקורות המאומת: ${c.unknown.join(', ')}. לא כדאי להסתמך על האזכור הזה.`, `Not in the vetted library: ${c.unknown.join(', ')}. Don’t rely on that citation.`)}` : '';
-        const chips = [...turn.chips, ...c.known.map((s) => chip('src', s.id, `${s.authors.split(',')[0]} ${s.year}`))]; same();
+        const cut = done.stop_reason === 'max_tokens' ? `\n\n${t('(התשובה קוצרה)', '(cut short)')}` : ''; const c = checkCitations(shown, await loadSources()); const n2 = checkNew(c.unknown, await foundStudies()); c.unknown = n2.unknown; const warn = c.unknown.length ? `${DETAILS}${t(`לא נמצא במאגר המקורות המאומת: ${c.unknown.join(', ')}. לא כדאי להסתמך על האזכור הזה.`, `Not in the vetted library: ${c.unknown.join(', ')}. Don’t rely on that citation.`)}` : '';
+        const chips = [...turn.chips, ...c.known.map((s) => chip('src', s.id, `${s.authors.split(',')[0]} ${s.year}`)), ...n2.known.map((s) => chip('go', `/science/pubmed-${s.pmid}`, t(`${s.authors.split(',')[0]} ${s.year}, מחקר חדש שלא נבדק`, `${s.authors.split(',')[0]} ${s.year}, new and unreviewed`)))]; same();
         await atomic(async () => {
           // Ordered by time: question, then each tool round, then the answer.
           const { id: _id, ...user } = q; const out: Parameters<typeof write>[0] = [{ type: 'message', id: q.id, data: { ...user, raw: log[0]!.raw, via: 'ai' } }]; const last = log.length - 1; const end = Date.now();

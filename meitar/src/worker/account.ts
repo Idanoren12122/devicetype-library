@@ -64,7 +64,7 @@ export const account = new Hono<AppEnv>()
     await DB.batch([
       ...['records', 'sessions', 'invites', 'shares', 'push_subscriptions', 'ai_usage']
         .map((table) => DB.prepare(`DELETE FROM ${table} WHERE user_id = ?1`).bind(id)),
-      ...['foods_user', 'ai_user'].map((bucket) => DB.prepare('DELETE FROM rate_limits WHERE k = ?1').bind(`${bucket}|${id}`)),
+      ...['foods_user', 'research_user', 'ai_user'].map((bucket) => DB.prepare('DELETE FROM rate_limits WHERE k = ?1').bind(`${bucket}|${id}`)),
       DB.prepare('UPDATE audit SET admin_id = NULL WHERE admin_id = ?1').bind(id),
       DB.prepare('UPDATE audit SET target_id = NULL WHERE target_id = ?1').bind(id),
       DB.prepare('DELETE FROM users WHERE id = ?1').bind(id),

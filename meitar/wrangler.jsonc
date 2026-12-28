@@ -22,11 +22,14 @@
   "triggers": { "crons": ["23 3 * * *"] }, // daily retention sweep
   // Non-secret settings. Everything else is a secret: `npx wrangler secret put NAME` (see .dev.vars.example).
   "vars": {
-    "COACH_MODEL": "claude-opus-5-6",
+    // "" = chosen by task in src/worker/ai-models.ts. COACH_MODEL sets one model for everything; the others set one task.
+    "COACH_MODEL": "",
+    "COACH_QUICK_MODEL": "",
+    "COACH_DEEP_MODEL": "",
+    "MEAL_MODEL": "",
+    "SCAN_MODEL": "",
     "COACH_EFFORT": "low",
     "AI_DAILY_LIMIT": "40", // questions and meal descriptions per user
-    // Photo readings. SCAN_MODEL "" = COACH_MODEL; a cheaper one is compared in docs/COSTS.md.
-    "SCAN_MODEL": "",
     "SCAN_EFFORT": "low",
     "AI_SCAN_DAILY_LIMIT": "15", // per user
     "AI_USER_SHARE_PERCENT": "40", // of the monthly budget, for one invited person; the owner is not limited

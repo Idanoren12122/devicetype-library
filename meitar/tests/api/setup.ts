@@ -16,7 +16,7 @@ export default async function setup(project: TestProject) {
   const worker = await startWorker({
     PEPPER: 'test-pepper-0123456789abcdef', SETUP_CODE: setupCode,
     ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: mock.url, AI_DAILY_LIMIT: '4', AI_SCAN_DAILY_LIMIT: '3', AI_SCAN_TIMEOUT_MS: '1500', AI_MONTHLY_BUDGET_USD: '1000',
-    FDC_API_KEY: 'fdc-key', FDC_URL: mock.url, OFF_URL: mock.url, OFF_SEARCH_URL: mock.url,
+    FDC_API_KEY: 'fdc-key', FDC_URL: mock.url, OFF_URL: mock.url, OFF_SEARCH_URL: mock.url, EPMC_URL: `${mock.url}/epmc`,
     VAPID_PUBLIC_KEY: vapidPublic, VAPID_PRIVATE_KEY: jwk.d!, VAPID_SUBJECT: 'https://meitar.test', PUSH_ALLOW_ORIGIN: mock.url,
     MAX_USER_BYTES: '3000000',
   });

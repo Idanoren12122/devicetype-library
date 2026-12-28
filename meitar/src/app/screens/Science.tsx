@@ -1,10 +1,12 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { L10n } from '../../shared/model';
+import { type NewStudy, researchQuery } from '../../shared/research';
 import type { ScienceSource, SourceKind, Topic } from '../../shared/science';
 import { fmtDate, t, tl } from '../lib/i18n';
 import { CERT } from '../lib/names';
-import { useSources } from '../lib/science';
+import { ApiError } from '../lib/api';
+import { foundStudies, searchStudies, useSources, vetted } from '../lib/science';
 import { Chip, Num, Page } from '../ui/kit';
 import '../coach/coach.css';
 
@@ -16,7 +18,7 @@ const STATUS: Record<ScienceSource['trainingStatus'], L10n | null> = { trained: 
 const first = (s: ScienceSource) => s.authors.split(',')[0]!;
 const who = (s: ScienceSource) => <><bdi dir="ltr">{first(s)} {s.year}</bdi> · {tl(KIND[s.kind])}</>;
 
-export default function Science() { const { id } = useParams(); const all = useSources(); if (!all) return <main className="page" aria-busy="true" />; const s = id ? all.find((x) => x.id === id) : undefined; return id ? <Detail key={id} s={s} all={all} /> : <List all={all} />; }
+export default function Science() { const { id } = useParams(); const all = useSources(); if (!all) return <main className="page" aria-busy="true" />; const s = id ? all.find((x) => x.id === id) : undefined; return id?.startsWith('pubmed-') ? <NewDetail key={id} pmid={id.slice(7)} /> : id ? <Detail key={id} s={s} all={all} /> : <List all={all} />; }
 
 function List({ all }: { all: ScienceSource[] }) {
   // The filter lives in the address, so going back from a study returns to the same list.
@@ -27,7 +29,30 @@ function List({ all }: { all: ScienceSource[] }) {
     <input className="input" type="search" value={q} aria-label={t('חיפוש מחקר', 'Search studies')} placeholder={t('נושא, חוקר או שנה', 'Topic, author or year')} onChange={(e) => { setQ(e.target.value); put('q', e.target.value); }} />
     <div className="topics scroll" role="group" aria-label={t('נושא', 'Topic')}><Chip on={!topic} onClick={() => put('t', '')}>{t('הכול', 'All')}</Chip>{topics.map((x) => <Chip key={x} on={topic === x} onClick={() => put('t', topic === x ? '' : x)}>{tl(TOPIC[x])}</Chip>)}</div>
     <p className="cap" role="status">{list.length === 1 ? t('מחקר אחד', '1 study') : t(`${list.length} מחקרים`, `${list.length} studies`)}</p>
-    {list.length ? <ul className="sci-list">{list.map((s) => <li key={s.id}><Link to={`/science/${s.id}`}><span className="who">{who(s)}</span><span className="what">{tl(s.finding)}</span></Link></li>)}</ul> : <div className="stack-s"><p>{t('לא נמצא מחקר מתאים במאגר.', 'No matching study in the library.')}</p><button className="link" onClick={() => { setQ(''); set({}, { replace: true }); }}>{t('לנקות את החיפוש', 'Clear search')}</button></div>}</Page>;
+    {list.length ? <ul className="sci-list">{list.map((s) => <li key={s.id}><Link to={`/science/${s.id}`}><span className="who">{who(s)}</span><span className="what">{tl(s.finding)}</span></Link></li>)}</ul> : <div className="stack-s"><p>{t('לא נמצא מחקר מתאים במאגר.', 'No matching study in the library.')}</p><button className="link" onClick={() => { setQ(''); set({}, { replace: true }); }}>{t('לנקות את החיפוש', 'Clear search')}</button></div>}
+    {q.trim().length > 1 && <Live key={q} q={q} all={all} />}</Page>;
+}
+
+const Unreviewed = () => <p className="cap">{t('מחקרים מ-PubMed שלא נבדקו על ידינו. הם לא משפיעים על ההמלצות ועל התוכנית שלך.', 'Studies from PubMed that we have not reviewed. They don’t affect your suggestions or program.')}</p>;
+const newWho = (s: NewStudy) => <><bdi dir="ltr">{s.authors.split(',')[0]} {s.year}</bdi> · {tl(KIND[s.kind])}</>;
+
+/** Runs only when asked: a search sends the topic words out of the app. */
+function Live({ q, all }: { q: string; all: ScienceSource[] }) {
+  const [state, set] = useState<{ s: 'idle' | 'busy' } | { s: 'done'; list: NewStudy[]; words: string } | { s: 'error'; text: string }>({ s: 'idle' }); const words = researchQuery(q);
+  const run = () => { set({ s: 'busy' }); searchStudies(q).then((r) => set({ s: 'done', list: r.studies, words: r.query }), (e: unknown) => { const c = e instanceof ApiError ? e.code : ''; set({ s: 'error', text: c === 'offline' ? t('אין חיבור כרגע. המאגר שלמעלה עובד גם בלי אינטרנט.', 'No connection right now. The library above works offline.') : c === 'unauthorized' || c === 'http_401' ? t('כדי לחפש ב-PubMed צריך להתחבר לחשבון.', 'Sign in to search PubMed.') : c === 'rate_limited' ? t('יותר מדי חיפושים ברצף. אפשר לנסות שוב בעוד דקה.', 'Too many searches in a row. Try again in a minute.') : t('PubMed לא ענה. אפשר לנסות שוב.', 'PubMed didn’t answer. You can try again.') }); }); };
+  return <section className="stack-s" aria-label={t('מחקרים חדשים', 'New studies')}><h2>{t('מחקרים חדשים', 'New studies')}</h2>
+    {!words ? <p className="cap">{t('כדי לחפש ב-PubMed כדאי לכתוב נושא באנגלית, למשל rest interval.', 'To search PubMed, type a topic in English, such as rest interval.')}</p> : <>
+      {state.s !== 'done' && <><p className="cap">{t('נשלחות רק מילות הנושא:', 'Only the topic words are sent:')} <bdi dir="ltr">{words}</bdi></p><button className="btn" disabled={state.s === 'busy'} onClick={run}>{state.s === 'busy' ? t('מחפש…', 'Searching…') : t('לחפש ב-PubMed', 'Search PubMed')}</button></>}
+      <div role="status">{state.s === 'error' && <p>{state.text}</p>}{state.s === 'done' && (state.list.length ? <Unreviewed /> : <p>{t('לא נמצאו סקירות או ניסויים מתאימים. אפשר לנסות פחות מילים.', 'No matching reviews or trials. Try fewer words.')}</p>)}</div>
+      {state.s === 'done' && state.list.length > 0 && <ul className="sci-list">{state.list.map((s) => { const own = vetted(s, all); return <li key={s.pmid}><Link to={`/science/${own ? own.id : `pubmed-${s.pmid}`}`}><span className="who">{newWho(s)}{own && ` · ${t('כבר במאגר', 'In the library')}`}</span><span className="what" dir="ltr" style={{ textAlign: 'start' }}>{s.title}</span></Link></li>; })}</ul>}</>}</section>;
+}
+
+function NewDetail({ pmid }: { pmid: string }) {
+  const [s, set] = useState<NewStudy | null | undefined>(); useEffect(() => { void foundStudies().then((l) => set(l.find((x) => x.pmid === pmid) ?? null)); }, [pmid]); if (s === undefined) return <main className="page" aria-busy="true" />; const ok = /^\d{1,9}$/.test(pmid); const link = ok && <a className="btn primary" href={`https://pubmed.ncbi.nlm.nih.gov/${pmid}/`} target="_blank" rel="noreferrer noopener">PubMed</a>;
+  if (!s) return <Page title={t('המחקר לא נמצא', 'Study not found')} back="/science"><p>{t('המחקר לא שמור במכשיר הזה.', 'This study isn’t saved on this device.')}</p>{link}</Page>;
+  return <Page title={t('מחקר חדש', 'New study')} back="/science"><article className="sci stack"><p className="sub">{newWho(s)}</p><Unreviewed /><h2 className="lead" dir="ltr" style={{ textAlign: 'start' }}>{s.title}</h2>
+    <dl><div><dt>{t('מסקנת החוקרים, כפי שכתבו', 'The authors’ conclusion, in their words')}</dt><dd dir="ltr" lang="en" style={{ textAlign: 'start' }}>{s.conclusion}</dd></div><div><dt>{t('המאמר', 'Paper')}</dt><dd dir="ltr" style={{ textAlign: 'start' }}>{s.authors} · {s.journal} · {s.year}</dd></div></dl>
+    <p className="cap">{t('לפני שמסתמכים עליו כדאי לבדוק מי נבדק, כמה משתתפים היו ומי מימן.', 'Before relying on it, check who was studied, how many people took part and who paid for it.')}</p><div className="row wrap">{link}{s.doi && <a className="btn" href={`https://doi.org/${s.doi}`} target="_blank" rel="noreferrer noopener">{t('למאמר', 'Open paper')}</a>}</div></article></Page>;
 }
 
 function Detail({ s, all }: { s: ScienceSource | undefined; all: ScienceSource[] }) {

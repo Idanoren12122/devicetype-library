@@ -19,7 +19,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { MealScanResult, type ScanItem, type ScanLabel, type ScanQuestion } from '../shared/meal-scan';
 import { MICROS, type Micro } from '../shared/model';
-import { client, coachModel, common, countScan, effort, isCutOff, lastText, reserve, toApiError, type Charge } from './ai-core';
+import { client, common, countScan, effort, isCutOff, lastText, reserve, toApiError, type Charge } from './ai-core';
+import { modelFor } from './ai-models';
 import { SCAN_SYSTEM } from './coach-prompt';
 import { ApiError, intVar, type AppEnv, type Env } from './env';
 import { plausiblePer100, saltToSodium, toMicro, type MassUnit } from './nutrients';
@@ -30,7 +31,7 @@ const MAX_IMAGE_CHARS = 2_000_000;
 const MAX_TOKENS = 8000; // includes thinking
 /** Two images of the largest size the model looks at (4784 tokens each) plus prompt and schema. */
 export const SCAN_RESERVE_TOKENS = { input_tokens: 2 * 4784 + 4000, output_tokens: MAX_TOKENS };
-export const scanModel = (env: Env) => env.SCAN_MODEL || coachModel(env);
+export const scanModel = (env: Env) => modelFor(env, 'scan');
 
 /* ------------------------------------------------------------------- input */
 

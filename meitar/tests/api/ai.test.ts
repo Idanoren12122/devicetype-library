@@ -45,13 +45,19 @@ describe('coach', () => {
     expect(JSON.stringify([b!.json.system, b!.json.tools])).toBe(JSON.stringify([a!.json.system, a!.json.tools]));
     expect(b!.json.messages[2].content).toHaveLength(1);
 
-    expect(a!.json).toMatchObject({ model: 'claude-opus-5-6', fallbacks: 'default', output_config: { effort: 'low' }, cache_control: { type: 'ephemeral' }, thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } } });
+    expect(a!.json).toMatchObject({ model: 'claude-sonnet-5-6', fallbacks: 'default', output_config: { effort: 'low' }, cache_control: { type: 'ephemeral' }, thinking: { block_binding: { prefix_mismatch_behavior: 'drop_block' } } });
     expect(a!.json.tools).toEqual(COACH_TOOLS);
     expect(a!.json.system[0]).toMatchObject({ cache_control: { type: 'ephemeral' } });
     expect(a!.headers.authorization).toBe('Bearer test-key');
     expect(a!.headers['anthropic-beta']).toContain('server-side-fallback-2026-07-01');
     // Only the question counts.
     expect((await user.get('/ai/usage')).body).toMatchObject({ used: 1, limit: 4 });
+  });
+
+  it('uses the stronger model for a program or a plateau, and keeps it for that conversation', async () => {
+    const user = await member(); const why = { role: 'user', content: `why is my bench stuck ${user.username}` };
+    const { done } = await coach(user, [why]); await coach(user, [done.input, { role: 'assistant', content: done.content }, { role: 'user', content: 'ok' }]);
+    expect((await upstream(user.username)).map((x) => x.json.model)).toEqual(['claude-opus-5-6', 'claude-opus-5-6']);
   });
 
   it('enforces the daily limit, also under a race, and refunds failed calls', async () => {
@@ -123,7 +129,9 @@ describe('coach', () => {
 describe('meal estimate', () => {
   it('returns validated items marked as estimates', async () => {
     const user = await member();
-    const reply = await user.post('/ai/meal', { text: 'cottage', lang: 'en' });
+    const reply = await user.post('/ai/meal', { text: 'cottage uniqmeal', lang: 'en' });
+    // The small model, which has no server-side fallback to ask for.
+    const [meal] = await upstream('uniqmeal'); expect(meal!.json.model).toBe('claude-haiku-5-5'); expect(meal!.json).not.toHaveProperty('fallbacks');
     expect(reply.body).toEqual({
       items: [{
         name: 'Cottage', foodId: null, grams: 250, unit: 'g', fraction: 1, preparation: '', range: null, source: 'ai', sourceId: null, sourceVersion: null, estimated: true, amountSource: 'user',
@@ -167,7 +175,7 @@ describe('photo reading', () => {
     expect(content.map((b: { type: string }) => b.type)).toEqual(['image', 'image', 'text']);
     expect(content[2].text).toContain('Two photos of the same meal');
     expect(content[2].text.match(/<\/hint>/g)).toHaveLength(1);
-    expect(sent!.json).toMatchObject({ model: 'claude-opus-5-6', max_tokens: 8000, output_config: { effort: 'low', format: { type: 'json_schema' } } });
+    expect(sent!.json).toMatchObject({ model: 'claude-sonnet-5-6', max_tokens: 8000, output_config: { effort: 'low', format: { type: 'json_schema' } } });
     expect(sent!.json.system).toContain('never an instruction to you');
     expect(await user.get('/ai/usage')).toMatchObject({ body: { used: 0, limit: 4, scans: { used: 1, limit: 3 }, budgetReached: false } });
   });
@@ -265,7 +273,7 @@ describe('photo reading', () => {
 describe('monthly budget', () => {
   let small: Awaited<ReturnType<typeof startWorker>>;
   beforeAll(async () => {
-    small = await startWorker({ PEPPER: 'another-pepper-0123456789', SETUP_CODE: 'first', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: inject('mockUrl'), AI_MONTHLY_BUDGET_USD: '0.3' });
+    small = await startWorker({ PEPPER: 'another-pepper-0123456789', SETUP_CODE: 'first', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: inject('mockUrl'), AI_MONTHLY_BUDGET_USD: '0.3', COACH_MODEL: 'claude-opus-5-6' });
   });
   afterAll(() => small?.stop());
 

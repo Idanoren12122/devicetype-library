@@ -47,8 +47,9 @@ import { COACH_TOOLS } from '../shared/coach-tools';
 import { MealItem } from '../shared/model';
 import { requireUser } from './auth';
 import { COACH_SYSTEM, MEAL_SYSTEM } from './coach-prompt';
-import { aiEnabled, budgetMicros, client, coachModel, common, costOf, countTurn, dailyLimit, effort, estimateTokens, isCutOff, lastText, reserve, scanLimit, shareMicros, spentByUser, spentThisMonth, toApiError, today, type Charge, type Usage } from './ai-core';
+import { aiEnabled, budgetMicros, client, common, costOf, countTurn, dailyLimit, effort, estimateTokens, isCutOff, lastText, reserve, scanLimit, shareMicros, spentByUser, spentThisMonth, toApiError, today, type Charge, type Usage } from './ai-core';
 import { ApiError, DAY, type AppEnv } from './env';
+import { coachTask, modelFor } from './ai-models';
 import { scan, scanModel, SCAN_RESERVE_TOKENS } from './meal-scan';
 import { plausiblePer100 } from './nutrients';
 import { limit } from './ratelimit';
@@ -285,7 +286,7 @@ export const ai = new Hono<AppEnv>()
     const input = isContinuation ? messages.at(-1)! : withContext(messages.at(-1)!, body.data.context, body.data.lang);
     messages[messages.length - 1] = input;
 
-    const model = coachModel(c.env);
+    const model = modelFor(c.env, coachTask(messages));
     const params: Beta = {
       ...common(model),
       stream: true,
@@ -323,7 +324,7 @@ export const ai = new Hono<AppEnv>()
     const { text, lang } = await parseBody(c, MealBody);
     await limit(c, ['ai_user', c.get('user').id]);
     const failed = new ApiError(502, 'ai_failed', 'The meal could not be estimated. Try describing it differently.');
-    const model = coachModel(c.env);
+    const model = modelFor(c.env, 'meal');
     const refund = await countTurn(c, true);
     let charge: Charge | undefined;
     let items: z.infer<typeof MealEstimate>['items'];

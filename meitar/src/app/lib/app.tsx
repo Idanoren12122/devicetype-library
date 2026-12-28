@@ -72,7 +72,7 @@ export const loadProfile = async () => (await get('profile', 'profile')) ?? { ..
 export const loadPrefs = async () => ({ ...DEFAULT_PREFS, ...(await get('prefs', 'prefs')) });
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [account] = useState(readAccount); const [ready, setReady] = useState(false); const [failed, setFailed] = useState<string | null>(null);
+  const [account] = useState(readAccount); const [ready, setReady] = useState(false); const [failed, setFailed] = useState<string | null>(null); const [slow, setSlow] = useState(false);
   const [features, setFeatures] = useState<Features>({ ai: false, usda: false, push: false });
   useEffect(() => { const f = () => void finishLeaving(); addEventListener('online', f); return () => removeEventListener('online', f); }, []);
   useEffect(() => {
@@ -88,6 +88,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const [profile, prefs, own, catalog] = await Promise.all([get('profile', 'profile'), get('prefs', 'prefs'), all('exercise'), getKv<Catalog>('catalog')]);
     return { profile: profile ?? null, prefs: { ...DEFAULT_PREFS, lang: browserLang(), ...prefs } as Prefs, own, catalog: catalog ?? null };
   }, [ready]);
+  // WebKit can leave its store locked when a page is reloaded in the middle of a write (tests/webkit). A blank screen would explain nothing.
+  useEffect(() => { if (data) return; const id = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(id); }, [data]);
   const value = useMemo<AppCtx | null>(() => {
     if (!data) return null;
     setLocale(data.prefs.lang, data.prefs.units); setPublished(data.catalog?.principles ?? {}); document.documentElement.dataset.theme = data.prefs.theme; localStorage.setItem('meitar.theme', data.prefs.theme); document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim());
@@ -101,7 +103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [data, account, features]);
   if (failed) return <main className="fatal"><h1>מיתר · Meitar</h1><p>האחסון בדפדפן חסום, ולכן אי אפשר לשמור נתונים. כדאי לצאת ממצב גלישה פרטית ולנסות שוב.</p><p dir="ltr">Browser storage is blocked, so nothing can be saved. Leave private browsing and try again.</p></main>;
-  if (!value) return null;
+  if (!value) return slow ? <main className="fatal"><h1>מיתר · Meitar</h1><p>האחסון במכשיר לא עונה כרגע. מה שכבר נשמר לא נמחק. כדאי לסגור את האפליקציה לגמרי ולפתוח אותה שוב.</p><p dir="ltr">Storage on this device isn’t answering. What was already saved is still there. Close the app completely and open it again.</p><button className="btn primary" onClick={() => location.reload()}>לנסות שוב · Try again</button></main> : null;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

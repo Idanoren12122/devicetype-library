@@ -18,7 +18,8 @@ import { all, byA, get, put, range } from '../lib/db';
 import { foodTable, indexOwn, itemOf, searchLocal, searchOnline } from '../lib/foods';
 import { fromUnit, t, tl } from '../lib/i18n';
 import { histories, plateauReasons } from '../lib/insights';
-import { loadSources } from '../lib/science';
+import { ApiError } from '../lib/api';
+import { loadSources, searchStudies, vetted } from '../lib/science';
 import { activeProgram, brief, newItem } from '../lib/training';
 import { type Chip, type Cmd, blank, chip, exec, lastLogged } from './brain';
 import { setView, todayView, total } from './context';
@@ -85,6 +86,10 @@ const RUN: { [T in ToolName]: (a: ToolArgs<T>, op: string, turn: Turn) => Promis
   search_evidence: async ({ query }) => {
     const q = queryWords(query); const list = (await loadSources()).map((s) => { const d = doc([`${s.title} ${s.topics.join(' ').replace(/_/g, ' ')} ${s.goals.join(' ')}`, `${s.finding.en} ${s.authors}`]); return { s, n: q.reduce((n, x) => n + score([x], d, true), 0) }; }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || b.s.year - a.s.year).slice(0, 6);
     return { sources: list.map(({ s }) => ({ source_id: s.id, first_author: s.authors.split(',')[0], year: s.year, title: s.title, type: s.kind, finding: s.finding.en, limitations: s.limitations.en, population: s.population.en, certainty: s.certainty, conflicts_of_interest: s.conflicts?.en ?? null, disagrees_with: s.disagreesWith })), ...(list.length ? {} : { note: 'Nothing in the library. Say this is general practice and cite nothing.' }) };
+  },
+  search_new_studies: async ({ query }) => {
+    const r = await searchStudies(query).catch((e: unknown) => no(e instanceof ApiError && e.code === 'bad_request' ? 'Use general English topic words.' : 'PubMed could not be reached. Say so, and cite nothing new.')); const have = await loadSources(); const list = r.studies.filter((s) => !vetted(s, have));
+    return { status: 'new, not reviewed for this app', studies: list.map((s) => ({ first_author: s.authors.split(',')[0], year: s.year, title: s.title, type: s.kind, journal: s.journal, authors_conclusion: s.conclusion, pmid: s.pmid })), ...(list.length ? {} : { note: 'Nothing new found. Cite nothing.' }) };
   },
   search_food: async ({ query }, _op, turn) => {
     const own = indexOwn(turn.env.prefs.aiShare.nutrition ? await all('food') : []); const table = await foodTable().catch(() => null); let list = searchLocal(query, own, table, 8); if (list.length < 3) { try { list = [...list, ...(await searchOnline(query)).foods.slice(0, 6)]; } catch { /* the local table is enough */ } }

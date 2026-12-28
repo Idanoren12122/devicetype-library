@@ -22,7 +22,8 @@ export const COACH_TOOLS: Tool[] = [
   t('get_nutrition', 'Targets, logged intake for the last N days, body-weight trend and estimated expenditure.', { days: { type: 'integer', description: '1-30' } }),
   t('compare_nutrition_goals', 'Runs the calorie calculator for losing, maintaining and gaining with the user’s own data. Read only: the goal is not changed.'),
   t('get_recovery', 'Sleep and check-ins for the last N days, and whether sleep is associated with performance.', { days: { type: 'integer', description: '1-60' } }),
-  t('search_evidence', 'Search the vetted scientific library. The only allowed origin for citations.', { query: str('General English keywords without personal details, e.g. "rep range hypertrophy trained"') }),
+  t('search_evidence', 'Search the vetted scientific library. Always try this before search_new_studies.', { query: str('General English keywords without personal details, e.g. "rep range hypertrophy trained"') }),
+  t('search_new_studies', 'Search PubMed for reviews and trials when search_evidence has nothing that fits. Results are new and unreviewed: usable to inform an answer, never as source_ids for a program change.', { query: str('2-5 general English topic words, no personal details, e.g. "rest interval hypertrophy"') }),
   t('search_food', 'Search food databases for nutrition values per 100 g.', { query: str('Food name') }),
   t('start_workout', 'Start the next planned workout, or a specific program day.', { day_id: nul('string', 'Program day id, null for next') }),
   t('log_set', 'Log a work set the user says they performed, in the active workout. Refused unless the user stated the numbers or referred to the previous set ("same weight").', {
@@ -49,7 +50,7 @@ const id = z.string().min(1).max(80), query = z.string().trim().min(1).max(120),
 const grams = z.number().min(0).max(3000);
 export const TOOL_INPUT = {
   get_today: none, get_program: none, delete_last_set: none, compare_nutrition_goals: none,
-  find_exercise: z.strictObject({ query }), search_evidence: z.strictObject({ query }), search_food: z.strictObject({ query: query.min(2) }),
+  find_exercise: z.strictObject({ query }), search_evidence: z.strictObject({ query }), search_new_studies: z.strictObject({ query }), search_food: z.strictObject({ query: query.min(2) }),
   get_exercise_history: z.strictObject({ exercise_id: id }), analyze_plateau: z.strictObject({ exercise_id: id }), skip_exercise: z.strictObject({ exercise_id: id }),
   get_volume: z.strictObject({ weeks: z.number().int().min(1).max(12) }), get_nutrition: z.strictObject({ days: z.number().int().min(1).max(30) }), get_recovery: z.strictObject({ days: z.number().int().min(1).max(60) }),
   start_workout: z.strictObject({ day_id: id.nullable() }),

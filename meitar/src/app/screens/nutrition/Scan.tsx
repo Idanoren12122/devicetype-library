@@ -69,7 +69,7 @@ function Capture() {
       seen.set(id, { images, slot: where.slot, code }); await storeReading(id, r, where.date); nav(`/nutrition/scan/${id}`, { replace: true });
     } catch (e) { setState('idle'); const k = e instanceof ScanError ? e.kind : 'failed'; if (k === 'cancelled') return; const [title, body] = FAIL[k](); setProblem({ title, body, keep: k !== 'image' && k !== 'refused' }); }
   };
-  const go = () => (prefs.photoConsent ? void send() : setAsk(true)); const keep = async () => { await keepPhotoDraft({ id: draftId ?? uid(), at: Date.now(), ...where, label, hint, images: shots.map((s) => s.p.blob) }); toast(t('התמונה נשמרה במכשיר בלבד', 'The photo is kept on this device only')); nav(dayUrl(where.date), { replace: true }); };
+  const go = () => (prefs.photoConsent ? void send() : setAsk(true)); const keep = async () => { try { await keepPhotoDraft({ id: draftId ?? uid(), at: Date.now(), ...where, label, hint, images: shots.map((s) => s.p.blob) }); } catch { toast(t('התמונה לא נשמרה. ייתכן שאין מקום במכשיר, או שזו גלישה פרטית.', 'The photo wasn’t kept. The device may be out of space, or this is private browsing.')); return; } toast(t('התמונה נשמרה במכשיר בלבד', 'The photo is kept on this device only')); nav(dayUrl(where.date), { replace: true }); };
   const issue = shots.find((s) => s.p.quality.issue)?.p.quality.issue; const blocked = !account ? 'guest' : !features.ai ? 'off' : null; const drop = (i: number) => setShots((l) => l.filter((_, k) => k !== i));
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void take(f, null); };
 

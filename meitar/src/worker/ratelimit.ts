@@ -10,6 +10,7 @@ const WINDOWS = {
   register_ip: { max: 10, ms: 60 * 60_000 },
   errors_ip: { max: 10, ms: 60_000 },
   foods_user: { max: 40, ms: 60_000 },
+  research_user: { max: 12, ms: 60_000 },
   ai_user: { max: 20, ms: 60_000 },
 } as const;
 export type Bucket = keyof typeof WINDOWS;

@@ -144,8 +144,24 @@ function reading(last: string) {
   };
 }
 
+/** Shaped like real Europe PMC replies: https://europepmc.org/RestfulWebService */
+function studies(res: ServerResponse, path: string) {
+  const q = decodeURIComponent(path.replace(/\+/g, ' '));
+  if (q.includes('brokenpmc')) return json(res, 500, {});
+  if (q.includes('oddpmc')) return json(res, 200, { error: 'maintenance' });
+  const rec = (pmid: string, pubType: string[], over: object = {}) => ({ source: 'MED', pmid, doi: `10.1000/x${pmid}`, title: `Study &lt;b&gt; <i>${pmid}</i>.`, authorString: 'Levi A, Cohen B.', pubYear: '2025', journalInfo: { journal: { title: 'J Test' } }, pubTypeList: { pubType }, abstractText: '<h4>Methods</h4>We looked. <h4>Conclusions</h4>Longer rest helped a <b>little</b>.<h4>Registration</h4>X1', ...over });
+  if (!q.includes('Meta-Analysis')) return json(res, 200, { resultList: { result: [rec('501', ['Randomized Controlled Trial'], { abstractText: 'First. Second was 3.5 kg. Third.' }), rec('401', ['Randomized Controlled Trial'])] } });
+  return json(res, 200, { resultList: { result: [
+    rec('401', ['Meta-Analysis', 'Systematic Review']), rec('402', ['Meta-Analysis', 'Retracted Publication']),
+    rec('403', ['Systematic Review'], { commentCorrectionList: { commentCorrection: [{ type: 'Retraction in' }] } }), rec('404', ['Systematic Review'], { commentCorrectionList: { commentCorrection: [{ type: 'Expression of concern in' }] } }),
+    rec('405', ['Review']), rec('406', ['Meta-Analysis'], { source: 'PPR' }), rec('407', ['Meta-Analysis'], { abstractText: undefined }), rec('x"8', ['Meta-Analysis']),
+    rec('409', ['systematic-review'], { doi: 'javascript:alert(1)' }),
+  ] } });
+}
+
 function foods(res: ServerResponse, path: string) {
   const nutriments = (over: object) => ({ 'energy-kcal_100g': 97, proteins_100g: 10.1, carbohydrates_100g: 3, fat_100g: 5, ...over });
+  if (path.startsWith('/epmc/')) return studies(res, path);
   if (path.startsWith('/search')) {
     if (path.includes('brokenoff')) return json(res, 500, {});
     return json(res, 200, {

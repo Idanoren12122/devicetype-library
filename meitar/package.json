@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:api": "vitest run --config vitest.api.config.ts",
     "e2e": "playwright test",
+    "test:webkit": "node tests/webkit/run.mjs",
     "deploy": "npm run build && wrangler d1 migrations apply meitar --remote && wrangler deploy"
   },
   "dependencies": {

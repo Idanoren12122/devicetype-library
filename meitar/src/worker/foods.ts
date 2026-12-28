@@ -121,7 +121,7 @@ export function fromFdc(p: Record<string, unknown>): FoundFood | null {
 
 /* ---------------------------------------------------------------- upstream */
 
-async function getJson(url: string, headers: Record<string, string> = {}): Promise<Record<string, unknown> | null> {
+export async function getJson(url: string, headers: Record<string, string> = {}): Promise<Record<string, unknown> | null> {
   const response = await fetch(url, { headers: { 'User-Agent': 'Meitar/1.0', Accept: 'application/json', ...headers }, signal: AbortSignal.timeout(6000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`upstream ${response.status}`);
@@ -144,11 +144,11 @@ async function searchFdc(env: Env, q: string) {
 
 /* ------------------------------------------------------------------- cache */
 
-const readCache = async <T>(env: Env, key: string) => {
+export const readCache = async <T>(env: Env, key: string) => {
   const row = await env.DB.prepare('SELECT data FROM foods_cache WHERE k = ?1 AND expires_at > ?2').bind(key, Date.now()).first<{ data: string }>();
   return row ? (JSON.parse(row.data) as T) : null;
 };
-const writeCache = (env: Env, key: string, value: unknown, ttl: number) =>
+export const writeCache = (env: Env, key: string, value: unknown, ttl: number) =>
   env.DB.prepare('INSERT INTO foods_cache (k, data, expires_at) VALUES (?1, ?2, ?3) ON CONFLICT (k) DO UPDATE SET data = excluded.data, expires_at = excluded.expires_at')
     .bind(key, JSON.stringify(value), Date.now() + ttl).run();
 

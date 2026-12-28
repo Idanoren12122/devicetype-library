@@ -14,17 +14,16 @@ export const client = (env: Env) => {
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 export const effort = (value: string | undefined) => EFFORTS.find((e) => e === value) ?? 'low';
 
-export const coachModel = (env: Env) => env.COACH_MODEL || 'claude-opus-5-6';
-
 /** Settings shared by all calls. */
 export function common(model: string) {
   // Models that tie thinking blocks to the exact conversation. After a deploy that edits the prompt or tools, an open
   // conversation should lose old reasoning, not fail with a 400 until the user starts over.
   const bindsThinking = /^claude-(?:opus|sonnet|haiku|fable)-5-\d/.test(model);
+  const falls = !model.startsWith('claude-haiku'); // Haiku has no server-side fallback
   return {
     model,
-    fallbacks: 'default' as const, // a declined request is retried on the model Anthropic recommends for it
-    betas: ['server-side-fallback-2026-07-01', ...(bindsThinking ? ['thinking-binding-controls-2026-08-01'] : [])],
+    ...(falls ? { fallbacks: 'default' as const } : {}), // a declined request is retried on the model Anthropic recommends for it
+    betas: [...(falls ? ['server-side-fallback-2026-07-01'] : []), ...(bindsThinking ? ['thinking-binding-controls-2026-08-01'] : [])],
     ...(bindsThinking ? { thinking: { type: 'adaptive' as const, block_binding: { prefix_mismatch_behavior: 'drop_block' as const } } } : {}),
   };
 }

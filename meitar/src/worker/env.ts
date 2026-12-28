@@ -9,9 +9,13 @@ export interface Env {
   SETUP_CODE?: string;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE_URL?: string;
+  /** One model for everything, or unset: src/worker/ai-models.ts picks by task. */
   COACH_MODEL?: string;
   COACH_EFFORT?: string;
-  /** Model and effort for photo readings; default: COACH_MODEL and 'low'. */
+  /** Overrides for one kind of task each. */
+  COACH_QUICK_MODEL?: string;
+  COACH_DEEP_MODEL?: string;
+  MEAL_MODEL?: string;
   SCAN_MODEL?: string;
   SCAN_EFFORT?: string;
   AI_DAILY_LIMIT?: string;
@@ -30,6 +34,7 @@ export interface Env {
   OFF_SEARCH_URL?: string;
   OFF_URL?: string;
   FDC_URL?: string;
+  EPMC_URL?: string;
   MAX_USER_BYTES?: string;
 }
 
