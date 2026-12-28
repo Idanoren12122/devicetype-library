@@ -11,6 +11,7 @@ import { t, tl } from '../../lib/i18n';
 import { ACT, AREA, BODYGOAL, DAYS, DIET, EQUIP, EXP, GOAL, MUSCLE } from '../../lib/names';
 import { uid } from '../../lib/training';
 import { Chip, Field, NumInput, Page, Section, Seg, Sheet, Stepper, toast } from '../../ui/kit';
+import { iso } from '../../ui/bidi';
 import { ExercisePicker } from '../ExercisePicker';
 import { useProfileChange } from './useProfileChange';
 
@@ -103,7 +104,7 @@ const FALLBACK = { minHoursBetweenDirect: 48, compoundFirst: true, scheduledDelo
 /** Shared by personal settings and the administrator's defaults. `base` is what applies when a rule isn't set. */
 export function PrinciplesEditor({ value: v, base, onChange, unset }: { value: Partial<Principles>; base: Principles; onChange: (v: Partial<Principles>) => void; unset: string }) {
   const set = (c: Partial<Principles>) => onChange({ ...v, ...c }); const drop = (...k: (keyof Principles)[]) => onChange(Object.fromEntries(Object.entries(v).filter(([x]) => !k.includes(x as keyof Principles)))); const e = { ...base, ...v };
-  const head = (title: string, text: string, ...k: (keyof Principles)[]) => { const own = k.some((x) => v[x] !== undefined); return <div className="row between" style={{ alignItems: 'flex-start' }}><span className="grow"><span className="b">{title}</span><span className="cap" style={{ display: 'block' }}>{text}</span></span>{own ? <button className="link" style={{ marginBlock: -10 }} onClick={() => drop(...k)}><RotateCcw size={16} aria-hidden />{t('איפוס', 'Reset')}</button> : <span className="tag">{unset}</span>}</div>; };
+  const head = (title: string, text: string, ...k: (keyof Principles)[]) => { const own = k.some((x) => v[x] !== undefined); return <div className="row between" style={{ alignItems: 'flex-start' }}><span className="grow"><span className="b">{title}</span><span className="cap" style={{ display: 'block' }}>{iso(text)}</span></span>{own ? <button className="link" style={{ marginBlock: -10 }} onClick={() => drop(...k)}><RotateCcw size={16} aria-hidden />{t('איפוס', 'Reset')}</button> : <span className="tag">{unset}</span>}</div>; };
   const yes = (k: 'compoundFirst' | 'scheduledDeload', title: string, text: string) => <div className="tall">{head(title, text, k)}<Seg label={title} value={e[k] ? 1 : 0} onChange={(x) => set({ [k]: !!x })} options={[[1, t('כן', 'Yes')], [0, t('לא', 'No')]]} /></div>;
   return <div className="list">
     <div className="tall">{head(t('סטי עבודה לתרגיל', 'Work sets per exercise'), t('בלי חימום. יותר סטים בונים יותר שריר עד גבול מסוים, ודורשים יותר זמן והתאוששות.', 'Warm-ups not counted. More sets build more muscle up to a point, and cost time and recovery.'), 'workSets')}<Stepper small label={t('סטי עבודה', 'Work sets')} value={e.workSets} step={1} min={1} max={10} onChange={(x) => x && set({ workSets: x })} /></div>
@@ -120,7 +121,7 @@ function Rules({ p }: P) {
   const rx = prescribe({ ...p, principles: {} }, { primary: ['quads'], compound: true }, '', catalog?.principles); const base: Principles = { ...FALLBACK, ...catalog?.principles, workSets: rx.sets, repMin: rx.repMin, repMax: rx.repMax, rir: rx.rir };
   const method = METHODS.find((m) => same(clean(m.principles), clean(v)));
   return <Page title={t('עקרונות האימון', 'Training principles')} back="/settings"><p className="sub hint">{t('כל עוד לא שינית, הערכים נקבעים לפי המטרה והניסיון.', 'Anything you haven’t changed follows your goal and experience.')} <Link className="txt" to="/science">{t('על מה זה מבוסס', 'What this is based on')}</Link></p>
-    <Section title={t('להתחיל משיטה מוכנה', 'Start from a method')}><div className="pick">{METHODS.map((m) => <button key={m.id} aria-pressed={method?.id === m.id} onClick={() => setV(m.principles)}><span><span style={{ display: 'block' }}>{tl(m.name)}</span><span className="cap">{tl(m.text)}</span>{method?.id === m.id && m.caution && <span className="cap warn" style={{ display: 'block' }}>{tl(m.caution)}</span>}</span>{method?.id === m.id && <Check size={18} className="acc" aria-hidden />}</button>)}</div></Section>
+    <Section title={t('להתחיל משיטה מוכנה', 'Start from a method')}><div className="pick">{METHODS.map((m) => <button key={m.id} aria-pressed={method?.id === m.id} onClick={() => setV(m.principles)}><span><span style={{ display: 'block' }}>{tl(m.name)}</span><span className="cap">{iso(tl(m.text))}</span>{method?.id === m.id && m.caution && <span className="cap warn" style={{ display: 'block' }}>{tl(m.caution)}</span>}</span>{method?.id === m.id && <Check size={18} className="acc" aria-hidden />}</button>)}</div></Section>
     <Section title={t('כל כלל בנפרד', 'Rule by rule')}><PrinciplesEditor value={v} base={base} onChange={setV} unset={t('לפי המטרה', 'By goal')} /></Section>
     <SaveBar show={!same(clean(v), clean(p.principles))} onReset={() => setV(p.principles)} onSave={() => void apply({ principles: clean(v) }, 'prescription', t('שינוי עקרונות', 'Principles change'))} />{sheet}
   </Page>;

@@ -5,6 +5,7 @@ import { fmtDate, num, t, tl, unitName, wNum } from '../../../lib/i18n';
 import { GOAL } from '../../../lib/names';
 import { useSources } from '../../../lib/science';
 import { Num, Sheet } from '../../../ui/kit';
+import { iso } from '../../../ui/bidi';
 import { SourceList } from '../../Recommendations';
 import { jobName, perText } from './inputs';
 
@@ -26,8 +27,8 @@ export function How({ open, onClose, c, p, hide }: { open: boolean; onClose: () 
   const extra = NUTRITION_SOURCES.filter((s) => !known.some((o) => o.id === s.id)); const merged = NUTRITION_SOURCES.filter((s) => known.some((o) => o.id === s.id)).map((s) => s.id);
   return <Sheet open={open} onClose={onClose} title={t('איך חישבנו?', 'How did we calculate?')}>
     {!hide && <table className="tbl"><tbody>{sum.map(([n, s, v], i) => <tr key={n}><td>{n}<span className="cap" style={{ display: 'block' }}>{s}</span></td><td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}><Num className="b">{i && v > 0 ? '+' : ''}{num(v)}</Num></td></tr>)}<tr><td className="b">{t('הוצאה יומית', 'Daily expenditure')}</td><td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}><Num className="b acc">≈{num(Math.round(x.total / 10) * 10)}</Num> <span className="cap">{t('קק״ל', 'kcal')}</span></td></tr></tbody></table>}
-    <div className="stack-s"><h3>{t('הנתונים', 'Your details')}</h3><table className="tbl"><tbody>{inputs.map(([n, v]) => <tr key={n}><td>{n}</td><td style={{ textAlign: 'end' }}><bdi>{v}</bdi></td></tr>)}</tbody></table></div>
-    <div className="stack-s"><h3>{t('ההנחות', 'Assumptions')}</h3><ul className="sub stack-s">{assume.map((a) => <li key={a}>• {a}</li>)}</ul></div>
+    <div className="stack-s"><h3>{t('הנתונים', 'Your details')}</h3><table className="tbl"><tbody>{inputs.map(([n, v]) => <tr key={n}><td>{n}</td><td style={{ textAlign: 'end' }}><bdi>{iso(v)}</bdi></td></tr>)}</tbody></table></div>
+    <div className="stack-s"><h3>{t('ההנחות', 'Assumptions')}</h3><ul className="sub stack-s">{assume.map((a) => <li key={a}>• {iso(a)}</li>)}</ul></div>
     {!hide && c.options.some((o) => o.available) && <div className="stack-s">
       <h3>{t('חלבון יומי', 'Daily protein')}</h3>
       <p className="sub">{t('טווח משוער לפי המטרות ואימוני הכוח שדווחו. היעד בפועל מתחשב גם בחלוקת האנרגיה.', 'Planning range based on goals and reported lifting. The actual target also accounts for available energy.')}</p>
@@ -41,7 +42,7 @@ export function How({ open, onClose, c, p, hide }: { open: boolean; onClose: () 
       })}
     </div>}
     <SourceList ids={[...ENERGY_REFS, ...merged]} />
-    <div className="stack-s">{extra.map((s) => <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>{s.authors.split(',')[0]} {s.year}, {s.journal}</span><span className="sub">{tl(s.finding)}</span></a>)}
+    <div className="stack-s">{extra.map((s) => <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>{s.authors.split(',')[0]} {s.year}, {s.journal}</span><span className="sub">{iso(tl(s.finding))}</span></a>)}
       <a href={FAO_REPORT.url} target="_blank" rel="noreferrer" className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>FAO/WHO/UNU 2001</span><span className="sub">{t('יום מחולק לפעילויות, ולכל אחת עלות אנרגיה ביחס למנוחה.', 'A day split into activities, each with an energy cost relative to rest.')}</span></a></div>
     <p className="cap">{t('גרסת השיטה', 'Method version')} <bdi dir="ltr">{METHOD}</bdi></p></Sheet>;
 }

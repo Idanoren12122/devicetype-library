@@ -9,6 +9,7 @@ import { t } from '../../lib/i18n';
 import { useSync } from '../../lib/hooks';
 import { holdSync } from '../../lib/sync';
 import { Back, Mark } from '../../ui/kit';
+import { iso } from '../../ui/bidi';
 import { errText } from './errors';
 import { enter, invite } from './session';
 import './account.css';
@@ -73,7 +74,7 @@ export default function Auth({ mode }: { mode: Mode }) {
     <form method="post" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       {error && <p className="err" role="alert">{error}</p>}
       {mode === 'register' && <Row label={t('איך לקרוא לך?', 'Your name')} bad={tried && !name.trim() ? t('צריך שם', 'A name is needed') : null}><input name="name" autoComplete="name" maxLength={80} value={name} aria-invalid={(tried && !name.trim()) || undefined} onChange={(e) => setName(e.target.value)} /></Row>}
-      <Row label={t('שם משתמש', 'Username')} bad={tried && badUser ? t('3–32 תווים: אותיות באנגלית, מספרים, נקודה או קו תחתון', '3–32 characters: English letters, digits, dot or underscore') : null}><input name="username" dir="ltr" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} value={username} aria-invalid={(tried && badUser) || undefined} onChange={(e) => setUsername(e.target.value)} /></Row>
+      <Row label={t('שם משתמש', 'Username')} bad={tried && badUser ? iso(t('3–32 תווים: אותיות באנגלית, מספרים, נקודה או קו תחתון', '3–32 characters: English letters, digits, dot or underscore')) : null}><input name="username" dir="ltr" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={40} value={username} aria-invalid={(tried && badUser) || undefined} onChange={(e) => setUsername(e.target.value)} /></Row>
       {mode === 'recover' && <Row label={t('קוד שחזור', 'Recovery code')} bad={tried && cleanRecovery(code).length < 20 ? t('הקוד קצר מדי. יש בו 24 תווים.', 'That’s too short. The code has 24 characters.') : null}><input name="recovery-code" dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60} value={code} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" aria-invalid={(tried && cleanRecovery(code).length < 20) || undefined} onChange={(e) => setCode(e.target.value)} /></Row>}
       <div className="field"><label className="field"><span>{mode === 'login' ? t('סיסמה', 'Password') : t('סיסמה חדשה', 'New password')}</span><PasswordInput value={password} onChange={setPassword} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} describedBy={hint} invalid={tried && (!password || (mode !== 'login' && !!issue))} /></label>
         <span id={hint} className={`cap${tried && (mode === 'login' ? !password : issue) ? ' bad' : ''}`}>{mode === 'login' ? (tried && !password ? t('צריך סיסמה', 'A password is needed') : '') : (issue && (password || tried) ? issue : t('הסיסמה עצמה לא יוצאת מהמכשיר.', 'The password itself never leaves this device.'))}</span></div>
