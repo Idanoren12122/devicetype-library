@@ -1,19 +1,19 @@
 import { type Page, expect, test } from '@playwright/test';
 import { asGuest, item, local, person, profile, program, seed, settled, signIn, context } from './accounts-helpers';
-import { onboard, overflow, start } from './helpers';
+import { onboard, overflow, start, toWork } from './helpers';
 
 /** Paths the coverage review found missing. */
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true });
 const rows = async (p: Page, type: string, account = 'guest') => (await local<any>(p, account, 'rec')).filter((r) => r.type === type && !r.deleted); const next = async (p: Page) => { const h = p.locator('.ob-step h1'); const was = (await h.textContent())!; if (/להשיג/.test(was)) await p.getByRole('button', { name: /מסת שריר/ }).click(); await button(p, 'המשך').click(); await expect(h).not.toHaveText(was); };
 
 test('the first set of a new exercise asks for its load, and an unknown one is saved as unknown', async ({ page }) => {
-  await onboard(page); await start(page); await button(page, 'לרשום סט 1').click(); const dlg = page.getByRole('dialog', { name: 'כמה משקל היה?' }); await expect(dlg).toBeVisible(); expect(await rows(page, 'set')).toHaveLength(0); await expect(dlg.getByRole('button', { name: 'לרשום את הסט' })).toBeDisabled();
+  await onboard(page); await start(page); await toWork(page); await button(page, 'לרשום סט 1').click(); const dlg = page.getByRole('dialog', { name: 'כמה משקל היה?' }); await expect(dlg).toBeVisible(); expect(await rows(page, 'set')).toHaveLength(0); await expect(dlg.getByRole('button', { name: 'לרשום את הסט' })).toBeDisabled();
   await dlg.getByRole('button', { name: 'לא ידוע, לרשום בלי משקל' }).click(); await expect(button(page, 'לרשום סט 2')).toBeVisible(); expect((await rows(page, 'set'))[0].data).toMatchObject({ weight: null, certainty: 'unverified' });
-  await page.waitForTimeout(800); await button(page, 'לסיים מנוחה ולהתחיל סט').click(); await button(page, 'לרשום סט 2').click(); await expect.poll(async () => (await rows(page, 'set')).length).toBe(2); // asked once, not nagged
+  await page.waitForTimeout(800); await button(page, 'סיום מנוחה').click(); await button(page, 'לרשום סט 2').click(); await expect.poll(async () => (await rows(page, 'set')).length).toBe(2); // asked once, not nagged
 });
 
 test('two quick taps log one set, and the rest screen fits a 320 px phone', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 }); await onboard(page); await start(page); for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'משקל: יותר' }).click();
+  await page.setViewportSize({ width: 320, height: 568 }); await onboard(page); await start(page); await toWork(page); for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'משקל: יותר' }).click();
   const log = page.getByRole('button', { name: /^לרשום סט/ }); await log.evaluate((b: HTMLElement) => { b.click(); b.click(); }); await page.waitForTimeout(900); expect(await rows(page, 'set')).toHaveLength(1);
   await expect(page.getByText(/^[12]:\d\d$/).first()).toBeVisible(); await expect(log).toBeInViewport({ ratio: 0.95 }); expect((await overflow(page)).filter((x) => !x.startsWith('DIV.rest-line'))).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); // the string is drawn edge to edge on purpose
   const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main button, main a')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.width < 43.5 || r.height < 43.5) && !e.closest('p'); }).map((e) => e.getAttribute('aria-label') ?? e.textContent)); expect(small).toEqual([]);

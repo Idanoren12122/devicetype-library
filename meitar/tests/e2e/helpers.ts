@@ -15,5 +15,10 @@ export async function onboard(p: Page, o: { goal?: RegExp; exp?: RegExp; days?: 
   await p.getByRole('button', { name: 'מתאים לי' }).click(); await p.getByRole('button', { name: 'אחר כך' }).click(); await expect(p.getByRole('button', { name: 'להתחיל אימון' })).toBeVisible();
 }
 export async function start(p: Page) { await p.goto('/'); await p.getByRole('button', { name: 'להתחיל אימון' }).click(); await expect(p).toHaveURL(/workout/); }
+/** From choosing a load to the first work set, without warming up. `kg` is typed as the working weight; left out, it stays as offered. */
+export async function toWork(p: Page, kg?: number) {
+  const skip = p.getByRole('button', { name: 'לדלג על החימום' }); await expect(skip).toBeVisible(); await expect(p.getByRole('button', { name: /^לרשום סט/ })).toHaveCount(0);
+  if (kg !== undefined) await p.getByRole('textbox', { name: 'משקל עבודה', exact: true }).fill(String(kg)); await skip.click(); await expect(p.getByRole('button', { name: /^לרשום סט 1/ })).toBeEnabled();
+}
 /** Anything in the page content that sticks out of the viewport. */
 export const overflow = (p: Page) => p.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && !e.closest('.scroll, .tbl-wrap, svg, .sr-only') && (r.left < -1 || r.right > innerWidth + 1); }).slice(0, 4).map((e) => `${e.tagName}.${e.className}: ${e.textContent?.slice(0, 40)}`));

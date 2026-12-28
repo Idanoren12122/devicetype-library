@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { onboard, overflow, start } from './helpers';
+import { onboard, overflow, start, toWork } from './helpers';
 
 const ROUTES = ['/', '/training', '/training/library', '/exercise/lat-pulldown', '/history', '/nutrition', '/nutrition/targets', '/progress', '/recovery', '/coach', '/recommendations', '/science', '/settings', '/settings/data', '/settings/ai', '/friends', '/workout', '/login', '/register'];
 for (const scheme of ['light', 'dark'] as const) test(`no WCAG A/AA violations, ${scheme}`, async ({ page }) => {
@@ -10,7 +10,7 @@ for (const scheme of ['light', 'dark'] as const) test(`no WCAG A/AA violations, 
 });
 
 test('enlarged text and an open keyboard: save stays reachable, nothing is cut sideways', async ({ page }) => {
-  await onboard(page); await start(page); await page.evaluate(() => document.documentElement.style.setProperty('font-size', '26px', 'important')); await page.setViewportSize({ width: 393, height: 380 }); // what is left above the iOS keyboard
+  await onboard(page); await start(page); await toWork(page); await page.evaluate(() => document.documentElement.style.setProperty('font-size', '26px', 'important')); await page.setViewportSize({ width: 393, height: 380 }); // what is left above the iOS keyboard
   await page.getByLabel(/^משקל/).filter({ visible: true }).first().click(); const save = page.getByRole('button', { name: /לרשום סט 1/ }); await expect(save).toBeInViewport({ ratio: 0.95 }); expect(await overflow(page)).toEqual([]);
 });
 

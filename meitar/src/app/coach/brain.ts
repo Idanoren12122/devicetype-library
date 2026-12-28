@@ -186,7 +186,8 @@ async function onLog(said: Log, op: string, env: Env): Promise<Reply> {
 }
 const known = async (list: LibraryExercise[], cmd: (id: string) => Cmd): Promise<Option[]> => { const n = await Promise.all(list.map(async (e) => ({ e, n: (await byA('set', e.id)).length }))); return n.sort((a, b) => b.n - a.n).slice(0, 4).map((x) => ({ label: tl(x.e.name), cmd: cmd(x.e.id) })); };
 const suggestions = async (env: Env, cmd: (id: string) => Cmd): Promise<Option[]> => ((await planned())?.day.items ?? []).filter((i) => env.ex(i.exerciseId)?.pattern !== 'mobility').slice(0, 4).map((i) => ({ label: exName(env.ex(i.exerciseId)), cmd: cmd(i.exerciseId) }));
-async function expected(session: Active, item: SessionItem, env: Env) { const e = env.ex(item.exerciseId); return e ? (await brief(session, item, e, env.profile, env.ex)).advice.weight : null; }
+/** The load the person chose for this exercise today, else the suggested one. */
+async function expected(session: Active, item: SessionItem, env: Env) { const e = env.ex(item.exerciseId); if (!e) return null; const b = await brief(session, item, e, env.profile, env.ex); return b.plan?.kg ?? b.advice.weight; }
 
 /** "גם השני 5", "שש שוב": same exercise, side structure and load, but only while the context really is the same. */
 async function repeat(i: Log, l: Live, item: SessionItem, op: string, env: Env): Promise<Reply> {
@@ -218,7 +219,8 @@ async function doLog(c: Extract<Cmd, { do: 'log' }>, op: string, env: Env): Prom
   }
   const plan = l ? null : await planned(); const made: string[] = []; let itemId = item0?.id ?? ''; let opened: string | null = null;
   const both = log.eachSide && e.unilateral; const known = !!log.weight || (log.weight === 0) || e.load === 'bodyweight';
-  const b0 = l && item0 ? await brief(l.session, item0, e, env.profile, env.ex) : null; const kind = log.warmup ? 'warmup' : 'work';
+  const b0 = l && item0 ? await brief(l.session, item0, e, env.profile, env.ex) : null; const kind = log.warmup ? 'warmup' : 'work'; const warmed = l && item0 ? l.sets.filter((s) => s.itemId === item0.id && s.kind === 'warmup').length : 0;
+  const restAfter = kind === 'work' ? b0?.rest : b0?.warmup[warmed + log.sets.length - 1]?.restSec;
   const { op: rec } = await run(op, () => label(), l ? [{ type: 'session', id: l.session.id }] : [], async () => {
     const refs: { type: 'session' | 'set'; id: string }[] = []; let ses = l?.session ?? null;
     if (!ses) { const day = plan?.day.items.some((i) => i.exerciseId === e.id) ? plan : null; const id = await startWorkout(day ?? { name: 'אימון חופשי|Open workout', items: [] }, env.profile.gymId); ses = (await activeSession())!; refs.push({ type: 'session', id }); opened = localName(ses.name, getLang()); itemId = ses.items.find((i) => i.exerciseId === e.id)?.id ?? ''; }
@@ -229,7 +231,7 @@ async function doLog(c: Extract<Cmd, { do: 'log' }>, op: string, env: Env): Prom
       await logSet(ses, item, { load: log.load ?? b0?.load ?? e.load }, {
         kind, weight: log.weight ?? (e.load === 'bodyweight' ? 0 : null), reps: s.reps, repsMax: s.repsMax, partials: s.partials, side, rir: log.failure ? 0 : log.rir, failure: log.failure,
         certainty: !known ? 'unverified' : log.approx ? 'estimated' : 'exact', ...(k ? { restSec: null } : {}),
-      }, { id, autoRest: lastOne && env.prefs.restAutoStart && kind === 'work' ? (b0?.rest ?? null) : null });
+      }, { id, autoRest: lastOne && env.prefs.restAutoStart ? (restAfter ?? null) : null });
       made.push(id); refs.push({ type: 'set', id });
     }
     return refs;
@@ -241,8 +243,8 @@ async function doLog(c: Extract<Cmd, { do: 'log' }>, op: string, env: Env): Prom
   if (kind === 'warmup') text.push(t('נרשם כחימום.', 'Logged as a warm-up.'));
   const chips = [chip('op', op, rec.label)];
   if (d && rows[0]!.weight === null && item) {
-    const prev = b0?.last?.sets[0]?.weight ?? null; text.push(t('באיזה משקל?', 'What load?'));
-    return { text: text.join(' '), chips, ask: { need: 'weight', cmd: { do: 'weight', item: item.id, kg: 0 }, options: prev ? [{ label: t(`${w(prev)}, כמו בפעם הקודמת`, `${w(prev)}, same as last time`), cmd: { do: 'weight', item: item.id, kg: prev } }] : [] } };
+    const chosen = b0?.plan?.kg ?? null, prev = chosen ?? b0?.last?.sets[0]?.weight ?? null; text.push(t('באיזה משקל?', 'What load?'));
+    return { text: text.join(' '), chips, ask: { need: 'weight', cmd: { do: 'weight', item: item.id, kg: 0 }, options: prev ? [{ label: chosen ? t(`${w(prev)}, המשקל שנבחר`, `${w(prev)}, the load you chose`) : t(`${w(prev)}, כמו בפעם הקודמת`, `${w(prev)}, same as last time`), cmd: { do: 'weight', item: item.id, kg: prev } }] : [] } };
   }
   return { text: text.join(' '), chips };
   function label() { return `${tl(e!.name)} · ${log.weight === null ? '' : `${log.approx ? '~' : ''}${w(log.weight)} × `}${log.sets.map(repsText).join(', ')}${log.eachSide ? t(' לכל צד', ' each side') : ''}`; }
