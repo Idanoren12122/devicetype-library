@@ -17,5 +17,5 @@ for (const lang of ['he', 'en'] as const) test(`app ${lang}`, async ({ browser }
   await p.waitForTimeout(1200); await save(p, `today-${lang}`);
   for (const [path, name] of [['/nutrition', 'food'], ['/progress', 'progress'], [`/progress/exercise/${CAST.legs}`, 'trend']] as const) { await p.goto(path); await p.waitForTimeout(1200); await save(p, `${name}-${lang}`); }
   await p.goto('/coach'); await p.waitForTimeout(1000); await p.getByRole('textbox').first().fill(he ? 'מה כדאי לשפר?' : 'What should I improve?'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500); await save(p, `coach-${lang}`);
-  await p.goto('/'); await p.getByRole('button', { name: he ? 'להתחיל אימון' : 'Start workout' }).click(); await p.waitForURL('**/workout'); await p.waitForTimeout(800); await p.getByRole('button', { name: he ? 'לרשום סט 1' : 'Log set 1' }).click(); await p.waitForTimeout(3600); await save(p, `workout-${lang}`);
+  await p.goto('/'); await p.getByRole('button', { name: he ? 'להתחיל אימון' : 'Start workout' }).click(); await p.waitForURL('**/workout'); await p.waitForTimeout(800); const skip = p.getByRole('button', { name: he ? 'לדלג על החימום' : 'Skip the warm-up' }); await skip.click(); await p.getByRole('button', { name: he ? 'לרשום סט 1' : 'Log set 1' }).click(); await p.waitForTimeout(3600); await save(p, `workout-${lang}`);
 });
