@@ -25,11 +25,8 @@ export interface LoadInput {
 
 const kg = (x: number) => `${Math.round(x * 100) / 100}`;
 
-/**
- * Flexible double progression.
- * Load goes up only when EVERY planned set beat the top of the range with acceptable technique:
- * in 4–6, 6/6 holds, 7/5 holds, 7/7 goes up.
- */
+export const loadThreshold = (i: Pick<LoadInput, 'sets' | 'repMin' | 'repMax'>) =>
+  i.sets === 2 && i.repMin === 4 && i.repMax === 6 ? 6 : i.repMax + 1;
 export function adviseLoad(inp: LoadInput): LoadAdvice {
   const { repMin, repMax, increment } = inp;
   const notes: L10n[] = [];
@@ -70,14 +67,15 @@ export function adviseLoad(inp: LoadInput): LoadAdvice {
   }
   if (weights.length > 1) return out('hold', base, L('הסטים היו במשקלים שונים. מיישרים לאותו משקל כדי שאפשר יהיה להשוות.', 'Sets used different weights. Use one weight so results are comparable.'), repMax);
 
-  const beat = sets.every((s) => s.reps > repMax);
+  const threshold = loadThreshold(inp);
+  const beat = sets.every((s) => s.reps >= threshold && !(s.reps === repMax && s.partials > 0));
   if (beat) {
-    if (sets.length < inp.sets) return out('hold', base, L(`בוצע רק ${sets.length} מתוך ${inp.sets} סטים. צריך את כולם מעל ${repMax} לפני העלאה.`, `Only ${sets.length} of ${inp.sets} sets were done. All must beat ${repMax} before adding load.`), repMax + 1);
-    if (sets.some((s) => s.oneSided)) return out('hold', base, L('תועד רק צד אחד באחד הסטים. מעלים כששני הצדדים עוברים את הטווח.', 'Only one side was logged in one of the sets. Add load once both sides beat the range.'), repMax + 1);
-    if (sets.some((s) => s.technique === 'poor')) return out('hold', base, L('החזרות מספיקות, אבל הטכניקה סומנה כחלשה. מבססים ביצוע לפני העלאה.', 'Reps are there, but technique was marked poor. Own the weight before adding more.'), repMax + 1);
-    if (estimated) return { ...out('hold', base, L(`${reps}: מספיק להעלאה, אבל המשקל הקודם (${kg(base)} ק״ג) לא אומת. קודם מאשרים אותו על המכשיר.`, `${reps} would earn an increase, but last time’s load (${kg(base)} kg) isn’t verified. Confirm it on the machine first.`), repMax + 1), verify: true };
-    if (sets.some((s) => s.rom === 'reduced')) return out('hold', base, L('טווח התנועה היה חלקי. חוזרים על המשקל בטווח מלא לפני העלאה.', 'Range of motion was reduced. Repeat this load through full range first.'), repMax + 1);
-    if (inp.bodyweight && base === 0) return { ...out('increase', 0, L(`${reps}: כל הסטים עברו ${repMax}. הזמן להוסיף משקל או לעבור לווריאציה קשה יותר.`, `${reps}: every set beat ${repMax}. Time to add load or move to a harder variation.`), repMax + 1) };
+    if (sets.length < inp.sets) return out('hold', base, L(`בוצע רק ${sets.length} מתוך ${inp.sets} סטים. צריך את כולם עם לפחות ${threshold} חזרות לפני העלאה.`, `Only ${sets.length} of ${inp.sets} sets were done. All must reach ${threshold} before adding load.`), threshold);
+    if (sets.some((s) => s.oneSided)) return out('hold', base, L('תועד רק צד אחד באחד הסטים. מעלים כששני הצדדים מגיעים ליעד.', 'Only one side was logged in one of the sets. Add load once both sides reach the target.'), threshold);
+    if (sets.some((s) => s.technique === 'poor')) return out('hold', base, L('החזרות מספיקות, אבל הטכניקה סומנה כחלשה. מבססים ביצוע לפני העלאה.', 'Reps are there, but technique was marked poor. Own the weight before adding more.'), threshold);
+    if (estimated) return { ...out('hold', base, L(`${reps}: מספיק להעלאה, אבל המשקל הקודם (${kg(base)} ק״ג) לא אומת. קודם מאשרים אותו על המכשיר.`, `${reps} would earn an increase, but last time’s load (${kg(base)} kg) isn’t verified. Confirm it on the machine first.`), threshold), verify: true };
+    if (sets.some((s) => s.rom === 'reduced')) return out('hold', base, L('טווח התנועה היה חלקי. חוזרים על המשקל בטווח מלא לפני העלאה.', 'Range of motion was reduced. Repeat this load through full range first.'), threshold);
+    if (inp.bodyweight && base === 0) return { ...out('increase', 0, L(`${reps}: כל הסטים השלימו לפחות ${threshold}. הזמן להוסיף משקל או לעבור לווריאציה קשה יותר.`, `${reps}: every set reached ${threshold}. Time to add load or move to a harder variation.`), threshold) };
     const next = Math.round((base + increment) * 100) / 100;
     if (!inp.bodyweight && base > 0) {
       // One fixed target, from this load and this jump alone, so that reaching it always earns the increase. Beyond 12 reps the estimate says nothing.
@@ -86,7 +84,7 @@ export function adviseLoad(inp: LoadInput): LoadAdvice {
         return out('hold', base, L(`הקפיצה הקטנה ביותר (${kg(increment)} ק״ג) היא ${Math.round((increment / base) * 100)}% מהמשקל. קודם מגיעים ל-${target} חזרות.`, `The smallest jump (${kg(increment)} kg) is ${Math.round((increment / base) * 100)}% of the load. Reach ${target} reps first.`), target);
       }
     }
-    return out('increase', next, L(`${reps} ב-${kg(base)} ק״ג: כל הסטים עברו ${repMax} חזרות.`, `${reps} at ${kg(base)} kg: every set beat ${repMax} reps.`), repMin);
+    return out('increase', next, L(`${reps} ב-${kg(base)} ק״ג: כל הסטים השלימו לפחות ${threshold} חזרות.`, `${reps} at ${kg(base)} kg: every set reached ${threshold} reps.`), repMin);
   }
 
   const under = (e: Exposure | undefined) => !!e && e.sets.filter((s) => s.weight !== null).length > 0 && e.sets.every((s) => s.reps < repMin) && Math.max(...e.sets.map((s) => s.weight ?? 0)) >= base;
@@ -96,7 +94,7 @@ export function adviseLoad(inp: LoadInput): LoadAdvice {
     return out('decrease', lighter, L(`פעמיים ברצף מתחת ל-${repMin} חזרות. ירידה קטנה תחזיר לטווח.`, `Below ${repMin} reps twice in a row. A small drop puts you back in range.`), repMax);
   }
   if (under(last)) return out('hold', base, L(`${reps}: מתחת לטווח. אימון אחד לא משנה תוכנית; מנסים שוב.`, `${reps}: under the range. One session changes nothing; try again.`), repMin);
-  if (sets.some((s) => s.partials > 0) && sets.every((s) => s.reps >= repMax)) return out('hold', base, L(`${reps} עם חזרות חלקיות. החלקיות נשמרות, אבל להעלאה צריך ${repMax + 1} חזרות מלאות בכל סט.`, `${reps} plus partials. Partials are kept on record, but adding load takes ${repMax + 1} full reps in every set.`), repMax + 1);
+  if (sets.some((s) => s.partials > 0) && sets.every((s) => s.reps >= repMax)) return out('hold', base, L(`${reps} עם חזרות חלקיות. כדי לאמת ביצוע נקי חוזרים על ${threshold} חזרות מלאות בכל סט.`, `${reps} plus partials. Repeat clean sets of ${threshold} full reps in every set.`), threshold);
   const lowest = Math.min(...sets.map((s) => s.reps));
-  return out('hold', base, L(`${reps} ב-${kg(base)} ק״ג. מעלים כשכל הסטים עוברים ${repMax}.`, `${reps} at ${kg(base)} kg. Add load once every set beats ${repMax}.`), Math.min(lowest + 1, repMax + 1));
+  return out('hold', base, L(`${reps} ב-${kg(base)} ק״ג. מעלים כשכל הסטים מגיעים ל-${threshold} חזרות מלאות.`, `${reps} at ${kg(base)} kg. Add load once every set reaches ${threshold} full reps.`), Math.min(lowest + 1, threshold));
 }
