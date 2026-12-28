@@ -37,3 +37,7 @@ The rules engine and data model are plain TypeScript with no browser dependency,
 **12. Personal history enters through a private file.** Only a signed-in admin can import it, after a preview, and repeating it adds nothing. It is never part of the code or of what friends receive.
 
 **13. No token-saving hooks in the project.** `rtk` and `context-mode` were read, not run (`RESEARCH.md` section 8). Their useful habits are in `CLAUDE.md`.
+
+**14. New studies are shown, not applied.** A live search answers what the library does not cover, but nobody has graded its results. So it stays apart, quotes the authors, and cannot change a program. The price: a truly new finding helps only after a person reviews it.
+
+**15. A weak point outranks a second exercise for another muscle.** In short sessions the chosen priority used to fall off the end of the list. It now replaces work for a muscle that another exercise of the week already covers. The session does not get longer.

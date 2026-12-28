@@ -59,6 +59,7 @@ jobs:
           cache-dependency-path: meitar/package-lock.json
       - run: npm ci
       - run: npm run build
+      - run: npm run preflight
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --trace off --reporter=line
       - name: Real WebKit engine

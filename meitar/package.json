@@ -14,7 +14,9 @@
     "test:api": "vitest run --config vitest.api.config.ts",
     "e2e": "playwright test",
     "test:webkit": "node tests/webkit/run.mjs",
-    "deploy": "npm run build && wrangler d1 migrations apply meitar --remote && wrangler deploy"
+    "preflight": "node scripts/preflight.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "npm run build && node scripts/preflight.mjs --account && wrangler d1 migrations apply meitar --remote && wrangler deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

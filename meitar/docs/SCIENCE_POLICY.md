@@ -7,6 +7,12 @@ Sources live in `src/shared/content/sources.ts`. Every recommendation shown to a
 - **Conflicts**: `disagreesWith` is symmetric. When a cited source has an entry there, the UI shows both sides and the lower certainty. Declared competing interests are shown; `null` means none were stated in the record, not that none exist.
 - **Personal data beats averages** for load, rest and expenditure once the minimum observations below are met. Explicit user preferences beat defaults; the app explains the trade-off once and does not nag.
 - **Search again**: every 6 months; at once for a retraction or a new position stand; before adding a rule or raising a certainty. Run `node scripts/verify-sources.mjs` before each release (title, year, DOI, retraction flag).
+- **New studies are not rules.** When the library has too little, the app can search PubMed records on a tap (`src/worker/research.ts`). What it finds:
+  - is shown apart, marked "not reviewed by us", with the authors' own conclusion quoted, never summarised or graded;
+  - comes only from the database: a citation counts only when that search returned its number, so none can be invented;
+  - prefers meta-analyses and systematic reviews, then trials, and leaves out withdrawn papers and expressions of concern;
+  - can be discussed by the coach as new and unreviewed, but cannot support a program change and never changes an engine number.
+  - Becoming a rule needs a person: read it, grade it, add it to `sources.ts` with its limits, then change the rule and its tests.
 - **Never claimed**: diagnosis, treatment, injury prediction or prevention; an "optimal" set number for an individual; cause from a user's own logs; muscle gained from scale, BIA or photos; exact calories burned; that soreness means growth; that missing a session or a short night ruins progress.
 
 ## Engine defaults

@@ -7,6 +7,7 @@ How each acceptance scenario is checked, and where. Names in quotes are test tit
 | Unit | `npm test` | Pure rules, device storage (fake IndexedDB), sync client, coach |
 | API | `npm run test:api` | A real `wrangler dev` with a local D1 database; the AI provider, Open Food Facts and USDA are local stand-ins |
 | Browser | `npm run build`, then `npx playwright test --trace off` | The production build in Chromium with a phone profile, and the real Worker for accounts and sync |
+| WebKit | `npm run build`, then `npm run test:webkit` (Linux: `apt-get install webkit2gtk-driver xvfb`) | The production build in WebKitGTK 2.52, the engine family of Safari |
 | Types, lint, build | `npm run typecheck` · `npm run lint` · `npm run build` | |
 
 `PW_BASE=http://localhost:<port>` points the browser suite at a server that already runs.
@@ -44,6 +45,29 @@ How each acceptance scenario is checked, and where. Names in quotes are test tit
 
 `scripts/check.sh all` runs everything with one line per suite. Browser tests for later additions are in `gaps.spec.ts`: movement drawings offline, food-only path, choosing a split, a shared program for a new friend, supplement reminder, the weight sheet and double taps at 320 px.
 
+## Continuous integration
+
+`.github/workflows/meitar.yml` runs on pull requests that touch `meitar/`: first types, lint, unit, API and a look for private files; only when these pass, both browser engines and the publishing dry run. A newer push cancels the older run. No secret, no paid service: standard runners are free for public repositories. **It has not run on GitHub yet**: a fork's owner has to enable Actions once. Its commands were run locally.
+
+## WebKit, 2026-12-28
+
+Ten scenarios passed in three runs in a row: onboarding; right to left and no sideways scroll on 13 screens; a set and the rest timer after a reload; numbers, Hebrew typing and the coach; keyboard order; barcode screen without a camera; photos; what iOS needs for installing; accessibility in both themes; the opening page.
+
+- **Found:** when a page is reloaded while it writes, WebKitGTK sometimes stops answering storage calls until the app is closed. A minimal page without any of our code does the same (3 of 3), so it is the engine. Saved data stayed intact. The app now says what happened after 8 seconds instead of staying empty. Whether iPhones do this is unknown.
+- **Found:** in a private window WebKit refuses to store photos; the app says so.
+- WebKitGTK is not iOS Safari: same engine family, different storage, camera, keyboard and notification code.
+
+### To try on a real iPhone, about 15 minutes
+
+1. Open the address in Safari, add it to the home screen, open it from there.
+2. Log three sets, lock the phone during a rest, return: the timer is right and it alerts.
+3. Swipe the app away right after a tap on "done", reopen it: the set is there. Repeat five times.
+4. Airplane mode: log a set, reconnect, check that it says synced.
+5. Take a meal photo (HEIC) and a progress photo; scan a barcode.
+6. Type in the coach: the field stays above the keyboard.
+7. Turn on reminders and wait for one with the app closed.
+8. VoiceOver: start a workout and log one set.
+
 ## Loading, measured 2026-12-28
 
 Chromium phone profile, first visit with an empty cache, 1.6 Mbit/s, 150 ms latency, processor slowed 4×, half a year of invented training data. Later visits load from the device.
@@ -56,7 +80,7 @@ Chromium phone profile, first visit with an empty cache, 1.6 Mbit/s, 150 ms late
 
 ## Emulated, stand-in or not tested
 
-- **iPhone:** everything ran in desktop Chromium with a phone profile. Not tested on a physical iPhone or in Safari: installing to the home screen, storage limits, the camera with HEIC photos, the real keyboard, notifications, the share sheet, VoiceOver.
+- **iPhone:** everything ran in Chromium with a phone profile and in WebKitGTK. Not tested on a physical iPhone or in Safari: installing to the home screen, storage limits, the camera with HEIC photos, the real keyboard, notifications, the share sheet, VoiceOver.
 - **AI:** the coach and meal photos ran against hand-written replies, never against a live model, because no key is configured. The error of portion estimates is therefore **unknown**; `MEAL_EVAL.md` is the protocol for measuring it.
 - **Push:** signatures and scheduling are tested; delivery to a real phone is not.
 - **Food search online:** automated tests use stored replies. On 2026-12-28 the server's own Open Food Facts code was also run once against the live service: a Hebrew search, an English search and three barcodes, two of them Israeli, returned correct names and values per 100 g in 0.1–0.6 s. USDA answered but refused the shared demo key (429), so reading a live USDA reply is **not verified**.

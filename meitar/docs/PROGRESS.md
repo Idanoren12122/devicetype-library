@@ -15,6 +15,10 @@ Checked = implemented **and** verified by a test or in a running browser. How ea
 - [x] Opening page and design, phone and wide screens, light and dark, Hebrew and English
 - [x] Automated accessibility check, layouts from 320 px, loading speed
 - [x] Independent code, QA, security, design and requirement reviews; findings fixed with regression tests
+- [x] Search for new studies, a model for each AI task, publishing checks
+- [x] Ten scenarios in a WebKit engine
+- [x] All requirements checked again, with a table that a test keeps true (`REQUIREMENTS.md`)
+- [ ] First run of the GitHub workflow: Actions have to be enabled for the fork
 - [x] README followed from a fresh clone; documents brought up to date
 
 ## Blocked: needs the owner

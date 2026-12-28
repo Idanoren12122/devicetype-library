@@ -32,10 +32,16 @@ npx wrangler secret put SETUP_CODE   # required once
 npx wrangler secret put ANTHROPIC_API_KEY   # optional: AI coach, meal photos (paid usage)
 npx wrangler secret put FDC_API_KEY         # optional: USDA foods
 # optional push: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
-npm run deploy                       # builds, runs migrations, publishes; prints the address
+npm run build && npm run preflight   # optional rehearsal: checks everything, publishes nothing
+npm run deploy                       # builds, checks, runs migrations, publishes; prints the address
+npm run smoke -- https://ADDRESS     # checks the live address, reads only
 ```
 
 The first account is created at `/register` with `SETUP_CODE` and becomes the admin. After that, registration is by invite only.
+
+**Order for the first time:** 1. everything above without `ANTHROPIC_API_KEY` ($0). 2. Register yourself with `SETUP_CODE` at once: until then anyone who has the code could become the admin. 3. The iPhone list in `docs/TEST_PLAN.md`. 4. Invite one friend. 5. AI last: set a spending limit at Anthropic, then the key, then check `AI_MONTHLY_BUDGET_USD`.
+
+**Going back:** `npx wrangler rollback` returns the previous version of the code. The database can be returned to a point in the last 7 days with `npx wrangler d1 time-travel restore meitar --timestamp=…`; this also undoes what people logged since, so prefer the code rollback. **Taking it offline:** `npx wrangler delete` removes the app; the database stays until it is deleted separately.
 
 ## Use it
 

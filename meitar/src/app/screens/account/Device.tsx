@@ -97,6 +97,7 @@ function Install() {
 const LICENCES: [string, string, string, string][] = [
   ['Open Food Facts', 'ODbL 1.0 / DbCL 1.0', 'מוצרים ארוזים וברקודים|Packaged products and barcodes', 'https://openfoodfacts.org'],
   ['משרד הבריאות, data.gov.il|Israeli Ministry of Health, data.gov.il', 'Other (Open)', 'ערכים תזונתיים של מזון ישראלי|Nutrition values of Israeli food', 'https://data.gov.il/dataset/nutrition-database'],
+  ['Europe PMC', 'PubMed', 'חיפוש מחקרים חדשים. נשלחות רק מילות הנושא|Search for new studies. Only the topic words are sent', 'https://europepmc.org'],
   ['USDA FoodData Central', 'CC0 1.0', 'מזון כללי, כשמוגדר בשרת|General foods, when set up on the server', 'https://fdc.nal.usda.gov'],
   ['body-highlighter', 'MIT © 2020 GV79', 'ציור מפת השרירים|Muscle map artwork', 'https://github.com/giavinh79/react-body-highlighter'],
   ['Lucide', 'ISC', 'סמלים|Icons', 'https://lucide.dev'],

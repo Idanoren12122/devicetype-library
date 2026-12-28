@@ -29,3 +29,8 @@ test('without AI, a question about research leads to the study search', async ({
   await onboard(page);
   await page.goto('/coach'); await page.getByRole('textbox').fill('מה אומר המחקר על קפאין'); await page.getByRole('button', { name: 'לשלוח' }).click(); await page.getByRole('button', { name: 'לחיפוש מחקרים' }).click(); await expect(page).toHaveURL(/science\?q=caffeine/);
 });
+
+test('a store that does not answer is explained, instead of an empty page', async ({ page }) => {
+  await page.addInitScript(() => { const never = {} as IDBOpenDBRequest; IDBFactory.prototype.open = () => never; });
+  await page.goto('/'); await expect(page.getByText(/האחסון במכשיר לא עונה כרגע/)).toBeVisible({ timeout: 15_000 }); await expect(page.getByRole('button')).toHaveCount(1);
+});

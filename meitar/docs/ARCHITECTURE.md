@@ -64,6 +64,7 @@ All under `/api`. JSON in/out. Errors: `{ "error": { "code": string, "message": 
 | GET `/shares/:code` | – | `{program: SharedProgram, from}` |
 | GET `/foods/search?q=&lang=` | user | `{foods: (Food & {id})[], sources: ('off'\|'usda')[]}`, `sources` = databases that answered; cached 7 days; 502 `foods_unavailable`; see [Food data](#food-data) |
 | GET `/foods/barcode/:code?lang=` | user | `{food: Food & {id}}` or 404 |
+| GET `/research/search?q=` | user | `{studies: NewStudy[], query}` from PubMed records at Europe PMC: reviews first, then trials; withdrawn papers dropped; only topic words are sent; 12 a minute, cached 14 days; 502 `research_unavailable`. Rules: `SCIENCE_POLICY.md` |
 | POST `/ai/coach` | user | `{messages, context, lang}` → SSE stream (protocol: header of `src/worker/ai.ts`) |
 | POST `/ai/meal` | user | `{text, lang}` → `{items: MealItem[]}` all `estimated: true`, `amountSource` `user` (amount was stated) or `unknown` |
 | POST `/ai/meal-scan` | user | `{images: [{media_type, data}] (1–2), hint?, lang}` → `MealScanResult`, a draft (protocol: header of `src/worker/meal-scan.ts`) |
@@ -87,6 +88,7 @@ Pushes carry **no payload**; the service worker decides what to show from local 
 - Every feature works without AI. Without a key the endpoints answer 503 `ai_unavailable`.
 - Two daily limits per user: questions and meal descriptions (`AI_DAILY_LIMIT`), photo readings (`AI_SCAN_DAILY_LIMIT`). A failed call is given back.
 - One invited person can use at most `AI_USER_SHARE_PERCENT` (40) of the monthly ceiling below; the owner is not limited.
+- The server picks the model by task (`src/worker/ai-models.ts`, `COSTS.md`); the app cannot ask for one.
 - One monthly ceiling for the whole server (`AI_MONTHLY_BUDGET_USD`, UTC month). Before a call its worst case is reserved in one atomic statement; afterwards the reservation is replaced by the cost computed from the token counts the provider reports, per model including fallbacks. When the next worst case does not fit, the answer is 503 `ai_budget` and everything else keeps working. The figure is an estimate from the price table in `src/worker/ai-core.ts`: set a spend limit at the provider as well.
 - The model gets what the request contains and nothing else. A photo request has no field for goals, targets or weight, and unknown fields are refused.
 - Text in photos, hints and notes is marked as data. The answer is parsed against a schema, checked for plausibility, and becomes a draft; the model cannot write anything.
