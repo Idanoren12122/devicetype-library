@@ -27,9 +27,21 @@
 
 ## Opening page (`src/app/intro/`)
 
-Five scenes, one idea each; the same string changes shape between them while the text holds still. `string3d.ts` draws it (Three.js, procedural, no model file), `stage.ts` ties it to scrolling (Lenis feeding GSAP ScrollTrigger) and holds one pose per scene for phone, wide screen and a phone on its side.
+Seven scenes, one idea and one effect each, texts approved by the owner on 2026-12-28. The same string changes shape between them while the text holds still. `string3d.ts` draws it (Three.js, procedural, no model file), `stage.ts` ties it to scrolling (Lenis feeding GSAP ScrollTrigger) and holds one pose per scene for phone, wide screen and a phone on its side.
 
+| Scene | Effect |
+|---|---|
+| 1 Opening | Warm light with fine copper dust; a tap plucks the string |
+| 2 More? | One number fills the screen; the string tightens with the scroll |
+| 3 Rest | One long ring that dies away; the letters swing with it |
+| 4 Food | Beads arrive one by one |
+| 5 Gallery | Sideways: by wheel on a computer, by swipe on a phone |
+| 6 Stays with you | Close-up of the winding, light and dust again |
+| 7 Goal | The string is a level line; one action below it |
+
+- The letter swing is our own code. React Bits was considered and not copied: its licence forbids redistributing components, and this repository is public. 21st.dev and Spline are not used.
+- The giant number uses the headline face's digits; loads and all other digits never do.
 - It is a separate file of about 190 KB compressed, loaded only on this page and never cached for offline use. The app itself does not contain it.
-- Frames are drawn only while something changes. Phones get fewer segments, a lower pixel ratio and native touch scrolling; only wheel scrolling is smoothed.
+- Frames are drawn only while something changes; drifting dust alone runs at about 20 frames a second on phones. Phones get fewer segments, a lower pixel ratio and native touch scrolling; only wheel scrolling is smoothed.
 - Reduced motion, data saver, no WebGL 2 or a lost graphics context: the same page with still pictures.
 - Pictures in `public/intro` come from the running app with invented data, and the page says so. Rebuild them after a visual change: see `scripts/shots.config.ts`.
