@@ -9,10 +9,10 @@ test('the opening page tells its seven scenes in order and starts a program from
 });
 for (const [width, height] of [[320, 568], [390, 760], [844, 390], [1440, 900]] as const) test(`every headline and text is on the screen, clear of each other, at ${width}×${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height }); await page.goto('/'); await page.locator('.intro.live').waitFor(); await page.evaluate(() => document.fonts.ready);
-  for (const n of [2, 3, 4, 6, 7]) {
-    await page.evaluate((n) => { const s = document.querySelector(`[data-scene="${n}"]`)!, r = s.getBoundingClientRect(); scrollTo({ top: r.top + scrollY + (r.height - innerHeight) * 0.7, behavior: 'instant' }); }, n); await page.waitForTimeout(300);
+  for (const n of [2, 3, 4, 6, 7]) for (const k of [0.05, 0.95]) {
+    await page.evaluate(([n, k]) => { const s = document.querySelector(`[data-scene="${n}"]`)!, r = s.getBoundingClientRect(); scrollTo({ top: r.top + scrollY + (r.height - innerHeight) * k!, behavior: 'instant' }); }, [n, k]); await page.waitForTimeout(300);
     const at = await page.evaluate((n) => { const s = document.querySelector(`[data-scene="${n}"]`)!; const [a, b] = ['.in-big', '.in-small'].map((c) => s.querySelector(c)!.getBoundingClientRect()); return { inside: [a!, b!].every((r) => r.top >= -1 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1), cross: !(a!.bottom <= b!.top + 1 || b!.bottom <= a!.top + 1 || a!.right <= b!.left || b!.right <= a!.left) }; }, n);
-    expect(at, `scene ${n}`).toEqual({ inside: true, cross: false });
+    expect(at, `scene ${n} at ${k}`).toEqual({ inside: true, cross: false });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

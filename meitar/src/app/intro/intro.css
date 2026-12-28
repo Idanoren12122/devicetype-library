@@ -30,7 +30,7 @@
 /* A phone on its side: headline and text share one row, and the string runs between them. */
 @media (max-height: 520px) and (orientation: landscape) {
   .in-scene:not(.gallery) .in-pin { flex-direction: row; padding-block: calc(var(--sat) + 58px) calc(var(--sab) + 18px); } .in-big, [lang=en] .in-big { font-size: min(24svh, 12vw); }
-  .in-big.huge, [lang=en] .in-big.huge { font-size: 38svh; } .in-big:is(.huge, .close *, .end *) > span { display: inline-block; } .in-big:is(.huge, .close *, .end *) > span + span { margin: 0; margin-inline-start: .16em; } .rest .in-big, .close .in-big { align-self: flex-end; }
+  .in-big.huge, [lang=en] .in-big.huge { font-size: 38svh; } .in-big:is(.huge, .close *, .end *) > span { display: inline-block; } .in-big:is(.huge, .close *, .end *) > span + span { margin: 0; margin-inline-start: .16em; } .calm .in-big, .close .in-big { align-self: flex-end; }
   .close .in-pin { justify-content: space-between; } .intro .end .in-pin { flex-direction: unset; gap: 34px; } .in-scene.end .in-small { align-self: start; justify-content: center; width: auto; } .in-scene.end .in-small > p:first-child { text-align: center; }
   .in-small, .start .in-small, .close .in-small { align-self: flex-end; justify-content: flex-start; width: 36%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; } .in-small > p:first-child { flex-basis: 100%; font-size: .95rem; } .in-cta { min-height: 48px; }
   .gallery .in-pin { padding-block: 20px; gap: 12px; } .gallery .in-big { font-size: 15svh; } .in-track img { height: 52svh; border-radius: 16px; } .in-stage img, .in-still { display: none; }
