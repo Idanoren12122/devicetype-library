@@ -75,8 +75,8 @@ All requirements of both briefs, checked again against the code on 2026-12-28: *
 | 6 | Rest timer with pause, change and alert | done | `src/app/lib/rest-timer.ts` | `e2e/core.spec.ts`: rest timer is restored |  |
 | 6 | Planned and measured rest kept apart | done | `src/shared/engine/rest.ts` | `e2e/core.spec.ts`: makes the rest measured |  |
 | 7 | Fixed rules by the program version in force | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 7/7 increases |  |
-| 7 | 5/5 and 6/6 hold | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 6 |  |
-| 7 | 7/5 and 7/6 hold | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 7 |  |
+| 7 | 5/5 and 6/5 hold | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 6 |  |
+| 7 | 7/5 holds; clean 6/6 and 7/6 qualify for 2 × 4–6 | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 7 |  |
 | 7 | 6.5/6.5 records partials without an increase | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 6.5/6.5 |  |
 | 7 | 7/7 and 7/9 suggest an increase | done | `src/shared/engine/progression.ts` | `unit/engine.test.ts`: 7/7 increases |  |
 | 7 | Estimated load, other machine or technique: confirm or start anew | done | `src/shared/engine/history.ts` | `unit/engine.test.ts`: another machine starts a new baseline |  |
