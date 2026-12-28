@@ -80,6 +80,9 @@ export function adviseLoad(inp: LoadInput): LoadAdvice {
     if (!inp.bodyweight && base > 0) {
       // One fixed target, from this load and this jump alone, so that reaching it always earns the increase. Beyond 12 reps the estimate says nothing.
       const target = Math.min(13, Math.ceil(30 * ((next / base) * (1 + (repMin - 1) / 30) - 1) - 1e-9));
+      if (threshold === repMax && target > repMax) {
+        return out('hold', base, L('הגעת ליעד. המדרגה גדולה מדי לטווח הזה. חפש תוספת קטנה יותר או מכונה אחרת, בלי לעבור 6 חזרות.', 'Target reached. Try a smaller increment or another machine instead of exceeding six reps.'), repMax);
+      }
       if (Math.min(...sets.map((s) => s.reps)) < target) {
         return out('hold', base, L(`הקפיצה הקטנה ביותר (${kg(increment)} ק״ג) היא ${Math.round((increment / base) * 100)}% מהמשקל. קודם מגיעים ל-${target} חזרות.`, `The smallest jump (${kg(increment)} kg) is ${Math.round((increment / base) * 100)}% of the load. Reach ${target} reps first.`), target);
       }
