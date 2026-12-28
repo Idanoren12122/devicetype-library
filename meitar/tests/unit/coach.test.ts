@@ -267,4 +267,11 @@ describe('phrases from the polish brief, word for word, inside a running workout
   it('what is left to eat is subtracted from a real target, never from a guess', async () => {
     expect((await say('כמה נשאר לי לאכול היום?')).text).toMatch(/אין יעד/); await put('nutritionTarget', 'T', { from: today, macros: { kcal: 2400, protein: 150, carbs: 250, fat: 80, fiber: 30 }, waterMl: 2500, mode: 'manual', reason: { he: 'x', en: 'x' }, goal: null, range: null, method: '', inputs: {}, reviewOn: null }); expect((await say('כמה נשאר לי לאכול היום?')).text).toMatch(/נשארו 2,400 קק״ל, נשארו 150/);
   });
+  it('days marked unfinished never pull the protein average down', async () => {
+    const food = (d: number, protein: number) => { const date = addDays(today, -d); return put('meal', `m${d}`, { date, at: Date.now() - d * 864e5, slot: 'lunch', note: '', scanId: null, items: [{ name: 'x', foodId: null, grams: 100, macros: { kcal: 500, protein, carbs: 10, fat: 10, fiber: null }, source: 'user', estimated: false } as unknown as MealItem] }); };
+    await put('nutritionTarget', 'T', { from: addDays(today, -20), macros: { kcal: 2400, protein: 150, carbs: 250, fat: 80, fiber: 30 }, waterMl: 2500, mode: 'manual', reason: { he: 'x', en: 'x' }, goal: null, range: null, method: '', inputs: {}, reviewOn: null });
+    for (const d of [1, 2, 3, 4, 5]) await food(d, 150); for (const d of [6, 7, 8]) { await food(d, 10); await put('diaryDay', `d${d}`, { date: addDays(today, -d), complete: false, at: Date.now() }); }
+    expect((await say('מה כדאי לשפר?')).text).not.toMatch(/חלבון: \d+ ג׳ ביום/);
+    for (const d of [9, 10, 11, 12, 13]) await food(d, 60); expect((await say('מה כדאי לשפר?')).text).toMatch(/חלבון: 105 ג׳ ביום.*10 ימים/);
+  });
 });

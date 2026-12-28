@@ -4,7 +4,8 @@ import { current, fractional, isPlateau, lastTrained, records, trend, weeklyVolu
 import { byReps, isTimed } from '../../shared/content/flags';
 import { prescribe } from '../../shared/engine/defaults';
 import { CARE_TEXT, type GoalOption, activeTarget, calibrationOf, compareGoals, mealTotal, sum } from '../../shared/engine/nutrition';
-import { macrosUnknown } from '../../shared/food/calc';
+import { macroMissing } from '../../shared/food/calc';
+import { foodDays, wholeDays } from '../screens/progress/model';
 import { localName } from '../../shared/engine/planner';
 import { readiness, recentSleep, sleepDays } from '../../shared/engine/recovery';
 import { type SetRow, addDays, fromDate, round1, toDate, weekStart } from '../../shared/engine/util';
@@ -119,9 +120,9 @@ export async function answerImprove(env: Env): Promise<Reply> {
     for (const x of low) out.push({ line: t(`${tl(MUSCLE[x.m])}: ${x.n} סטים בשבוע ב־4 השבועות האחרונים. הטווח המומלץ ${isolate(`${x.r[0]}–${x.r[1]}`)}`, `${tl(MUSCLE[x.m])}: ${x.n} sets a week over the last 4 weeks. The suggested range is ${x.r[0]}–${x.r[1]}`), step: t(`להוסיף סט אחד או שניים בשבוע ל${tl(MUSCLE[x.m])}`, `Add one or two weekly sets for ${tl(MUSCLE[x.m])}`), ref: 'volume' });
   }
   if (env.prefs.modules.nutrition) {
-    const meals = await range('meal', addDays(d, -14), addDays(d, -1)); const days = new Map<string, number>(); for (const m of meals) days.set(m.date, (days.get(m.date) ?? 0) + mealTotal(m).protein); const goal = activeTarget(await all('nutritionTarget'), env.profile, d)?.macros.protein;
-    if (days.size < 5 || !goal) missing.push(goal ? t(`חלבון: ${days.size} ימים רשומים בשבועיים, צריך 5`, `Protein: ${days.size} logged days in two weeks, 5 needed`) : t('חלבון: אין עדיין יעד יומי', 'Protein: no daily target yet'));
-    else { const avg = Math.round([...days.values()].reduce((a, b) => a + b, 0) / days.size); if (avg < goal * 0.9) out.push({ line: t(`חלבון: ${avg} ג׳ ביום מול יעד ${Math.round(goal)}, לפי ${days.size} ימים רשומים בשבועיים`, `Protein: ${avg} g a day against a target of ${Math.round(goal)}, from ${days.size} logged days in two weeks`), step: t(`להוסיף כ־${Math.round((goal - avg) / 5) * 5} ג׳ חלבון ביום, אם הרישום מלא`, `Add about ${Math.round((goal - avg) / 5) * 5} g of protein a day, if the diary is complete`) }); }
+    const meals = await range('meal', addDays(d, -14), addDays(d, -1)); /* Days marked unfinished, or holding a food without a protein value, would read as too little. */ const days = wholeDays(foodDays(meals, new Map((await all('diaryDay')).map((x) => [x.date, x.complete]))), d).filter((x) => !x.vague); const goal = activeTarget(await all('nutritionTarget'), env.profile, d)?.macros.protein;
+    if (days.length < 5 || !goal) missing.push(goal ? t(`חלבון: ${days.length} ימים רשומים בשבועיים, צריך 5`, `Protein: ${days.length} logged days in two weeks, 5 needed`) : t('חלבון: אין עדיין יעד יומי', 'Protein: no daily target yet'));
+    else { const avg = Math.round(days.reduce((a, x) => a + x.protein, 0) / days.length); if (avg < goal * 0.9) out.push({ line: t(`חלבון: ${avg} ג׳ ביום מול יעד ${Math.round(goal)}, לפי ${days.length} ימים רשומים בשבועיים`, `Protein: ${avg} g a day against a target of ${Math.round(goal)}, from ${days.length} logged days in two weeks`), step: t(`להוסיף כ־${Math.round((goal - avg) / 5) * 5} ג׳ חלבון ביום, אם הרישום מלא`, `Add about ${Math.round((goal - avg) / 5) * 5} g of protein a day, if the diary is complete`) }); }
   }
   if (env.prefs.modules.recovery) {
     const s = recentSleep(await range('sleep', addDays(d, -13), d), d, 14); if (s.n < 5) missing.push(t(`שינה: ${s.n} לילות רשומים בשבועיים, צריך 5`, `Sleep: ${s.n} logged nights in two weeks, 5 needed`));
@@ -178,7 +179,7 @@ export async function answerToday(env: Env, left = false): Promise<Reply> {
   const d = today(); const meals = await byA('meal', d); const have = sum(meals.map(mealTotal)); const target = activeTarget(await all('nutritionTarget'), env.profile, d); const hide = env.prefs.hideCalories; const f = (n: number) => num(Math.round(n)); const pair = (a: number, b: number | undefined) => (b ? isolate(`${f(a)} / ${f(b)}`) : f(a)); const m = target?.macros;
   if (left) {
     const go = [chip('go', '/nutrition', t('ליומן', 'Open diary'))]; if (!m) { const now = await answerToday(env); return { ...now, text: `${now.text} ${t('אין יעד יומי, אז אי אפשר לומר כמה נשאר.', 'There is no daily target, so there is no “left” to show.')}`, chips: [...now.chips!, chip('go', '/nutrition/targets', t('לקבוע יעד', 'Set a target'))] }; }
-    const rest = (have: number, of: number, unit: string) => { const d = Math.round(of - have); return d >= 0 ? t(`נשארו ${f(d)} ${unit}`, `${f(d)} ${unit} left`) : t(`${f(-d)} ${unit} מעל היעד`, `${f(-d)} ${unit} over the target`); }; const vague = meals.some((x) => x.items.some(macrosUnknown));
+    const rest = (have: number, of: number, unit: string) => { const d = Math.round(of - have); return d >= 0 ? t(`נשארו ${f(d)} ${unit}`, `${f(d)} ${unit} left`) : t(`${f(-d)} ${unit} מעל היעד`, `${f(-d)} ${unit} over the target`); }; const vague = meals.some((x) => x.items.some((i) => macroMissing(i, 'protein')));
     return { text: `${meals.length ? '' : t('היום עוד לא נרשם אוכל. ', 'No food logged today yet. ')}${hide ? '' : `${rest(have.kcal, m.kcal, t('קק״ל', 'kcal'))}, `}${rest(have.protein, m.protein, t('ג׳ חלבון', 'g protein'))}.`, details: `${t('לפי מה שנרשם בלבד.', 'Based only on what was logged.')}${vague ? t(' בחלק מהמזונות חסרים ערכים, אז אכלת יותר ממה שנספר.', ' Some foods lack values, so more was eaten than counted.') : ''}`, chips: go };
   }
   if (!meals.length) return { text: t('היום עוד לא נרשם אוכל.', 'No food logged today yet.'), chips: [chip('go', '/nutrition', t('ליומן', 'Open diary'))] };

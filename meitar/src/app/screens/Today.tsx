@@ -7,7 +7,7 @@ import { localName, recoveryConflicts, itemMinutes } from '../../shared/engine/p
 import { prescribe } from '../../shared/engine/defaults';
 import { lastTrained } from '../../shared/engine/analytics';
 import { activeTarget, mealTotal, sum } from '../../shared/engine/nutrition';
-import { macrosUnknown } from '../../shared/food/calc';
+import { macroMissing } from '../../shared/food/calc';
 import { mergeSleep, readiness } from '../../shared/engine/recovery';
 import { type SetRow, weekStart } from '../../shared/engine/util';
 import { useApp } from '../lib/app';
@@ -37,7 +37,7 @@ export default function Today() {
   const h = new Date().getHours(); const hello = h < 5 ? t('לילה טוב', 'Good night') : h < 12 ? t('בוקר טוב', 'Good morning') : h < 18 ? t('צהריים טובים', 'Good afternoon') : t('ערב טוב', 'Good evening');
   const go = async (day: ProgramDay) => { await startWorkout({ program: d.program!, day }, profile.gymId); nav('/workout'); };
   const minHours = profile.principles.minHoursBetweenDirect ?? 48; const conflicts = d.day ? recoveryConflicts(d.day, d.trained, library, minHours, Date.now()) : [];
-  const muscles = d.day ? dayMuscles(d.day, ex) : {}; const ready = readiness(d.sleep, d.rec, Object.keys(muscles) as never[]); const eaten = sum(d.meals.map(mealTotal)); const target = activeTarget(d.targets, profile, today, today); const T = target?.macros; const partial = d.meals.some((m) => m.items.some(macrosUnknown)) ? '≥' : ''; const track = profile.bodyGoal === 'track';
+  const muscles = d.day ? dayMuscles(d.day, ex) : {}; const ready = readiness(d.sleep, d.rec, Object.keys(muscles) as never[]); const eaten = sum(d.meals.map(mealTotal)); const target = activeTarget(d.targets, profile, today, today); const T = target?.macros; const partial = d.meals.some((m) => m.items.some((i) => macroMissing(i, 'protein'))) ? '≥' : ''; const track = profile.bodyGoal === 'track';
   // One line per person's choice: energy, or protein for those who hide calories.
   const [ate, of, unit] = prefs.hideCalories ? [eaten.protein, T?.protein, t('ג׳ חלבון', 'g protein')] : [eaten.kcal, T?.kcal, t('קק״ל', 'kcal')];
   const minutes = d.day ? Math.round((d.day.items.reduce((s, i) => { const e = ex(i.exerciseId); if (!e) return s; const p = prescribe(profile, e, e.id); return s + itemMinutes(i, i.restSec ?? (e.compound ? p.restCompound : p.restIsolation), e.compound); }, 5)) / 5) * 5 : 0;
