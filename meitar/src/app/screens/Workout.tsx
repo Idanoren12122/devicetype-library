@@ -1,6 +1,6 @@
-import { type ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { loadThreshold } from '../../shared/engine/progression';
-import { planWarmup } from '../../shared/engine/warmup';
+import { type WarmupSet, planWarmup } from '../../shared/engine/warmup';
 import { Link, useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Ellipsis, MessageCircle, Pause, Play, Plus, SlidersHorizontal, Undo2, X } from 'lucide-react';
@@ -14,7 +14,7 @@ import { byB, get, getKv, patch, put, remove, setKv } from '../lib/db';
 import { clock, fmtDate, getLang, t, tl, unitName, w, wNum } from '../lib/i18n';
 import { refreshInsights } from '../lib/insights';
 import { adjustRest, beginSet, togglePause, useRest, useWakeLock } from '../lib/rest-timer';
-import { type Active, type Brief, type Focus, type NextLoad, type Row, activeSession, addExercise, brief, deleteSet, deleteWorkout, editItems, finishWorkout, logSet, orderInProgram, restoreSet, swapExercise, swapInProgram, uid, updateItem } from '../lib/training';
+import { type Active, type Brief, type Focus, type NextLoad, type Row, activeSession, addExercise, brief, deleteSet, deleteWorkout, editItems, finishWorkout, logSet, orderInProgram, restoreSet, savePlan, swapExercise, swapInProgram, uid, updateItem } from '../lib/training';
 import { Confirm, Field, Forward, Num, NumInput, Seg, Sheet, Stepper, StringLine, Toaster, WeightStepper, toast } from '../ui/kit';
 import { HowTo } from '../ui/HowTo';
 import { ExercisePicker } from './ExercisePicker';
@@ -33,11 +33,13 @@ export function RestBar() {
   return <div className={`rest${done ? ' done' : ''}`} aria-label={t('טיימר מנוחה', 'Rest timer')} role="timer">
     <div className="rest-line"><StringLine sag={sag} beat={done ? 'ready' : 'rest'} /></div>
     <span className="time"><Num>{done ? clock(elapsed) : clock(Math.ceil(left))}</Num></span>
-    <div className="row rest-acts">{done ? <button className="btn small" onClick={() => void beginSet()}>{t('סיום מנוחה', 'End rest')}</button> : <><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('פחות 15 שניות', 'Minus 15 seconds')} onClick={() => void adjustRest(-15)}><bdi dir="ltr">−15</bdi></button><button className="icon-btn" aria-label={rest.pausedLeft === null ? t('השהיה', 'Pause') : t('המשך', 'Resume')} onClick={() => void togglePause()}>{rest.pausedLeft === null ? <Pause size={20} /> : <Play size={20} />}</button><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('עוד 15 שניות', 'Plus 15 seconds')} onClick={() => void adjustRest(15)}><bdi dir="ltr">+15</bdi></button><button className="btn small" aria-label={t('לסיים מנוחה ולהתחיל סט', 'End rest and start the set')} onClick={() => void beginSet()}>{t('סיום מנוחה', 'End rest')}</button></>}</div>
+    <div className="row rest-acts">{done ? <button className="btn small" onClick={() => void beginSet()}>{t('סיום מנוחה', 'End rest')}</button> : <><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('פחות 15 שניות', 'Minus 15 seconds')} onClick={() => void adjustRest(-15)}><bdi dir="ltr">−15</bdi></button><button className="icon-btn" aria-label={rest.pausedLeft === null ? t('השהיה', 'Pause') : t('המשך', 'Resume')} onClick={() => void togglePause()}>{rest.pausedLeft === null ? <Pause size={20} /> : <Play size={20} />}</button><button className="icon-btn num" style={{ fontSize: '.84rem' }} aria-label={t('עוד 15 שניות', 'Plus 15 seconds')} onClick={() => void adjustRest(15)}><bdi dir="ltr">+15</bdi></button><button className="btn small" onClick={() => void beginSet()}>{t('סיום מנוחה', 'End rest')}</button></>}</div>
   </div>;
 }
 
 const setText = (s: Pick<SetLog, 'weight' | 'reps' | 'repsMax' | 'partials' | 'load'>) => `${s.weight === null ? '?' : s.load === 'bodyweight' ? (s.weight ? `+${wNum(s.weight)}` : t('גוף', 'BW')) : wNum(s.weight)} × ${s.reps}${s.repsMax ? `–${s.repsMax}` : ''}${s.partials ? ` +${s.partials}` : ''}`;
+/** The commas stay outside the numbers, or Hebrew glues one pair to the next. */
+const inRow = (l: string[]) => l.map((x, i) => <Fragment key={i}>{i > 0 && ', '}<Num>{x}</Num></Fragment>);
 const sideName = (s: SetLog['side']) => (s === 'left' ? t('שמאל', 'Left') : s === 'right' ? t('ימין', 'Right') : '');
 
 export default function Workout() {
@@ -95,15 +97,16 @@ function toastProgram(session: Active, item: SessionItem, machineId: string | nu
   setTimeout(() => toast(t('לזכור את המכונה בתוכנית?', 'Remember this machine in the program?'), async () => { const p = await get('program', session.programId!); if (p) await patch('program', p.id, { days: p.days.map((d) => (d.id === session.dayId ? { ...d, items: d.items.map((i) => (i.exerciseId === item.exerciseId ? { ...i, machineId } : i)) } : d)) }); }, t('כן', 'Yes')), 400);
 }
 
+/** The warm-up for a load. No load gives steps by feel. */
+const rampFor = (b: Brief, kg: number | null) => (b.warmupInput ? planWarmup({ ...b.warmupInput, workWeight: kg || null }) : []);
+
 function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, next, goNext, autoRest }: { session: Active; item: SessionItem; sets: Row[]; doneCount: number; place: [number, number]; sheet: SheetName; openSheet: (s: SheetName) => void; next: SessionItem | null; goNext: () => void; autoRest: boolean }) {
   const { ex, profile } = useApp(); const e = ex(item.exerciseId);
-  const [extraWarm, setExtraWarm] = useState(false);
-  const [warmKg, setWarmKg] = useState<number | null>(null);
-  const [warmReps, setWarmReps] = useState<number | null>(4);
+  const [extraWarm, setExtraWarm] = useState(false); const [warmKg, setWarmKg] = useState<number | null>(null); const [warmReps, setWarmReps] = useState<number | null>(4); const [changing, setChanging] = useState(false);
   const fresh = useLiveQuery(async () => (e && profile ? brief(session, item, e, profile, ex) : null), [session, item, e, profile, sets.length]) as Brief | null | undefined;
   // Right after a swap the previous exercise's numbers are still here for a moment; they must not be shown or logged for the new one.
   const b = fresh?.exerciseId === item.exerciseId && fresh.machineId === item.machineId ? fresh : null;
-  const [weight, setWeight] = useState<number | null>(null); const [reps, setReps] = useState<number | null>(null); const [side, setSide] = useState<SetLog['side']>('both'); const [extra, setExtra] = useState<Extra>(NONE); const [more, setMore] = useState(false); const [why, setWhy] = useState(false); const [edit, setEdit] = useState<Row | null>(null); const [ask, setAsk] = useState(false); const [cool, setCool] = useState(false); const [planned, setPlanned] = useState<number | null | undefined>(undefined); const skippedWarm = useLiveQuery(async () => (await getKv<string[]>('warmSkip')) ?? [], []) ?? []; const [how, setHow] = useState(false);
+  const [weight, setWeight] = useState<number | null>(null); const [reps, setReps] = useState<number | null>(null); const [side, setSide] = useState<SetLog['side']>('both'); const [extra, setExtra] = useState<Extra>(NONE); const [more, setMore] = useState(false); const [why, setWhy] = useState(false); const [edit, setEdit] = useState<Row | null>(null); const [ask, setAsk] = useState(false); const [cool, setCool] = useState(false); const [how, setHow] = useState(false);
   // A second tap within the same moment is a slip, not another set.
   useEffect(() => { if (!cool) return; const id = setTimeout(() => setCool(false), 700); return () => clearTimeout(id); }, [cool]);
   const touched = useRef(false); const busy = useRef(false); const primed = useRef('');
@@ -112,12 +115,16 @@ function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, nex
   // Prefill = suggestion only. Nothing is recorded until the button is pressed.
   useEffect(() => {
     if (!b) return; const who = `${item.exerciseId}|${item.machineId ?? ''}|`; const key = `${who}${work.length}`; const same = primed.current.startsWith(who); if (primed.current === key || (touched.current && same)) return;
-    if (primed.current && !same) { setPlanned(undefined); setSide('both'); setExtra(NONE); } primed.current = key; touched.current = false;
-    const w0 = lastWork?.exerciseId === item.exerciseId && lastWork.machineId === item.machineId ? lastWork.weight : (b.advice.weight ?? (b.load === 'bodyweight' ? 0 : null)); setWeight(w0); const p = prevFor(work.length); const suggested = p && b.advice.action === 'hold' ? p.reps : (b.advice.target ?? item.repMin); setReps(loadThreshold(item) === item.repMax ? Math.min(suggested, item.repMax) : suggested);
+    if (primed.current && !same) { setChanging(false); setSide('both'); setExtra(NONE); } primed.current = key; touched.current = false;
+    const w0 = lastWork?.exerciseId === item.exerciseId && lastWork.machineId === item.machineId ? lastWork.weight : b.plan && b.load !== 'bodyweight' ? b.plan.kg : (b.plan?.kg ?? b.advice.weight ?? (b.load === 'bodyweight' ? 0 : null)); setWeight(w0); const p = prevFor(work.length); const suggested = p && b.advice.action === 'hold' ? p.reps : (b.advice.target ?? item.repMin); setReps(loadThreshold(item) === item.repMax ? Math.min(suggested, item.repMax) : suggested);
   });
   // A load asked for in the coach fills the field for the next set.
   const asked = useLiveQuery(async () => (await getKv<NextLoad>('nextLoad')) ?? null, []); const took = useRef(0);
-  useEffect(() => { if (!b || !asked || asked.item !== item.id || took.current === asked.at) return; took.current = asked.at; touched.current = true; setWeight(asked.kg); }, [b, asked, item.id]);
+  useEffect(() => { if (!b || !asked || asked.item !== item.id || took.current === asked.at) return; took.current = asked.at; touched.current = true; setWeight(asked.kg); if (b.plan && !work.length && b.plan.kg !== asked.kg) void savePlan({ ...b.plan, kg: asked.kg, steps: rampFor(b, asked.kg) }, true); }, [b, asked, item.id, work.length]);
+  // The chooser closes when the new plan is here, so the old steps never flash by.
+  useEffect(() => setChanging(false), [b?.plan?.at]);
+  // On a small phone, or with large text, the row in hand comes out from behind the panel whenever the step changes.
+  useEffect(() => { if (!b) return; const id = setTimeout(() => { const row = document.querySelector('.set.now'), dock = document.querySelector('.dock'); if (!row || !dock) return; scrollTo({ top: Math.max(0, scrollY + row.getBoundingClientRect().bottom - dock.getBoundingClientRect().top + 4) }); }, 150); return () => clearTimeout(id); }, [!b, b?.plan?.at, sets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!e) return <div className="wo-main"><p className="empty">{t('התרגיל כבר לא קיים בספרייה. אפשר להחליף אותו או לדלג עליו.', 'This exercise no longer exists. Swap it or skip it.')}</p><button className="btn block" onClick={() => openSheet('menu')}>{t('אפשרויות לתרגיל', 'Exercise options')}</button></div>; if (!b) return <div className="wo-main" />;
   const pr = records(b.history); const twoSided = side !== 'both'; const doneAll = doneCount >= item.sets;
   const log = async (kind: 'work' | 'warmup', v?: { weight: number | null; reps: number; rest: number }) => {
@@ -130,63 +137,51 @@ function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, nex
   };
   /** A missing load is a choice the person makes once per exercise, never a slip. */
   const logWork = () => { if (weight === null && b.load !== 'bodyweight' && !(lastWork && lastWork.weight === null)) { setAsk(true); return; } void log('work'); };
-  const del = async (s: Row) => { const old = await deleteSet(s.id); setEdit(null); if (old) toast(t('הסט נמחק', 'Set deleted'), () => restoreSet(old)); };
-  const ramp = b.warmupInput ? planWarmup({ ...b.warmupInput, workWeight: planned === undefined ? weight : planned }) : b.warmup;
-  const warmLeft = ramp.slice(warm.length); const extraOn = JSON.stringify(extra) !== JSON.stringify(NONE); const unit = timed ? t('שנ׳', 'sec') : t('חזרות', 'reps');
+  /** Keeps the load, the warm-up steps made for it, and a skip, so leaving the screen changes nothing. */
+  const choose = (kg: number | null, skip: boolean) => { setCool(true); return savePlan({ session: session.id, item: item.id, exercise: item.exerciseId, machine: item.machineId, kg: kg || null, steps: rampFor(b, kg), skip }); };
+  const skipWarm = async () => { const undo = await choose(b.plan && !changing ? b.plan.kg : weight, true); toast(t('בלי חימום בתרגיל הזה', 'No warm-up on this exercise'), undo); };
+  /** Taking back the latest work set puts its numbers back in the fields: it is mostly undone to be corrected. */
+  const del = async (s: Row) => { const old = await deleteSet(s.id); setEdit(null); if (old && s.id === lastWork?.id) { touched.current = true; primed.current = primed.current.replace(/\d+$/, ''); setWeight(old.weight); setReps(old.reps); if (old.side !== 'both') setSide(old.side); } if (old) toast(t('הסט נמחק', 'Set deleted'), () => restoreSet(old)); };
+  const extraOn = JSON.stringify(extra) !== JSON.stringify(NONE); const unit = timed ? t('שנ׳', 'sec') : t('חזרות', 'reps');
   const rows: ReactNode[] = []; const slots = Math.max(item.sets * (twoSided || work.some((s) => s.side !== 'both') ? 2 : 1), work.length);
   const copy = (p: Row) => { touched.current = true; if (p.weight !== null) setWeight(p.weight); setReps(p.reps); };
   for (let i = 0; i < slots; i++) { const s = work[i], p = prevFor(i); rows.push(s
     ? <div key={s.id} className={`set done${Date.now() - s.at < 1500 ? ' fresh' : ''}`}><button className="set-main" onClick={() => setEdit(s)} aria-label={`${t('סט', 'Set')} ${i + 1}: ${setText(s)}, ${t('עריכה', 'edit')}`}><span className="idx num">{i + 1}</span><span className="big"><Num>{setText(s)}</Num>{s.side !== 'both' && <span className="cap"> {sideName(s.side)}</span>}{s.certainty !== 'exact' && <span className="cap"> {t('לא מאומת', 'unverified')}</span>}</span><span className="prev">{p && <Num>{setText(p)}</Num>}</span></button>{s === lastWork ? <button className="icon-btn" aria-label={t(`לבטל את סט ${i + 1}`, `Undo set ${i + 1}`)} onClick={() => void del(s)}><Undo2 size={19} /></button> : <Check size={20} className="acc" style={{ justifySelf: 'center' }} aria-hidden />}</div>
     : <div key={i} className={`set todo${i === work.length ? ' now' : ''}`}><div className="set-main"><span className="idx num">{i + 1}</span><span className="sub"><Num>{item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}</Num> {unit}</span><span className="prev">{p && <Num>{setText(p)}</Num>}</span></div>{p ? <button className="icon-btn acc" aria-label={t(`להעתיק ${setText(p)} מהפעם הקודמת`, `Copy ${setText(p)} from last time`)} onClick={() => copy(p)}><Copy size={18} /></button> : <span />}</div>); }
   const extraPrev = prevRows.slice(slots);
-  const pending = !work.length && !skippedWarm.includes(item.id) && !timed && e.pattern !== 'mobility';
-  const choosing = pending && planned === undefined && !warm.length && b.load !== 'bodyweight' && !!(b.warmupInput || b.warmup.length);
-  const step = pending && !choosing ? warmLeft[0] : undefined;
-  const phase = choosing ? t('בחירת משקל עבודה', 'Choose working weight') : step ? t(`חימום ${warm.length+1} מתוך ${ramp.length}`, `Warm-up ${warm.length+1} of ${ramp.length}`) : null;
-  const warmStep = (s: (typeof warmLeft)[number]) => <>
-    {s.weight !== null ? <><bdi>{w(s.weight)}</bdi> · </> : null}
-    <Num>{s.reps}</Num> {t('חזרות', 'reps')}
-    {s.weight === null && <span className="sub"> · {b.load === 'bodyweight' ? t('בקלות', 'easy') : s.pct < .45 ? t('משקל קל', 'light load') : s.pct < .75 ? t('משקל בינוני', 'moderate load') : t('מעט מתחת למשקל העבודה', 'just below working weight')}</span>}
-    {b.load === 'perSide' && <span> · {t('לכל צד','per side')}</span>}
-  </>;
+  // Three stages, one at a time: choose the load, warm up, log work sets. Nothing to warm up for means straight to work.
+  const warms = !timed && !!b.warmupInput && rampFor(b, null).length > 0; const prep = warms && !work.length && !b.skipWarm; const choosing = prep && b.load !== 'bodyweight' && (!b.plan || changing);
+  const ramp = choosing ? rampFor(b, weight) : b.warmup; const step = prep && !choosing ? ramp[warm.length] : undefined; const target = <span style={{ whiteSpace: 'nowrap' }}><Num>{item.sets} × {item.repMin === item.repMax ? item.repMin : `${item.repMin}–${item.repMax}`}</Num> {unit}</span>;
+  const phase = choosing ? t('בחירת משקל עבודה', 'Choose working weight') : step ? t(`חימום ${warm.length + 1} מתוך ${ramp.length}`, `Warm-up ${warm.length + 1} of ${ramp.length}`) : null;
+  const feel = (s: WarmupSet) => (b.load === 'bodyweight' ? t('בקלות', 'easy') : s.pct < 0.45 ? t('משקל קל', 'light load') : s.pct < 0.75 ? t('משקל בינוני', 'moderate load') : t('קצת פחות ממשקל העבודה', 'just below the work load'));
+  const warmText = (s: Row) => (s.weight === null ? `${s.reps} ${t('חזרות', 'reps')}` : setText(s));
+  const warmDone = warm.map((s, i) => <div key={s.id} className={`set done${Date.now() - s.at < 1500 ? ' fresh' : ''}`}><button className="set-main" onClick={() => setEdit(s)} aria-label={`${t('חימום', 'Warm-up')} ${i + 1}: ${warmText(s)}, ${t('עריכה', 'edit')}`}><span className="idx"><Check size={15} /></span><span className="b"><bdi>{warmText(s)}</bdi></span><span className="sub">{s.weight !== null && b.plan?.kg ? <Num>{Math.round((100 * s.weight) / b.plan.kg)}%</Num> : null}</span></button>{i === warm.length - 1 ? <button className="icon-btn" aria-label={t(`לבטל את חימום ${i + 1}`, `Undo warm-up ${i + 1}`)} onClick={() => void del(s)}><Undo2 size={19} /></button> : <span />}</div>);
 
   return <><div className="wo-main enter">
     <div className="row between" style={{ alignItems: 'flex-start' }}><div className="grow"><p className="wo-pos">{t(`תרגיל ${place[0]} מתוך ${place[1]}`, `Exercise ${place[0]} of ${place[1]}`)}<span> · {item.skipped ? t('דולג', 'skipped') : phase ?? (doneAll ? t('כל הסטים נרשמו', 'all sets logged') : t(`סט ${doneCount + 1} מתוך ${item.sets}`, `set ${doneCount + 1} of ${item.sets}`) )}</span></p><h1>{tl(e.name)}</h1></div><button className="icon-btn tint" aria-label={t('אפשרויות לתרגיל', 'Exercise options')} onClick={() => openSheet('menu')}><Ellipsis size={22} /></button></div>
     <div className="chips wo-chips"><button className="chip" onClick={() => openSheet('machine')}><span className="trunc">{b.machine ? b.machine.name : t('מכונה', 'Machine')}</span></button><button className="chip" onClick={() => openSheet('swap')}>{t('תפוס? להחליף', 'Taken? Swap')}</button><button className="chip" onClick={() => setHow(true)}>{t('איך עושים', 'How to')}</button></div><Sheet open={how} onClose={() => setHow(false)} title={tl(e.name)}>{how && <HowTo e={e} />}</Sheet>
-    {phase && <section className="card stack-s">
-      <h3>{phase}</h3>
-      {choosing ? <p>{t('איזה משקל מתוכנן לסטי העבודה? נחשב לפיו את החימום. אם אין הערכה, אפשר להתחיל קל.', 'What weight do you plan to lift for your work sets? We’ll use it to calculate warm-ups. Unsure? Start light.')}</p> :
-        <div className="row between"><span>{weight ? <>{t('משקל עבודה','Working weight')} · <bdi>{w(weight)}</bdi></> : t('חימום קל','Easy warm-up')}</span>
-        {b.load !== 'bodyweight' && !warm.length && <button className="link" onClick={() => setPlanned(undefined)}>{t('שינוי משקל','Change load')}</button>}</div>}
-      <p className="cap">{t('אחרי החימום','After warm-up')} · <Num>{item.sets} × {item.repMin}–{item.repMax}</Num> {unit}</p>
-    </section>}
-    {!step && b.advice.weight !== null && (!work.length || weight === b.advice.weight) && <button className="advice" onClick={() => setWhy(true)}><span className="grow"><b>{b.advice.weight === null ? t('לבחור משקל', 'Pick a load') : b.advice.verify ? <>{t('לאמת', 'Verify')} <bdi>{w(b.advice.weight)}</bdi></> : <>{b.advice.action === 'increase' ? t('להעלות ל-', 'Go up to ') : b.advice.action === 'decrease' ? t('לרדת ל-', 'Drop to ') : t('להישאר ב-', 'Stay at ')}<bdi>{b.load === 'bodyweight' && b.advice.weight === 0 ? t('משקל גוף', 'bodyweight') : w(b.advice.weight)}</bdi></>}</b>{b.load === 'perSide' && <span className="cap"> {t('לכל צד', 'per side')}</span>}<span className="sub why">{tl(b.advice.reason)}</span></span><span className="link">{t('למה?', 'Why?')}</span></button>}
+    {!step && b.advice.weight !== null && (!work.length || weight === b.advice.weight) && <button className="advice" onClick={() => setWhy(true)}><span className="grow"><b>{b.advice.verify ? <>{t('לאמת', 'Verify')} <bdi>{w(b.advice.weight)}</bdi></> : <>{b.advice.action === 'increase' ? t('להעלות ל-', 'Go up to ') : b.advice.action === 'decrease' ? t('לרדת ל-', 'Drop to ') : t('להישאר ב-', 'Stay at ')}<bdi>{b.load === 'bodyweight' && b.advice.weight === 0 ? t('משקל גוף', 'bodyweight') : w(b.advice.weight)}</bdi></>}</b>{b.load === 'perSide' && <span className="cap"> {t('לכל צד', 'per side')}</span>}<span className="sub why">{tl(b.advice.reason)}</span></span><span className="link">{t('למה?', 'Why?')}</span></button>}
     {item.note && <p className="note">{item.note}</p>}{b.notes.slice(0, 1).map((n) => <button key={n.id} className="note" onClick={() => openSheet('note')}>{n.text} <span className="cap">{fmtDate(n.at)}</span></button>)}
-    {!choosing && warm.length > 0 && <details><summary>{t('סטי חימום שבוצעו','Logged warm-ups')} ({warm.length})</summary>{warm.map(s => <button key={s.id} className="btn block" onClick={() => setEdit(s)}><Check size={16}/><Num>{setText(s)}</Num> · {t('עריכה','Edit')}</button>)}</details>}
-    {step && <section className="card stack-s">
-      {warmLeft.map((s,i) => <div key={i} className="row" style={{paddingBlock: 8}}>
-        <span className="idx">{warm.length+i+1}</span>
-        <div className="grow"><div className={i ? 'sub' : 'b'}>{warmStep(s)}</div>
-          <div className="cap">{s.weight !== null && weight ? <><Num>{Math.round(100*s.weight/weight)}%</Num> · </> : null}{t('מנוחה','Rest')} <Num>{clock(s.restSec)}</Num></div>
-        </div>
-      </div>)}
-    </section>}
-
-    {work.length === 0 && !skippedWarm.includes(item.id) && !warmLeft.length && !timed && e.pattern !== 'mobility' && <button className="link" onClick={() => { setWarmKg(warm.at(-1)?.weight ?? null); setWarmReps(4); setExtraWarm(true); }}>{t('להוסיף סט חימום', 'Add warm-up set')}</button>}
-    {!phase && <><h3>{t("סטי עבודה","Work sets")}</h3>    <section className="card" style={{ paddingBlock: 6 }} aria-label={t('סטי עבודה', 'Work sets')}><div className="sets"><div className="set-head cap"><span>{t('סט', 'Set')}</span><span>{t('היום', 'Today')}</span><span>{b.last ? <>{t('קודם', 'Last')} · <Num>{fmtDate(b.last.date, { day: 'numeric', month: 'numeric' })}</Num></> : t('אין רישום קודם', 'No previous log')}</span><span /></div>{rows}</div></section>
-    {(extraPrev.length > 0 || pr.heaviest) && <p className="cap" style={{ paddingInline: 4 }}>{extraPrev.length > 0 && <>{t('עוד בפעם הקודמת:', 'Also last time:')} {extraPrev.map((x, i) => <Num key={i}>{setText(x)}{i < extraPrev.length - 1 ? ', ' : ' '}</Num>)}{pr.heaviest && '· '}</>}{pr.heaviest && <>{t('שיא', 'Best')} <Num>{wNum(pr.heaviest.weight)} × {pr.heaviest.reps}</Num></>}</p>}</>}
+    {choosing && <section className="card stack-s" aria-label={phase!}>
+      {b.advice.weight === null && <p>{tl(b.advice.reason)}</p>}
+      <p><span className="b">{target}</span>{b.last && <span className="sub"> · {t('קודם', 'Last')}: {inRow(prevRows.map(setText))}</span>}</p>
+      {weight ? ramp.length > 0 && <p className="sub">{t('חימום', 'Warm-up')}: {inRow(ramp.map((s) => `${wNum(s.weight)} × ${s.reps}`))}</p> : <p className="sub">{t('החימום מחושב לפי המשקל שבוחרים. בלי הערכה מתחילים קל.', 'Warm-ups are worked out from this load. No idea yet? Start light.')}</p>}
+      {warm.length > 0 && <div className="sets">{warmDone}</div>}</section>}
+    {step && <section className="card warm" aria-label={t('חימום', 'Warm-up')}>
+      {b.load !== 'bodyweight' && <div className="row between warm-head"><span>{b.plan?.kg ? <>{t('לקראת', 'Towards')} <bdi className="b">{w(b.plan.kg)}</bdi></> : t('לקראת משקל עבודה', 'Towards your work load')} · {target}</span><button className="link" onClick={() => { setWeight(b.plan?.kg ?? null); setChanging(true); }}>{t('שינוי משקל', 'Change load')}</button></div>}
+      <div className="sets"><div className="set-head cap"><span>{t('סט', 'Set')}</span><span>{t('חימום', 'Warm-up')}</span><span>{b.plan?.kg ? t('מהמשקל', 'Of load') : ''}</span><span className="center">{t('מנוחה', 'Rest')}</span></div>{warmDone}{ramp.slice(warm.length).map((s, i) => <div key={i} className={`set todo${i ? '' : ' now'}`}><div className="set-main"><span className="idx num">{warm.length + i + 1}</span><span className="b">{s.weight === null ? <><Num>{s.reps}</Num> {t('חזרות', 'reps')}</> : <Num>{wNum(s.weight)} × {s.reps}</Num>}</span><span className="sub">{s.weight === null ? feel(s) : b.plan?.kg ? <Num>{Math.round((100 * s.weight) / b.plan.kg)}%</Num> : null}</span></div><span className="sub center"><Num>{clock(s.restSec)}</Num></span></div>)}</div></section>}
+    {!phase && <><section className="card" style={{ paddingBlock: 6 }} aria-label={t('סטי עבודה', 'Work sets')}><div className="sets"><div className="set-head cap"><span>{t('סט', 'Set')}</span><span>{t('היום', 'Today')}</span><span>{b.last ? <>{t('קודם', 'Last')} · <Num>{fmtDate(b.last.date, { day: 'numeric', month: 'numeric' })}</Num></> : t('אין רישום קודם', 'No previous log')}</span><span /></div>{rows}</div></section>
+    {(extraPrev.length > 0 || pr.heaviest) && <p className="cap" style={{ paddingInline: 4 }}>{extraPrev.length > 0 && <>{t('עוד בפעם הקודמת:', 'Also last time:')} {inRow(extraPrev.map(setText))}{pr.heaviest && ' · '}</>}{pr.heaviest && <>{t('שיא', 'Best')} <Num>{wNum(pr.heaviest.weight)} × {pr.heaviest.reps}</Num></>}</p>}
+    {(warm.length > 0 || (warms && !work.length)) && <details className="warm-log"><summary><span className="grow">{t('חימום', 'Warm-up')} · {warm.length ? <Num>{warm.length}</Num> : b.skipWarm ? t('דולג', 'skipped') : t('לא נחוץ', 'not needed')}</span><ChevronDown size={18} aria-hidden /></summary><div className="sets">{warmDone}</div>{!work.length && b.plan?.skip && <button className="link" onClick={() => void savePlan({ ...b.plan!, skip: false })}><Undo2 size={17} />{t('לחזור לחימום', 'Back to the warm-up')}</button>}{!work.length && <button className="link" onClick={() => { setWarmKg(warm.at(-1)?.weight ?? null); setWarmReps(4); setExtraWarm(true); }}><Plus size={17} />{t('להוסיף סט חימום', 'Add warm-up set')}</button>}</details>}</>}
   </div>
     <div className="dock"><RestBar />
-      {choosing ? <>
-        <div className="dock-label">{t('משקל עבודה','Working weight')} ({unitName()}) {b.load === 'perSide' && t('לכל צד','per side')}</div>
-        <WeightStepper label={t('משקל עבודה','Working weight')} kg={weight} step={b.increment} onChange={v => { touched.current = true; setWeight(v); }} />
-        <button className="btn primary block" onClick={() => setPlanned(weight && weight > 0 ? weight : null)}>{weight && weight > 0 ? ramp.length ? t('להציג חימום','Show warm-up') : t('לסטי העבודה','Continue to work sets') : t('אין לי הערכה · להתחיל קל','Unsure · start light')}</button>
-      </> : step ? <>
-        <div className="center" aria-live="polite"><b>{phase}</b><div>{warmStep(step)}</div></div>
-        <button className="btn primary block" disabled={cool} onClick={() => void log('warmup', { weight: step.weight, reps: step.reps, rest: step.restSec })}>{t(`סיימתי סט חימום ${warm.length+1}`, `Log warm-up ${warm.length+1}`)}</button>
-        <button className="link" onClick={async () => { const old = skippedWarm; await setKv('warmSkip', [...old.slice(-30), item.id]); toast(t('בלי חימום בתרגיל הזה', 'No warm-up on this exercise'), () => setKv('warmSkip', old)); }}>{t('לדלג על החימום', 'Skip the warm-up')}</button>
+      {choosing ? <><div><div className="dock-label"><span>{t('משקל עבודה', 'Working weight')} ({unitName()})</span>{b.load === 'perSide' && <span>{t('לכל צד', 'per side')}</span>}</div><WeightStepper label={t('משקל עבודה', 'Working weight')} kg={weight} step={b.increment} onChange={(v) => { touched.current = true; setWeight(v); }} /></div>
+        <button className="btn primary block" disabled={cool} onClick={() => void choose(weight, false)}>{!weight ? t('אין לי הערכה · להתחיל קל', 'Not sure · start light') : ramp.length ? t('לחימום', 'Start warm-up') : t('לסטי העבודה', 'To work sets')}</button>
+        {(!weight || ramp.length > 0) && <button className="link dock-skip" disabled={cool} onClick={() => void skipWarm()}>{t('לדלג על החימום', 'Skip the warm-up')}</button>}
+      </> : step ? <><p className="dock-step" aria-live="polite">{step.weight !== null && <><bdi>{w(step.weight)}</bdi> · </>}<Num>{step.reps}</Num> {t('חזרות', 'reps')}{step.weight === null && ` · ${feel(step)}`}{b.load === 'perSide' && <span className="cap"> {t('לכל צד', 'per side')}</span>}</p>
+        <button className="btn primary block" disabled={cool} onClick={() => void log('warmup', { weight: step.weight, reps: step.reps, rest: step.restSec })}>{t(`סיימתי חימום ${warm.length + 1}`, `Log warm-up ${warm.length + 1}`)}</button>
+        <button className="link dock-skip" disabled={cool} onClick={() => void skipWarm()}>{t('לדלג על החימום', 'Skip the warm-up')}</button>
       </> : <>
-        <div className="cap center">{doneAll ? t('סטי העבודה הושלמו','Work sets complete') : t(`סט עבודה ${doneCount+1} מתוך ${item.sets}`,`Work set ${doneCount+1} of ${item.sets}`)} · <Num>{item.repMin}–{item.repMax}</Num> {unit}</div>
       <div className="dock-fields"><div><div className="dock-label"><span>{b.load === 'bodyweight' ? t('תוספת', 'Added') : t('משקל', 'Weight')} ({unitName()})</span>{b.load === 'perSide' && <span>{t('לכל צד', 'per side')}</span>}</div><WeightStepper label={t('משקל', 'Weight')} kg={weight} step={b.increment} onChange={(v) => { touched.current = true; setWeight(v); }} /></div>
         <div><div className="dock-label"><span>{timed ? t('שניות', 'Seconds') : t('חזרות', 'Reps')}</span></div><Stepper label={timed ? t('שניות', 'Seconds') : t('חזרות', 'Reps')} value={reps} step={timed ? 5 : 1} max={500} onChange={(v) => { touched.current = true; setReps(v); }} /></div></div>
       {e.unilateral && <Seg label={t('צד', 'Side')} value={side} onChange={setSide} options={[['both', t('שני הצדדים זהים', 'Both sides equal')], ['right', t('ימין', 'Right')], ['left', t('שמאל', 'Left')]]} />}
@@ -205,7 +200,7 @@ function ItemView({ session, item, sets, doneCount, place, sheet, openSheet, nex
       <button className="btn primary block" disabled={weight === null} onClick={() => { setAsk(false); void log('work'); }}>{t('לרשום את הסט', 'Log the set')}</button><button className="btn block" onClick={() => { setAsk(false); void log('work'); }}>{t('לא ידוע, לרשום בלי משקל', 'Unknown, log without a load')}</button><p className="cap">{t('סט בלי משקל נספר, אבל לא נכנס לשיאים ולהמלצות על עומס. אפשר להשלים אחר כך בלחיצה על הסט.', 'A set without a load still counts, but not towards records or load advice. Tap the set later to fill it in.')}</p></Sheet>
     <Sheet open={more} onClose={() => setMore(false)} title={t('פרטי הסט הבא', 'Details for the next set')}><SetExtras v={extra} onChange={setExtra} /><button className="btn primary block" onClick={() => setMore(false)}>{t('אישור', 'Done')}</button></Sheet>
     {edit && <EditSet s={edit} step={b.increment} onClose={() => setEdit(null)} onDelete={() => void del(edit)} />}
-    <PlateCalc open={sheet === 'plates'} onClose={() => openSheet(null)} kg={weight} perSide={b.load === 'perSide'} onPick={(v) => { touched.current = true; setWeight(v); openSheet(null); }} />
+    <PlateCalc open={sheet === 'plates'} onClose={() => openSheet(null)} kg={step?.weight ?? weight} perSide={b.load === 'perSide'} onPick={(v) => { if (step && b.plan) void savePlan({ ...b.plan, steps: b.plan.steps.map((s, i) => (i === warm.length ? { ...s, weight: v } : s)) }); else { touched.current = true; setWeight(v); } openSheet(null); }} />
     <NoteSheet open={sheet === 'note'} onClose={() => openSheet(null)} exerciseId={item.exerciseId} machineId={item.machineId} notes={b.notes} />
   </>;
 }

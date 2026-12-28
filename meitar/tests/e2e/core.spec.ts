@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { onboard, overflow, rows, start } from './helpers';
+import { onboard, overflow, rows, start, toWork } from './helpers';
 
 const more = (p: any, n: number) => (async () => { for (let i = 0; i < n; i++) await p.getByRole('button', { name: 'משקל: יותר' }).click(); })();
 
@@ -12,7 +12,7 @@ test('beginner and advanced users get different programs, with nothing personal 
 });
 
 test('sets survive closing the app offline; the rest timer is restored', async ({ page, context }) => {
-  await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await more(page, 4); const kg = Number(await page.getByRole('textbox', { name: 'משקל', exact: true }).inputValue()); expect(kg).toBeGreaterThan(0);
+  await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await toWork(page); await more(page, 4); const kg = Number(await page.getByRole('textbox', { name: 'משקל', exact: true }).inputValue()); expect(kg).toBeGreaterThan(0);
   await context.setOffline(true); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await expect(page.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible();
   await page.close(); const p = await context.newPage(); await p.goto('/workout');
   await expect(p.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible(); await expect(p.getByText(/^[12]:\d\d$/).first()).toBeVisible();
@@ -21,13 +21,13 @@ test('sets survive closing the app offline; the rest timer is restored', async (
 });
 
 test('marking the start of a set makes the rest measured', async ({ page }) => {
-  await onboard(page); await start(page); await more(page, 2); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'לסיים מנוחה ולהתחיל סט' }).click(); await page.getByRole('button', { name: 'לרשום סט 2' }).click();
+  await onboard(page); await start(page); await toWork(page); await more(page, 2); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: 'סיום מנוחה' }).click(); await page.getByRole('button', { name: 'לרשום סט 2' }).click();
   await expect.poll(async () => (await rows(page, 'set')).some((x) => x.data.restMeasured === true)).toBe(true);
 });
 
 test('a finished workout moves the queue on; a missed one does not reset it; history stays as logged', async ({ page }) => {
-  await onboard(page, { days: 2 }); const first = await page.locator('.hero h1').textContent(); await start(page); await more(page, 4);
+  await onboard(page, { days: 2 }); const first = await page.locator('.hero h1').textContent(); await start(page); await toWork(page); await more(page, 4);
   await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await page.getByRole('button', { name: 'סיום', exact: true }).click(); await page.getByRole('button', { name: 'לסיים ולשמור' }).click();
   await expect.poll(async () => (await rows(page, 'session'))[0]?.data.status).toBe('done'); const before = JSON.stringify([await rows(page, 'set'), (await rows(page, 'session'))[0]!.data.items]);
   await page.goto('/'); await expect(page.locator('.hero h1')).not.toHaveText(first!); const second = await page.locator('.hero h1').textContent();
@@ -43,8 +43,9 @@ test('a program version can be restored', async ({ page }) => {
 });
 
 test('warm-up sets are saved apart from work sets', async ({ page }) => {
-  await onboard(page); await start(page); await more(page, 16); await page.getByRole('button', { name: /לסמן חימום/ }).first().click();
-  await expect.poll(async () => (await rows(page, 'set')).map((s) => s.data.kind)).toEqual(['warmup']); await expect(page.getByRole('button', { name: 'לרשום סט 1' })).toBeVisible();
+  await onboard(page); await start(page); for (let i = 0; i < 16; i++) await page.getByRole('button', { name: 'משקל עבודה: יותר' }).click(); await page.getByRole('button', { name: 'לחימום' }).click(); await page.getByRole('button', { name: 'סיימתי חימום 1' }).click();
+  await expect.poll(async () => (await rows(page, 'set')).map((s) => s.data.kind)).toEqual(['warmup']); await page.getByRole('button', { name: 'סיימתי חימום 2' }).click(); const third = page.getByRole('button', { name: 'סיימתי חימום 3' }), log = page.getByRole('button', { name: 'לרשום סט 1' }); await expect(third.or(log)).toBeVisible(); if (await third.isVisible()) await third.click();
+  await expect(page.getByRole('button', { name: 'לרשום סט 1' })).toBeVisible();
 });
 
 test('the exercise in view is still in view after leaving the workout', async ({ page }) => {
@@ -53,7 +54,7 @@ test('the exercise in view is still in view after leaving the workout', async ({
 });
 
 test('the core works with every network call failing', async ({ page }) => {
-  await page.route('**/api/**', (r) => r.abort()); await onboard(page); await start(page); await more(page, 1); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await expect(page.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible();
+  await page.route('**/api/**', (r) => r.abort()); await onboard(page); await start(page); await toWork(page); await more(page, 1); await page.getByRole('button', { name: 'לרשום סט 1' }).click(); await expect(page.getByRole('button', { name: 'לרשום סט 2' })).toBeVisible();
 });
 
 const ROUTES = ['/', '/training', '/training/library', '/exercise/lat-pulldown', '/history', '/nutrition', '/nutrition/targets', '/progress', '/recovery', '/coach', '/recommendations', '/science', '/settings', '/settings/data', '/settings/ai', '/friends', '/workout'];

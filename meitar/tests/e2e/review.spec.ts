@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 import { asGuest, item, local, program, seed } from './accounts-helpers';
+import { toWork } from './helpers';
 
 /** One test per defect the independent review found in a screen. */
 const EX = 'leg-press', DAY = 86_400_000; const jer = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jerusalem' });
@@ -14,9 +15,9 @@ test('another machine brings its own load, never the one from the machine before
   const p = await asGuest(context); const t0 = Date.now() - 3 * DAY, t1 = Date.now() - 6 * DAY;
   await seed(p, 'guest', [['program', 'prog-g', program({ days: [{ id: 'day-a', name: 'A', items: [item(EX, { machineId: 'mA', repMin: 6, repMax: 10, sets: 2 })] }] })], ['machine', 'mA', machine('MachA'), EX], ['machine', 'mB', machine('MachB'), EX],
     ['session', 's1', ses(jer(t0), t0), jer(t0), 'done'], ['session', 's2', ses(jer(t1), t1), jer(t1), 'done'], ['set', 'a1', set({ machineId: 'mA', weight: 200, at: t0 }), EX, 's1'], ['set', 'b1', set({ sessionId: 's2', machineId: 'mB', weight: 80, at: t1 }), EX, 's2']]);
-  await p.goto('/'); await start(p).click(); const kg = p.getByRole('textbox', { name: 'משקל', exact: true }); await expect(kg).toHaveValue('200'); await kg.fill('205');
+  await p.goto('/'); await start(p).click(); const kg = p.getByRole('textbox', { name: 'משקל עבודה', exact: true }); await expect(kg).toHaveValue('200'); await kg.fill('205');
   await p.getByRole('button', { name: 'MachA' }).click(); await p.getByRole('button', { name: /MachB/ }).click(); await expect(kg).toHaveValue('80');
-  await p.getByRole('button', { name: /לרשום סט 1/ }).click(); await expect.poll(async () => (await rows(p, 'set')).filter((r) => !['a1', 'b1'].includes(r.id)).map((r) => [r.data.machineId, r.data.weight])).toEqual([['mB', 80]]);
+  await toWork(p); await expect(p.getByRole('textbox', { name: 'משקל', exact: true })).toHaveValue('80'); await p.getByRole('button', { name: /לרשום סט 1/ }).click(); await expect.poll(async () => (await rows(p, 'set')).filter((r) => !['a1', 'b1'].includes(r.id)).map((r) => [r.data.machineId, r.data.weight])).toEqual([['mB', 80]]);
 });
 
 test('editing only the note of a workout does not move it, also from another time zone', async ({ browser }) => {
@@ -40,5 +41,5 @@ test('removing an exercise of your own keeps logged workouts and an open one wor
   const p = await asGuest(context); const id = '11111111-2222-4333-8444-555555555555'; const own = { name: { he: 'תרגיל שלי', en: 'Mine' }, aliases: [], pattern: 'squat', compound: true, unilateral: false, equipment: ['machine'], primary: ['quads'], secondary: [], stresses: [], stability: 4, load: 'total', increment: 5, cues: { he: [], en: [] }, mistakes: { he: [], en: [] }, alternatives: [] };
   const t0 = Date.now() - 3 * DAY; await seed(p, 'guest', [['exercise', id, own], ['program', 'prog-g', program({ days: [{ id: 'day-a', name: 'A', items: [item(id)] }] })], ['session', 's1', ses(jer(t0), t0), jer(t0), 'done'], ['set', 'a1', set({ exerciseId: id, at: t0 }), id, 's1']]);
   await p.goto(`/exercise/${id}`); await p.getByRole('button', { name: 'מחיקת התרגיל' }).click(); await expect(p.getByText('הוסר מהספרייה')).toBeVisible(); await p.goto('/training/library'); await p.getByRole('searchbox').fill('תרגיל שלי'); await expect(p.getByRole('button', { name: /תרגיל שלי/ })).toHaveCount(0);
-  await p.goto('/session/s1'); await expect(p.getByRole('heading', { name: 'תרגיל שלי' })).toBeVisible(); await p.goto('/'); await start(p).click(); await expect(p.getByRole('heading', { name: 'תרגיל שלי' })).toBeVisible(); await p.getByRole('button', { name: /לרשום סט 1/ }).click(); await expect.poll(async () => (await rows(p, 'set')).length).toBe(2);
+  await p.goto('/session/s1'); await expect(p.getByRole('heading', { name: 'תרגיל שלי' })).toBeVisible(); await p.goto('/'); await start(p).click(); await expect(p.getByRole('heading', { name: 'תרגיל שלי' })).toBeVisible(); await toWork(p); await p.getByRole('button', { name: /לרשום סט 1/ }).click(); await expect.poll(async () => (await rows(p, 'set')).length).toBe(2);
 });

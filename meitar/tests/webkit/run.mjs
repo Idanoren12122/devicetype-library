@@ -65,7 +65,7 @@ await test('right to left, and nothing sticks out', async () => {
   }
 });
 await test('a logged set and the rest timer survive a reload', async () => {
-  await go('/'); await tap('להתחיל אימון'); for (let i = 0; i < 3; i++) await tap('משקל: יותר'); await tap('לרשום סט 1'); await until('second set', () => find(button('לרשום סט 2')));
+  await go('/'); await tap('להתחיל אימון'); await tap('לדלג על החימום'); for (let i = 0; i < 3; i++) await tap('משקל: יותר'); await tap('לרשום סט 1'); await until('second set', () => find(button('לרשום סט 2')));
   const clock = () => js(() => /\d+:\d\d/.exec(document.querySelector('[role=timer] .time')?.textContent ?? '')?.[0] ?? null);
   const sec = (x) => { const [m, y] = x.split(':'); return m * 60 + +y; };
   const before = sec(await until('timer', clock)); await shot('workout'); await sleep(2500); await s('POST', '/refresh'); await until('second set after reload', () => find(button('לרשום סט 2')));
