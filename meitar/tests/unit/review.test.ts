@@ -39,9 +39,10 @@ describe('load advice', () => {
     expect(advise([exp('2026-12-18', 100, [7, 5, 7])])).toMatchObject({ action: 'hold' });
   });
   it('a large jump has one fixed target, and reaching it always earns the increase', () => {
-    const at = (r: number) => advise([exp('2026-12-18', 10, [r, r])]); const goals = [7, 8, 9, 10].map((r) => at(r).target); expect(new Set(goals).size).toBe(1);
+    expect(advise([exp('2026-12-18', 10, [6, 6])])).toMatchObject({ action: 'hold', target: 6 });
+    const at = (r: number) => advise([exp('2026-12-18', 10, [r, r])], { repMax: 7 }); const goals = [7, 8, 9, 10].map((r) => at(r).target); expect(new Set(goals).size).toBe(1);
     const goal = goals[0]!; expect(at(goal - 1).action).toBe('hold'); expect(at(goal)).toMatchObject({ action: 'increase', weight: 12.5 });
-    for (let kg = 2.5; kg <= 200; kg += 2.5) expect(advise([exp('2026-12-18', kg, [13, 13])]).action, `${kg}`).toBe('increase');
+    for (let kg = 2.5; kg <= 200; kg += 2.5) expect(advise([exp('2026-12-18', kg, [13, 13])], { repMax: 7 }).action, `${kg}`).toBe('increase');
   });
 });
 
