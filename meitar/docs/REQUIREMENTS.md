@@ -1,6 +1,6 @@
 # Requirements: one list for both briefs
 
-All requirements of both briefs, checked again against the code on 2026-12-28: **194 done, 16 limited, 9 blocked, 9 about the way of working** (228 rows; the review of 2026-12-27 counted 224, two were split so that each has its own check).
+All requirements of both briefs, checked again against the code on 2026-12-28: **195 done, 15 limited, 9 blocked, 9 about the way of working** (228 rows; the review of 2026-12-27 counted 224, two were split so that each has its own check).
 
 - **done**: implemented and checked. "Check" names an automated test, or `seen` when it was read or looked at and no test can judge it.
 - **limited**: works, with the limit in the note. **blocked**: needs the owner, a key or a phone; see `PROGRESS.md`. **process**: how the work was to be done, no code.
@@ -91,7 +91,7 @@ All requirements of both briefs, checked again against the code on 2026-12-28: *
 | 8 | Three goals compared; a diary without a target | done | `src/app/screens/nutrition/targets/index.tsx` | `e2e/nutrition.spec.ts`: without a target |  |
 | 8.1 | Four food goals, tracking only included | done | `src/shared/engine/nutrition.ts` | `unit/nutrition.test.ts`: tracking only gets no target |  |
 | 8.2 | Age, height, dated weight, sex, job, movement, training | done | `src/app/screens/nutrition/targets/index.tsx` | `e2e/targets.spec.ts`: an old weigh-in |  |
-| 8.2 | A realistic weekly range | limited | `src/shared/engine/nutrition.ts` | `unit/nutrition.test.ts`: stays inside the sustainable limits | Shown per option, not asked |
+| 8.2 | A realistic weekly range of training | done | `src/app/screens/nutrition/targets/inputs.tsx` | `e2e/targets.spec.ts`: from nothing to a target | Asked as 1–2, 2–3, 3–4 and so on, apart from daily movement |
 | 8.3 | Trend, past intake, body fat with its source, preferences | limited | `src/shared/engine/nutrition.ts` | `unit/nutrition.test.ts`: eating differently | Meal times come from the diary |
 | 8.4 | Adults only; medical cases go to tracking and a professional | done | `src/shared/engine/nutrition.ts` | `unit/nutrition.test.ts`: minors and ages outside |  |
 | 8.4 | No fat loss at low weight, no extremes | done | `src/shared/engine/nutrition.ts` | `e2e/targets.spec.ts`: a crash target typed by hand |  |
