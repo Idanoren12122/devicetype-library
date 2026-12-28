@@ -1,5 +1,5 @@
 import type { Profile } from '../../../../shared/model';
-import { type Comparison, METHOD } from '../../../../shared/engine/nutrition';
+import { type Comparison, METHOD, proteinPlan, referenceKg } from '../../../../shared/engine/nutrition';
 import { ENERGY_REFS, FAO_REPORT, NUTRITION_SOURCES } from '../../../../shared/content/nutrition-sources';
 import { fmtDate, num, t, tl, unitName, wNum } from '../../../lib/i18n';
 import { GOAL } from '../../../lib/names';
@@ -11,7 +11,8 @@ import { jobName, perText } from './inputs';
 export function How({ open, onClose, c, p, hide }: { open: boolean; onClose: () => void; c: Comparison; p: Profile; hide: boolean }) {
   const known = useSources() ?? []; const x = c.expenditure; if (!open || !x || !c.weight) return null; const e = c.eligibility; const k = (share: number) => Math.round(x.resting * share);
   const sum: [string, string, number][] = [[t('מנוחה', 'At rest'), t('מה שהגוף צורך גם בלי תנועה', 'What the body uses without moving'), x.resting], [t('יום רגיל', 'Ordinary day'), jobName(p.activity), k(x.parts.base - 1)], [t('הליכה', 'Walking'), p.movement?.steps == null ? t('לא נמסר, הונח יום ממוצע', 'Not given, an average day is assumed') : t(`כ־${num(p.movement.steps)} צעדים, רק ההפרש ממה שכבר כלול ביום`, `About ${num(p.movement.steps)} steps, only the difference from what the day includes`), k(x.parts.steps)], [t('אימוני כוח', 'Strength training'), t('ממוצע ליום, נספר פעם אחת', 'Daily average, counted once'), k(x.parts.training)], [t('פעילות נוספת', 'Other activity'), t('ממוצע ליום', 'Daily average'), k(x.parts.other)], ...(Math.round(x.calibration) ? [[t('תיקון מהנתונים שלך', 'Correction from your data'), t('שינויים שאישרת', 'Changes you approved'), Math.round(x.calibration)] as [string, string, number]] : [])];
-  const m = p.movement; const inputs: [string, string][] = [[t('גיל', 'Age'), `${e.age}`], [t('גובה', 'Height'), `${p.heightCm} ${t('ס״מ', 'cm')}`], [t('משקל', 'Weight'), `${wNum(c.weight.kg)} ${unitName()}, ${fmtDate(c.weight.date)}`], [t('מין', 'Sex'), p.sex === 'male' ? t('זכר', 'Male') : p.sex === 'female' ? t('נקבה', 'Female') : t('לא צוין', 'Not stated')], [t('אימונים', 'Workouts'), m?.trainingPerWeek === 0 ? t('אין', 'None') : `${perText(m?.trainingPerWeek ?? p.daysPerWeek)} × ${m?.trainingMinutes ?? p.sessionMinutes} ${t('דק׳', 'min')}`], [t('מטרת אימון, קובעת חלבון', 'Training goal, sets protein'), p.goals[0] ? tl(GOAL[p.goals[0]]) : '–']];
+  const m = p.movement; const inputs: [string, string][] = [[t('גיל', 'Age'), `${e.age}`], [t('גובה', 'Height'), `${p.heightCm} ${t('ס״מ', 'cm')}`], [t('משקל', 'Weight'), `${wNum(c.weight.kg)} ${unitName()}, ${fmtDate(c.weight.date)}`], [t('מין', 'Sex'), p.sex === 'male' ? t('זכר', 'Male') : p.sex === 'female' ? t('נקבה', 'Female') : t('לא צוין', 'Not stated')], [t('אימונים', 'Workouts'), m?.trainingPerWeek === 0 ? t('אין', 'None') : `${perText(m?.trainingPerWeek ?? p.daysPerWeek)} × ${m?.trainingMinutes ?? p.sessionMinutes} ${t('דק׳', 'min')}`], [t('מטרות אימון', 'Training goals'), p.goals.map((g) => tl(GOAL[g])).join(', ') || '–']];
+  const ref = referenceKg(c.weight.kg, p.heightCm!);
   const assume = [
     t('הנוסחה (Mifflin–St Jeor) מנבאת הוצאה במנוחה. אצל אדם יחיד סטייה של 10% היא רגילה, ולכן מוצג טווח.', 'The formula (Mifflin–St Jeor) predicts energy at rest. For one person a 10% miss is normal, so a range is shown.'),
     t('קלוריות משעון לא מתווספות, כי האימונים כבר נספרו.', 'Watch calories are not added, because workouts are already counted.'),
@@ -27,6 +28,16 @@ export function How({ open, onClose, c, p, hide }: { open: boolean; onClose: () 
     {!hide && <table className="tbl"><tbody>{sum.map(([n, s, v], i) => <tr key={n}><td>{n}<span className="cap" style={{ display: 'block' }}>{s}</span></td><td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}><Num className="b">{i && v > 0 ? '+' : ''}{num(v)}</Num></td></tr>)}<tr><td className="b">{t('הוצאה יומית', 'Daily expenditure')}</td><td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}><Num className="b acc">≈{num(Math.round(x.total / 10) * 10)}</Num> <span className="cap">{t('קק״ל', 'kcal')}</span></td></tr></tbody></table>}
     <div className="stack-s"><h3>{t('הנתונים', 'Your details')}</h3><table className="tbl"><tbody>{inputs.map(([n, v]) => <tr key={n}><td>{n}</td><td style={{ textAlign: 'end' }}><bdi>{v}</bdi></td></tr>)}</tbody></table></div>
     <div className="stack-s"><h3>{t('ההנחות', 'Assumptions')}</h3><ul className="sub stack-s">{assume.map((a) => <li key={a}>• {a}</li>)}</ul></div>
+    {!hide && c.options.some((o) => o.available) && <div className="stack-s">
+      <h3>{t('חלבון יומי', 'Daily protein')}</h3>
+      <p className="sub">{t('טווח משוער לפי המטרות ואימוני הכוח שדווחו. היעד בפועל מתחשב גם בחלוקת האנרגיה.', 'Planning range based on goals and reported lifting. The actual target also accounts for available energy.')}</p>
+      {ref < c.weight.kg && <p className="sub">{t('משקל הייחוס הוגבל לפי BMI של 27.5. ההערכה עלולה להיות נמוכה אצל אנשים שריריים.', 'Reference weight capped at BMI 27.5. This may underestimate needs for muscular people.')}</p>}
+      {c.options.filter((o) => o.available).map((o) => {
+        const plan = proteinPlan({ ...p, bodyGoal: o.goal });
+        const label = o.goal === 'lose' ? t('חיטוב', 'Loss') : o.goal === 'gain' ? t('מסה', 'Gain') : t('תחזוקה', 'Maintenance');
+        return <p key={o.goal}>{label} · <Num>{Math.round(ref * plan.low)}–{Math.round(ref * plan.high)}</Num> {t('גרם, יעד', 'g, target')} <Num>{o.target.macros.protein}</Num></p>;
+      })}
+    </div>}
     <SourceList ids={[...ENERGY_REFS, ...merged]} />
     <div className="stack-s">{extra.map((s) => <a key={s.id} href={s.url} target="_blank" rel="noreferrer" className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>{s.authors.split(',')[0]} {s.year}, {s.journal}</span><span className="sub">{tl(s.finding)}</span></a>)}
       <a href={FAO_REPORT.url} target="_blank" rel="noreferrer" className="note" style={{ color: 'inherit' }}><span className="b" dir="ltr" style={{ display: 'block', textAlign: 'start' }}>FAO/WHO/UNU 2001</span><span className="sub">{t('יום מחולק לפעילויות, ולכל אחת עלות אנרגיה ביחס למנוחה.', 'A day split into activities, each with an energy cost relative to rest.')}</span></a></div>
