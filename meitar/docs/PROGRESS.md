@@ -18,7 +18,7 @@ Checked = implemented **and** verified by a test or in a running browser. How ea
 - [x] Search for new studies, a model for each AI task, publishing checks
 - [x] Ten scenarios in a WebKit engine
 - [x] All requirements checked again, with a table that a test keeps true (`REQUIREMENTS.md`)
-- [ ] First run of the GitHub workflow: Actions have to be enabled for the fork
+- [x] The GitHub workflow passed on the pull request
 - [x] README followed from a fresh clone; documents brought up to date
 
 ## Blocked: needs the owner

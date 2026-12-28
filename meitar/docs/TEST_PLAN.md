@@ -47,7 +47,7 @@ How each acceptance scenario is checked, and where. Names in quotes are test tit
 
 ## Continuous integration
 
-`.github/workflows/meitar.yml` runs on pull requests that touch `meitar/`: first types, lint, unit, API and a look for private files; only when these pass, both browser engines and the publishing dry run. A newer push cancels the older run. No secret, no paid service: standard runners are free for public repositories. **It has not run on GitHub yet**: a fork's owner has to enable Actions once. Its commands were run locally.
+`.github/workflows/meitar.yml` runs on pull requests that touch `meitar/`: first types, lint, unit, API and a look for private files; only when these pass, both browser engines and the publishing dry run. A newer push cancels the older run. No secret, no paid service: standard runners are free for public repositories. First full run on GitHub: 2026-12-28, passed, both browser engines included.
 
 ## WebKit, 2026-12-28
 
