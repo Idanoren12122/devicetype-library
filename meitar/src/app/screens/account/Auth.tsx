@@ -93,8 +93,9 @@ const Row = ({ label, bad, children }: { label: string; bad: string | null; chil
 
 /** Someone who already has an account signs in where things were logged without one. It may be another person's phone, so nothing moves unasked. */
 function Adopt({ account }: { account: Account }) {
-  const [busy, setBusy] = useState(false); const go = (adopt: boolean) => { setBusy(true); void enter(account, false, adopt); };
+  const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false); const go = (adopt: boolean) => { setBusy(true); setFailed(false); enter(account, false, adopt).catch(() => { setFailed(true); setBusy(false); }); };
   return <Shell title={t('להוסיף את מה שנרשם כאן?', 'Add what was logged here?')} sub={t(`במכשיר הזה יש רישומים שנעשו בלי חשבון. אפשר להוסיף אותם לחשבון של ${account.name}, או להשאיר אותם במכשיר בלבד.`, `This device has entries made without an account. They can be added to ${account.name}’s account, or stay on this device only.`)}>
+    {failed && <p className="cap bad" role="alert">{t('ההעברה לא הצליחה, ושום דבר לא נמחק. ייתכן שאין מקום פנוי במכשיר.', 'The move didn’t work, and nothing was deleted. The device may be out of space.')}</p>}
     <div className="stack"><button className="btn primary block" disabled={busy} onClick={() => go(true)}>{busy ? <LoaderCircle size={20} className="spin" aria-label={t('טוען', 'Loading')} /> : t('להוסיף לחשבון', 'Add to the account')}</button><button className="btn block" disabled={busy} onClick={() => go(false)}>{t('להשאיר במכשיר', 'Leave on this device')}</button></div>
     <p className="cap">{t('מה שנשאר במכשיר לא עולה לשרת, ויופיע שוב אחרי התנתקות.', 'What stays here is not uploaded, and shows again after signing out.')}</p></Shell>;
 }
@@ -103,7 +104,7 @@ function SaveCode({ pending, onAsk }: { pending: Pending; onAsk: (a: Account) =>
   const { account: a, code, isNew } = pending; const [saved, setSaved] = useState<'copy' | 'file' | null>(null); const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
   useEffect(() => { const f = (e: BeforeUnloadEvent) => e.preventDefault(); if (!busy) addEventListener('beforeunload', f); return () => removeEventListener('beforeunload', f); }, [busy]);
   const copy = async () => { try { await navigator.clipboard.writeText(code); setSaved('copy'); setFailed(false); } catch { setFailed(true); } };
-  const file = async () => { await saveFile(new Blob([`${'Form'}\n${location.origin}\n\n${t('שם משתמש', 'Username')}: ${a.username}\n${t('קוד שחזור', 'Recovery code')}: ${code}\n\n${t('הקוד מאפשר להיכנס לחשבון ולבחור סיסמה חדשה. לא לשתף אותו עם אף אחד.', 'This code opens the account and sets a new password. Never share it.')}\n`], { type: 'text/plain;charset=utf-8' }), `meitar-recovery-${a.username}.txt`); setSaved('file'); };
+  const file = async () => { await saveFile(new Blob([`${'Form'}\n${location.origin}\n\n${t('שם משתמש', 'Username')}: ${a.username}\n${t('קוד שחזור', 'Recovery code')}: ${code}\n\n${t('הקוד מאפשר להיכנס לחשבון ולבחור סיסמה חדשה. לא לשתף אותו עם אף אחד.', 'This code opens the account and sets a new password. Never share it.')}\n`], { type: 'text/plain;charset=utf-8' }), `form-recovery-${a.username}.txt`); setSaved('file'); };
   const finish = async () => { setBusy(true); await new Promise((r) => setTimeout(r)); await setKv('pendingRecovery', null); if (!isNew && (await guestWork())) { onAsk(a); return; } await enter(a, isNew); };
   return <Shell title={t('לשמור את קוד השחזור', 'Save your recovery code')} sub={t('זו הדרך היחידה לחזור לחשבון אם הסיסמה תישכח. אין איפוס במייל, והקוד לא יוצג שוב.', 'It’s the only way back in if you forget the password. There’s no email reset, and it won’t be shown again.')}>
     <div className="code" aria-label={t('קוד שחזור', 'Recovery code')}>{code.split('-').map((x, i) => <span key={i}>{x}</span>)}</div>
