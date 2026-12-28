@@ -1,4 +1,4 @@
-# Meitar – working notes
+# Form – working notes
 
 Local-first fitness PWA. Read `docs/ARCHITECTURE.md` before touching sync, auth or AI; `docs/SCIENCE_POLICY.md` before changing any training or nutrition number.
 
@@ -30,3 +30,11 @@ Local-first fitness PWA. Read `docs/ARCHITECTURE.md` before touching sync, auth 
 - Test in rings: the touched file, then the unit suite, then the browser suite once per milestone. Never skip the last ring before saying "done".
 - Progress lives in `docs/PROGRESS.md`. Commit and push at every green milestone, because a usage limit can stop work at any moment.
 - Budget check in cloud sessions: `get_session` returns `rate_limit_info` (status and reset time) and an estimated cost, but no remaining percentage. When the status is not `allowed`: commit, push, start no agent.
+
+## Form design workflow
+
+For UI work, first inventory the design agents and skills Idan previously supplied in this session, the project and the installed Claude Code configuration. Read and apply the relevant SKILL.md files. Use the GitHub resources Idan shared first. For gaps, inspect relevant public GitHub design and accessibility skills, check their license, source and compatibility before reuse. Do not install unreviewed code or expose user data.
+
+Use available design subagents with separate scopes. Have one review the iPhone interaction flow and visual hierarchy and another independently inspect Hebrew RTL, English LTR, accessibility and touch targets. Keep context small, share screenshots and relevant components only, avoid duplicate edits, and integrate fixes in the main session. If a named resource is unavailable, report that and continue with available resources.
+
+Prioritize the active workout. Show one clear action per stage (choose working load, warm up, log work), keep the exercise and current step visible, and check rest controls, keyboard and safe areas on small iPhones. Preserve user-selected training rules. Verify with before/after screenshots in both languages, run targeted tests and report exact agent names, skill paths, GitHub links, fixes and unverified items. Distinguish simulated WebKit from physical iPhone testing. No merge, deploy or paid services without approval.
