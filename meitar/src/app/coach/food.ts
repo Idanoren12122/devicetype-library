@@ -1,6 +1,6 @@
 /** Meals in the coach: always a draft first. Nothing reaches the diary before the approve button. */
 import type { Meal, MealItem, Scan, WithId } from '../../shared/model';
-import type { Part, parseFood } from '../../shared/engine/parse';
+import { type Part, parseFood } from '../../shared/engine/parse';
 import { sum } from '../../shared/engine/nutrition';
 import { toDate } from '../../shared/engine/util';
 import { editAmount, household } from '../../shared/food/calc';
@@ -50,8 +50,10 @@ export function matchItem(name: string, items: MealItem[]): number[] {
   const q = queryWords(name); if (!q.length) return []; const fits = (i: MealItem) => { const d = words(i.name); return q.every((a) => d.some((b) => a.w === b.w || a.s === b.s || (a.w.length > 3 && a.w.slice(1) === b.w) || (b.w.length > 3 && b.w.slice(1) === a.w))); };
   return items.flatMap((i, n) => (fits(i) ? [n] : []));
 }
-export async function portion(parts: Part[], _text: string, op: string, env: Env): Promise<Reply> {
+export async function portion(parts: Part[], text: string, op: string, env: Env): Promise<Reply> {
   const s = await openDraft(); const items = s ? await draftItems(s) : [];
+  // With no plate waiting, "אכלתי חצי אבוקדו" is a meal of its own and not a share of one.
+  if ((!s || !items.length) && /(?<![\p{L}])(?:אכלתי|i ate|i had|ate)(?![\p{L}])/iu.test(text) && !/השארתי|left|%/i.test(text)) { const r = await textMeal(parseFood(text), op, env); if (r.chips?.some((c) => c.kind === 'scan')) return r; }
   if (!s || !items.length) return { text: t('אין ארוחה פתוחה לעדכן. כמה היה בצלחת? למשל ״אכלתי 150 גרם אורז ו־200 גרם עוף״. אפשר גם לצלם.', 'There is no open meal to update. How much was on the plate? For example “I ate 150 g rice and 200 g chicken”. A photo works too.'), chips: [chip('go', '/nutrition', t('לצלם או לחפש', 'Photo or search'))] };
   const shares: Share[] = [], missing: string[] = []; let ask: { name: string; hits: number[]; part: Part } | null = null;
   for (const p of parts) {

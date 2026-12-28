@@ -1,17 +1,34 @@
 # Progress
 
-Checked = implemented **and** verified by a test or in a running browser. Details of each check: `TEST_PLAN.md`.
+Checked = implemented **and** verified by a test or in a running browser. How each was checked: `TEST_PLAN.md`.
 
-- [x] Data model, sync protocol, engine (progression, warm-up, rest, plateau, planner, nutrition, recovery) – unit tests
-- [x] Exercise library (108), body map, Israeli food table (4,444 foods)
+- [x] Data model, sync protocol, engine (progression, warm-up, rest, plateau, planner, nutrition, recovery)
+- [x] Exercise library (108) with muscle map and original movement drawings; Israeli food table (4,444 foods)
 - [x] Evidence library: 87 sources, checked against PubMed / Crossref
-- [x] Server: accounts, invites, sync, shares, catalog, food proxy, AI proxy, push – API tests against real `wrangler dev`
-- [ ] App shell, service worker, update flow
-- [ ] Workout, Today, onboarding, programs, library
-- [ ] Nutrition
-- [ ] Recovery, progress, photos, backup
-- [ ] Coach (on-device + AI)
-- [ ] Accounts, settings, friends, admin
-- [ ] E2E for every acceptance criterion, accessibility, responsive screenshots, performance
-- [ ] Independent code, QA, security and design reviews, with fixes
-- [ ] Docs, final report
+- [x] Server: accounts, invites, sync, shares, catalog, food proxy, AI proxy, push
+- [x] App shell, service worker, offline use, update flow
+- [x] Onboarding (training or food only), Today, active workout, programs, split choice, library
+- [x] Nutrition: targets, diary, search, barcode, recipes, supplements and reminders, weekly calibration
+- [x] Recovery, progress, "what the log has taught us", photos on the device, export, backup and restore
+- [x] Coach on the device; AI coach and meal photos against stand-in replies
+- [x] Accounts, settings, friends, shares, admin
+- [x] Opening page and design, phone and wide screens, light and dark, Hebrew and English
+- [x] Automated accessibility check, layouts from 320 px, loading speed
+- [x] Independent code, QA, security, design and requirement reviews; findings fixed with regression tests
+- [x] README followed from a fresh clone; documents brought up to date
+
+## Blocked: needs the owner
+
+| What | Missing |
+|---|---|
+| Public address, and with it use on a phone and by friends | Cloudflare account and explicit approval to deploy |
+| AI answers, reading meal photos, measuring their accuracy | Anthropic API key (paid), weighed meals (`MEAL_EVAL.md`) |
+| USDA foods | Free FDC key |
+| Installing, camera (HEIC), notifications, keyboard and VoiceOver on an iPhone | A physical iPhone and the public address |
+
+## Known limits, accepted
+
+- Registering with an invitation reveals whether a username is taken.
+- The admin-only check on private imports runs in the app: it prevents mistakes, not a person who edits the file.
+- `npm audit`: none in what ships; 4 moderate ones in the build tool chain (workbox-build).
+- Movement drawings are schematic and were not reviewed by a coach.

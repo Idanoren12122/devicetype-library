@@ -54,7 +54,7 @@ ul, ol { padding: 0; list-style: none; }
 @media (prefers-reduced-transparency: reduce) { .tabs { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 @media (min-width: 900px) {
   .tabs { inset-inline: auto; inset-inline-start: 22px; bottom: auto; top: 50%; translate: 0 -50%; margin: 0; width: 84px; flex-direction: column; border-radius: 30px; gap: 4px; } .tabs a { border-radius: 24px; min-height: 64px; flex: none; }
-  .page { max-width: 760px; padding-bottom: 60px; padding-top: 44px; }
+  .page { max-width: 760px; padding-bottom: 60px; padding-top: 44px; padding-inline-start: max(var(--pad), calc(122px - (100vw - 760px) / 2)); }
 }
 /* One column on a phone, in reading order. On a wide display the main thing stays put while the rest scrolls beside it. */
 .col { display: contents; }

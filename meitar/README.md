@@ -48,4 +48,4 @@ The first account is created at `/register` with `SETUP_CODE` and becomes the ad
 
 ## Develop
 
-`CLAUDE.md` has commands and rules. Docs: [product](docs/PRODUCT_SPEC.md) · [architecture](docs/ARCHITECTURE.md) · [design](docs/DESIGN_SYSTEM.md) · [science](docs/SCIENCE_POLICY.md) · [decisions](docs/DECISIONS.md) · [tests](docs/TEST_PLAN.md) · [costs](docs/COSTS.md) · [meal photos](docs/MEAL_EVAL.md) · [progress](docs/PROGRESS.md) · [roadmap](docs/ROADMAP.md)
+`CLAUDE.md` has commands and rules. Docs: [product](docs/PRODUCT_SPEC.md) · [architecture](docs/ARCHITECTURE.md) · [design](docs/DESIGN_SYSTEM.md) · [science](docs/SCIENCE_POLICY.md) · [decisions](docs/DECISIONS.md) · [tests](docs/TEST_PLAN.md) · [costs](docs/COSTS.md) · [meal photos](docs/MEAL_EVAL.md) · [requirements](docs/REQUIREMENTS.md) · [progress](docs/PROGRESS.md) · [roadmap](docs/ROADMAP.md)

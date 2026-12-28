@@ -29,7 +29,9 @@ export function records(hist: Exposure[]): Records {
 export interface Point { date: string; at: number; sessionId: string; y: number; set: WorkSet; /** The load or the reps were not confirmed. */ hollow: boolean }
 const mode = (a: (number | null)[]) => { const c = new Map<number | null, number>(); for (const x of a) c.set(x, (c.get(x) ?? 0) + 1); return [...c].sort((p, q) => q[1] - p[1])[0]?.[0] ?? null; };
 /** One comparable number per session, oldest first: estimated 1RM, or reps at the usual load when a load says nothing (bodyweight, holds, very high reps). */
-export function series(hist: Exposure[], byReps = false): { metric: 'e1rm' | 'reps'; atLoad: number | null; pts: Point[] } {
+export function series(all: Exposure[], byReps = false): { metric: 'e1rm' | 'reps'; atLoad: number | null; pts: Point[] } {
+  // Fewer reps at a load nobody wrote down may well be a heavier set, so those sessions can't be compared.
+  const hist = byReps ? all : all.filter((e) => e.sets.some((s) => s.weight !== null));
   const top = hist.map((e) => { const b = best(e); return { e, s: b ? (e.sets.find((s) => s.weight === b.weight && s.reps === b.reps) ?? null) : null }; }); const strong = top.filter((x) => x.s && x.s.weight !== null && e1rm(x.s.weight, x.s.reps) !== null).length;
   const metric = !byReps && strong > 0 && strong >= top.length * 0.6 ? 'e1rm' : 'reps';
   // Reps mean something only at the same load, so sessions at another load are left out rather than mixed in.
@@ -44,16 +46,18 @@ export function series(hist: Exposure[], byReps = false): { metric: 'e1rm' | 're
 
 export interface Trend { status: 'insufficient' | 'up' | 'flat' | 'down'; /** Change along the fitted line, % for estimated 1RM and reps or seconds otherwise. */ change: number; pctPerWeek: number | null; n: number; days: number }
 export const MIN_POINTS = 4, MIN_DAYS = 14, TREND_DAYS = 90;
+/** Student’s t for n − 2 degrees of freedom, starting at three sessions. */
+const T95 = [12.7, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];
 /**
  * The one verdict every screen, suggestion and coach answer uses: the last 90 days up to the latest session.
- * Up or down only when the slope stands out from the session-to-session scatter (about two standard errors) and is worth at least one rep.
+ * Up or down only when the slope stands out from the session-to-session scatter (95%, stricter when there are few sessions) and is worth at least one rep.
  */
 export function fit(all: { date: string; y: number }[], metric: 'e1rm' | 'reps'): Trend {
   const last = all.at(-1)?.date; const p = last ? all.filter((x) => x.date >= addDays(last, -TREND_DAYS)) : []; const n = p.length; const days = n ? daysBetween(p[0]!.date, last!) : 0;
   if (n < MIN_POINTS || days < MIN_DAYS) return { status: 'insufficient', change: 0, pctPerWeek: null, n, days };
   const x = p.map((q) => daysBetween(p[0]!.date, q.date)), y = p.map((q) => q.y); const { slope, intercept } = linreg(x, y); const mx = mean(x), my = mean(y);
   const sse = x.reduce((s, v, i) => s + (y[i]! - intercept - slope * v) ** 2, 0); const se = Math.sqrt(sse / (n - 2) / x.reduce((s, v) => s + (v - mx) ** 2, 0));
-  const total = slope * days; const rel = my ? (total / my) * 100 : 0; const clear = Math.abs(slope) >= 2 * se;
+  const total = slope * days; const rel = my ? (total / my) * 100 : 0; const clear = Math.abs(slope) >= (T95[n - 3] ?? 2.1) * se;
   // One rep moves an estimated max by about 2.5%, so anything smaller is not called a change.
   const size = metric === 'e1rm' ? rel / 2.5 : total;
   return { status: clear && size >= 1 ? 'up' : clear && size <= -1 ? 'down' : 'flat', change: metric === 'e1rm' ? rel : total, pctPerWeek: my ? round1(((slope * 7) / my) * 100) : 0, n, days };

@@ -38,6 +38,8 @@ A month is 30 days: users × 30 × (2 × reading + 3 × question). A second phot
 
 Worst case under the limits, per user and month with Opus: 15 readings a day about $17, 40 questions a day about $50. The monthly ceiling stops both.
 
+**Response time.** Every completed call writes one log line with the model, milliseconds and output size, without a person or content (`npx wrangler tail`). No live figure exists yet, because no live call was made.
+
 ## Cloudflare
 
 **Free tier or trial?** Workers Free is a permanent plan, not a trial. Above its limits requests fail until the daily reset at 00:00 UTC; nothing is billed.

@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { asGuest, item, local, person, program, seed, settled, signIn, context } from './accounts-helpers';
+import { asGuest, item, local, person, profile, program, seed, settled, signIn, context } from './accounts-helpers';
 import { onboard, overflow, start } from './helpers';
 
 /** Paths the coverage review found missing. */
@@ -52,4 +52,12 @@ test('the movement is shown in the workout and on the exercise page, also offlin
   await onboard(page); await page.evaluate(() => navigator.serviceWorker.ready); await start(page); await page.waitForTimeout(500); await context.setOffline(true); await button(page, 'איך עושים').click(); const d = page.getByRole('dialog'); const art = d.locator('.demo-svg'); await expect(art).toBeVisible(); await expect(d.locator('ol li').first()).toBeVisible();
   const at = () => art.locator('g path').evaluateAll((l) => l.map((x) => x.getAttribute('d')).join()); const a = await at(); await expect.poll(at).not.toBe(a); await button(page, 'השהיה של ההדגמה').click(); const b = await at(); await page.waitForTimeout(400); expect(await at()).toBe(b);
   await page.keyboard.press('Escape'); await context.setOffline(false); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/exercise/lat-pulldown'); await expect(page.locator('.demo-svg')).toHaveCount(2); expect(await overflow(page)).toEqual([]);
+});
+
+test('with several goals, editing an exercise asks what matters there, once, and sets the range', async ({ context }) => {
+  const p = await asGuest(context);
+  await seed(p, 'guest', [['profile', 'profile', profile({ goals: ['strength', 'endurance'], exerciseGoals: {}, muscleGoals: {}, principles: {} })], ['program', 'p1', program()]]); await p.goto('/training/program/p1');
+  await p.locator('main').getByRole('button', { name: /\d × \d/ }).first().click(); const dlg = p.getByRole('dialog'); await expect(dlg.getByText('מה חשוב לך יותר בתרגיל הזה?')).toBeVisible();
+  const max = dlg.getByLabel('מקסימום'); await dlg.getByRole('button', { name: /סיבולת/ }).click(); await expect.poll(async () => Number(await max.inputValue())).toBeGreaterThanOrEqual(15);
+  await p.keyboard.press('Escape'); await expect(dlg).toBeHidden(); await p.locator('main').getByRole('button', { name: /\d × \d/ }).first().click(); await expect(dlg.getByText('מה חשוב לך יותר בתרגיל הזה?')).toHaveCount(0);
 });

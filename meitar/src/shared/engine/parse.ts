@@ -110,11 +110,18 @@ const clean = (input: string) => spoken(unitsOf(numerals(normalize(ranges(input)
 const AGAIN = /^(?:(?:ו)?(?:עוד (?:סט|אחד|אחת|פעם)(?: (?:כזה|כזאת|זהה|כמו (?:ה)?קודם))?|שוב|אותו דבר|אותו (?:ה)?סט|כנל|חזרתי על זה)|same(?: again)?|again|one more(?: set)?|another(?: set| one)?|repeat)(?: (?:שוב|אותו דבר|again))?$/;
 const isQuestion = (input: string) => /[?？]/.test(input) || word('למה|איך|כמה|האם|מה|why|how|should|what|when').test(normalize(input));
 
+const NEXT = /(?<![\p{L}])ו?(?:(?:תעבור|תעברי|לעבור|נעבור|עוברים|עובר|עוברת) )?(?:ל?ה?(?:תרגיל|אימון) הבא|הלאה)(?![\p{L}])|(?<![\p{L}])מה (?:הבא|(?:יש לי |עושים |האימון )היום)(?![\p{L}])|\b(?:next (?:exercise|workout)|what['’]?s (?:next|(?:my workout )?today))\b/giu;
+const FILLER = new Set('מה מהו איזה את ו ה ל של שלי לי יש אז טוב אוקיי יאללה בוא בואי קדימה אפשר רוצה עכשיו תעבור תעברי לעבור נעבור עוברים עובר עוברת the my what whats is a to on and go move lets now ok okay please show me i want'.split(' '));
 export function parse(input: string, aliases: Alias[], units: 'kg' | 'lb' = 'kg'): Intent | null {
   const question = isQuestion(input); const plain = normalize(ranges(input).replace(/(\d)\s*\/\s*(?=\d)/g, '$1 ')); const t = clean(input);
 
   if (word('בטל|תבטל|מחק|תמחק|undo|delete last|remove last').test(t) && t.split(' ').length <= 5) return { type: 'undo' };
-  if (word('(?:ל)?(?:ה)?(?:תרגיל|אימון) הבא|(?:תעבור|תעברי|לעבור|נעבור|עוברים|עובר|עוברת) הלאה|מה הבא|מה (?:יש לי |עושים |האימון )היום|next (?:exercise|workout)|whats next|whats (?:my workout )?today').test(t)) return { type: 'next' };
+  const onward = input.replace(NEXT, ' ');
+  if (onward !== input) {
+    // "80 על 8, עוברים לתרגיל הבא": the set comes first, moving on is only the tail of the sentence.
+    const kept = /\d/.test(clean(onward)) ? parse(onward, aliases, units) : null; if (kept) return kept;
+    if (normalize(onward).split(' ').filter((x) => x && !FILLER.has(x)).length <= 1) return { type: 'next' };
+  }
   if (/^סיימתי(?: להיום)?$/.test(t) || word('סיימתי (?:את )?(?:ה)?אימון|(?:ל)?סיים (?:את )?(?:ה)?אימון|finish (?:the |my )?workout|end (?:the |my )?workout').test(t)) return { type: 'finish' };
   if (word('(?:תתחילי?|התחל|התחילי) (?:את )?(?:ה)?אימון|(?:יאללה|בואי?|קדימה) (?:נתחיל|מתחילים|מתחיל|מתחילה)|להתחיל (?:את )?(?:ה)?אימון|מתחילים? אימון|בוא נתחיל|start (?:the |my |a )?workout').test(t)) return { type: 'start' };
 
@@ -281,18 +288,22 @@ export function portions(input: string): Part[] | null {
 }
 
 const FOOD_NUM: [string, string][] = [['שלושת רבעי|שלושה רבעים|three quarters(?: of)?', '0.75'], ['חצי|half(?: an?| of)?', '0.5'], ['רבע|(?:a )?quarter(?: of)?(?: an?)?', '0.25'], ['אחת|אחד|one', '1'], ['שתי|שני|שתיים|שניים|two', '2'], ['שלוש|שלושה|שלושת|three', '3'], ['ארבע|ארבעה|ארבעת|four', '4'], ['חמש|חמישה|five', '5'], ['שש|שישה|six', '6'], ['שבע|שבעה|seven', '7'], ['שמונה|eight', '8'], ['תשע|תשעה|nine', '9'], ['עשר|עשרה|ten', '10']];
+const SHARE: Record<string, number> = { חצי: 0.5, רבע: 0.25, שליש: 0.33 };
 const FOOD_UNIT = 'כוסות|כוס|כפות|כף|כפיות|כפית|פרוסות|פרוסה|יחידות|יחידה|גביע|מנות|מנה|cups?|tbsp|tsp|slices?|pieces?|servings?';
 /** Everyday words that begin with the letter vav, so "and" is not cut out of them. */
-const VAV_WORDS = 'וופל|ופל|וניל|ויטמין|ורוד|ויסקי|וודקה|ודקה|ווק|וינר';
+const VAV_WORDS = '(?:וו?א?פל(?:ים)?|וניל|ויטמין|ויטמינים|ורוד(?:ה|ים|ות)?|ויסקי|וו?דקה|ווק|וינר|ויניגרט|וו?סאבי)(?![\\p{L}])';
 /** "200 גרם חזה עוף ו-2 ביצים" → structured items. Values come later from a food database, never from here. */
 export function parseFood(input: string): { name: string; grams: number | null; count: number | null; unit: string | null }[] {
-  const s = input.toLowerCase().replace(/[״”"]/g, '"').replace(/(\d),(\d)/g, '$1.$2').replace(new RegExp(`${B}(?:היום|אכלתי|שתיתי|i|ate|had|drank|today|בצהריים|בערב|בבוקר|עכשיו|now)${E}`, 'gu'), ' ')
-    // "כוס וחצי אורז", "פיתה וחצי": the half belongs to the word before it.
-    .replace(new RegExp(`${B}(\\d+ )?(${FOOD_UNIT}) וחצי${E}`, 'gu'), (_, n: string | undefined, u: string) => `${(n ? +n : 1) + 0.5} ${u}`).replace(/(?<=^|[,\n+]|\s(?:עם|and|with)\s)\s*(\d+ )?([\p{L}]+) וחצי(?=\s*(?:$|[,\n+]|\s(?:עם|with)\s|\sו))/gu, (_, n: string | undefined, w: string) => ` ${(n ? +n : 1) + 0.5} ${w}`);
+  const said = input.toLowerCase().replace(/[״”"]/g, '"').replace(/(\d),(\d)/g, '$1.$2').replace(/([,\n+])/g, ' $1 ').replace(new RegExp(`${B}(?:היום|אכלתי|שתיתי|i|ate|had|drank|today|בצהריים|בערב|בבוקר|עכשיו|now)${E}`, 'gu'), ' ')
+    .replace(new RegExp(`${B}(ו?)(?:שלושת|שלושה) (?:רבעי|רבעים)${E}`, 'gu'), '$10.75').replace(new RegExp(`${B}(ו?)(?:שתי|שני)(?=\\s)`, 'gu'), '$12');
+  const s = numerals(said.replace(/[^\S\n]+/g, ' ')).replace(/(?<=^|\s)ו (?=\d)/g, 'ו')
+    // "כוס וחצי אורז", "פיתה וחצי": the part belongs to the word before it.
+    .replace(new RegExp(`${B}(\\d+ )?(${FOOD_UNIT}) ו(חצי|רבע|שליש)${E}`, 'gu'), (_, n: string | undefined, u: string, f: string) => `${(n ? +n : 1) + SHARE[f]!} ${u}`)
+    .replace(/(?<=^|[,\n+]|\s(?:עם|and|with)\s)\s*(\d+ )?([\p{L}]+) ו(חצי|רבע)(?=\s*(?:$|[,\n+]|\s(?:עם|with)\s|\sו))/gu, (_, n: string | undefined, w: string, f: string) => ` ${(n ? +n : 1) + SHARE[f]!} ${w}`);
   return s.split(new RegExp(`,|\\n|\\+|\\s(?:and|with|עם)\\s|\\sוגם\\s|\\s(?!${VAV_WORDS})ו-?(?=\\d|[א-ת]{2})`, 'u')).flatMap((part) => {
     let p = part.trim().replace(/^ו-?(?=\d)/, ''); if (!p) return [];
     for (const [re, v] of FOOD_NUM) { const lead = new RegExp(`^(?:${re})(?=\\s)`, 'u'); if (lead.test(p)) { p = p.replace(lead, v); break; } }
-    p = p.replace(/^(\S+(?: \S+)?) (?:אחת|אחד)$/u, '1 $1');
+    p = p.replace(/^(\S+(?: \S+)?) (?:אחת|אחד|1)$/u, '1 $1');
     let grams: number | null = null, count: number | null = null, unit: string | null = null;
     let m = p.match(/(\d+(?:\.\d+)?)\s*(?:גרם|גר'?|ג'|grams?|gr?|מ"ל|מל|ml)(?![\p{L}])/u);
     if (m) { grams = +m[1]!; p = p.replace(m[0], ' '); }

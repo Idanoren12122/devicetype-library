@@ -1,5 +1,5 @@
 import { type Lift, exerciseInsight, muscleInsight, programInsight, volumeInsight } from '../../src/shared/engine/learning';
-import { current, fit } from '../../src/shared/engine/analytics';
+import { current, fit, isPlateau, trend } from '../../src/shared/engine/analytics';
 import { MUSCLE_NAMES } from '../../src/shared/content/muscles';
 import { parseFood } from '../../src/shared/engine/parse';
 /** One test per defect found by the independent review, so none can come back. */
@@ -113,6 +113,9 @@ describe('Hebrew food text', () => {
     ['200 גרם עוף וחצי אבוקדו', [['עוף', 200, null], ['אבוקדו', 0.5, null]]],
     ['אכלתי ביצה אחת, שלוש פרוסות לחם ו-2 כפות גבינה', [['ביצה', 1, null], ['לחם', 3, 'פרוסות'], ['גבינה', 2, 'כפות']]],
     ['גלידת וניל ווופל', [['גלידת וניל', null, null], ['וופל', null, null]]],
+    ['שתי פרוסות וחצי לחם', [['לחם', 2.5, 'פרוסות']]], ['כוס ורבע חלב', [['חלב', 1.25, 'כוס']]], ['מנה ורבע פסטה', [['פסטה', 1.25, 'מנה']]],
+    ['חמש עשרה שקדים', [['שקדים', 15, null]]], ['עשרים וחמש שקדים', [['שקדים', 25, null]]], ['שלוש מאות גרם אורז', [['אורז', 300, null]]], ['מאה וחמישים גרם חזה עוף', [['חזה עוף', 150, null]]],
+    ['שלושה רבעי כוס אורז', [['אורז', 0.75, 'כוס']]], ['2 וואפל', [['וואפל', 2, null]]], ['סלט ויניגרט', [['סלט ויניגרט', null, null]]], ['100 גרם מלפפון ופלפל', [['מלפפון', 100, null], ['פלפל', null, null]]], ['פיתה ופלאפל', [['פיתה', null, null], ['פלאפל', null, null]]],
     ['שלושת רבעי כוס קוטג׳', [['קוטג׳', 0.75, 'כוס']]],
     ['half a pita and tahini', [['pita', 0.5, null], ['tahini', null, null]]],
   ])('%s', (x, y) => expect(f(x)).toEqual(y));
@@ -126,13 +129,20 @@ describe('what the log teaches', () => {
   it('a muscle struggles only when every one of its exercises does', () => { expect(muscleInsight([lift('a', 'chest', flat), lift('b', 'chest', up)], MUSCLE_NAMES).text.he).toMatch(/לפחות תרגיל אחד עולה/); expect(muscleInsight([lift('a', 'chest', flat), lift('b', 'chest', flat)], MUSCLE_NAMES).text.en).toMatch(/none of the exercises is rising/); });
   it('volume is compared inside each exercise, so a fast lift cannot flatter its own set count', () => {
     // Two lifts: one always climbs fast on few sets, one slowly on many. Within each, sets never change, so nothing can be learned.
-    const climb = (rate: number) => Array.from({ length: 32 }, (_, i) => 100 + i * rate); const lifts = [lift('fast', 'chest', climb(2)), lift('slow', 'quads', climb(0.2))]; const weeks = Array.from({ length: 34 }, (_, i) => ({ week: addDays(day0, i * 7), sets: { chest: 5, quads: 15 } }));
-    const r = volumeInsight(lifts, weeks); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/לא רואים אצלך הבדל ברור/);
+    const climb = (rate: number) => Array.from({ length: 56 }, (_, i) => 100 + i * rate); const lifts = [lift('fast', 'chest', climb(2)), lift('slow', 'quads', climb(0.2))]; const weeks = Array.from({ length: 58 }, (_, i) => ({ week: addDays(day0, i * 7), sets: { chest: 5, quads: 15 } }));
+    const r = volumeInsight(lifts, weeks); expect(r.ready).toBe(false); expect(r.text.he).not.toMatch(/ההתקדמות הייתה/);
   });
   it('volume that really matters in the log is found', () => {
     let y = 100; const ys: number[] = [], weeks: { week: string; sets: { chest: number } }[] = []; for (let i = 0; i < 80; i++) { const many = Math.floor(i / 4) % 2 === 1; y += many ? 1 : 0.1; ys.push(y); weeks.push({ week: addDays(day0, i * 7), sets: { chest: many ? 14 : 6 } }); }
     const r = volumeInsight([lift('a', 'chest', ys)], weeks); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/^בתקופות עם כ-14 סטים/);
   });
+  it('good and bad months shared by all lifts are not taken for an effect of volume', () => {
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; const noise = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7; let wrong = 0, ready = 0;
+    for (let k = 0; k < 300; k++) { const blocks = 14; const month = Array.from({ length: blocks }, noise), sets = Array.from({ length: blocks }, () => 6 + Math.floor(rnd() * 10)); const lifts = ['a', 'b', 'c', 'd'].map((n) => { let y = 100; return lift(n, 'chest', Array.from({ length: blocks * 4 }, (_, i) => (y += month[Math.floor(i / 4)]! + noise() * 0.5))); }); const weeks = Array.from({ length: blocks * 4 }, (_, i) => ({ week: addDays(day0, i * 7), sets: { chest: sets[Math.floor(i / 4)]! } })); const r = volumeInsight(lifts, weeks); if (r.ready) { ready++; if (/ההתקדמות הייתה/.test(r.text.he)) wrong++; } }
+    expect(ready).toBeGreaterThan(200); expect(wrong / ready).toBeLessThan(0.09);
+  });
+  it('a level from years ago is not "just before" a program change', () => { const y = [50, 50, 50, 100, 100, 100, 100]; const l = lift('a', 'chest', y); const old = { ...l, pts: l.pts.map((p, i) => (i < 3 ? { ...p, date: addDays(p.date, -1000) } : p)) }; expect(programInsight([old, old], [addDays(day0, 21)]).ready).toBe(false); });
+  it('sessions without a load give no trend on a loaded exercise', () => { const h = [12, 11, 10, 9, 8, 7].map((reps, i) => ({ sessionId: `s${i}`, date: addDays(day0, i * 5), at: i, position: 0, sets: [{ weight: null, reps, certainty: 'unknown' }] })).reverse() as never; expect(trend(h)).toMatchObject({ status: 'insufficient', n: 0 }); expect(isPlateau(h)).toBe(false); expect(trend(h, true).status).toBe('down'); });
   it('a program change is judged on the exercises that stayed', () => { const y = [100, 100, 100, 104, 105, 106, 107]; const r = programInsight([lift('a', 'chest', y), lift('b', 'lats', y), lift('new', 'quads', [50, 52])], [addDays(day0, 21)]); expect(r.ready).toBe(true); expect(r.text.he).toMatch(/מתוך 2 תרגילים שנשארו: 2 עלו, 0 ירדו/); });
 });
 describe('one verdict per exercise', () => {

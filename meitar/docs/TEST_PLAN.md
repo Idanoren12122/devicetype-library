@@ -42,6 +42,18 @@ How each acceptance scenario is checked, and where. Names in quotes are test tit
 | 25 | Accessibility | a11y "no WCAG A/AA violations" in both themes, "sheets trap focus…" |
 | 26 | Text from outside is never an instruction | coach unit "instructions inside data cannot log, approve or change anything"; coach e2e "text inside a food name cannot log, approve or run markup" |
 
+`scripts/check.sh all` runs everything with one line per suite. Browser tests for later additions are in `gaps.spec.ts`: movement drawings offline, food-only path, choosing a split, a shared program for a new friend, supplement reminder, the weight sheet and double taps at 320 px.
+
+## Loading, measured 2026-12-28
+
+Chromium phone profile, first visit with an empty cache, 1.6 Mbit/s, 150 ms latency, processor slowed 4×, half a year of invented training data. Later visits load from the device.
+
+| Screen | First content | Largest content | Layout shift | Blocking |
+|---|---|---|---|---|
+| Today, training, nutrition, progress, exercise | 2.2–2.3 s | 2.5–2.8 s | 0 | 0–30 ms |
+| Coach | 2.3 s | 3.2 s | 0 | 0 |
+| Opening page, 3D / still | 2.9 / 2.8 s | 2.9 / 2.8 s | 0 | 494 / 85 ms |
+
 ## Emulated, stand-in or not tested
 
 - **iPhone:** everything ran in desktop Chromium with a phone profile. Not tested on a physical iPhone or in Safari: installing to the home screen, storage limits, the camera with HEIC photos, the real keyboard, notifications, the share sheet, VoiceOver.

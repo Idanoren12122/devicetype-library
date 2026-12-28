@@ -50,20 +50,25 @@ export function muscleInsight(lifts: Lift[], names: Record<Muscle, L10n>): Insig
   const slow = judged.filter(([, v]) => v.every((x) => x.tr.status !== 'up')).map(([m]) => names[m]);
   return { key: 'muscles', title, n, ready: true, text: slow.length ? L(`${list(slow, 'he')}: אף אחד מהתרגילים לא עולה כרגע. כדאי לבדוק קודם סטים בשבוע ומנוחה.`, `${list(slow, 'en')}: none of the exercises is rising right now. Check weekly sets and rest first.`) : L(`בכל השרירים שאפשר לבדוק (${n}) לפחות תרגיל אחד עולה.`, `In every muscle that can be checked (${n}), at least one exercise is rising.`) };
 }
-/** Four-week blocks of one exercise against the weekly sets its muscle got in that block, each compared with that exercise's own average. */
+/**
+ * Four-week calendar periods of one muscle: the mean rate of its exercises against its weekly sets, each compared with that muscle's own average.
+ * Certainty counts periods, not exercises: a good month lifts every exercise together, so ten exercises in one month are one observation.
+ */
 export function volumeInsight(lifts: Lift[], weeks: { week: string; sets: Partial<Record<Muscle, number>> }[]): Insight {
-  const title = L('כמה סטים מתאימים לך', 'How many sets suit you'); const pts: { sets: number; rate: number }[] = [];
-  for (const x of lifts) {
-    const first = x.pts[0]?.date, last = x.pts.at(-1)?.date; if (!first || !last) continue; const mine: { sets: number; rate: number }[] = [];
-    for (let from = first; addDays(from, BLOCK) <= addDays(last, 7); from = addDays(from, BLOCK)) {
-      const to = addDays(from, BLOCK); const p = x.pts.filter((q) => q.date >= from && q.date < to); const w = weeks.filter((q) => q.week >= addDays(from, -6) && q.week < to); if (p.length < 3 || w.length < 3 || daysBetween(p[0]!.date, p.at(-1)!.date) < 14) continue;
-      const my = mean(p.map((q) => q.y)); if (my) mine.push({ sets: mean(w.map((q) => q.sets[x.muscle] ?? 0)), rate: ((linreg(p.map((q) => daysBetween(p[0]!.date, q.date)), p.map((q) => q.y)).slope * BLOCK) / my) * 100 });
+  const title = L('כמה סטים מתאימים לך', 'How many sets suit you'); const pts: { sets: number; rate: number }[] = []; const periods = new Set<string>(); const raw: number[] = [];
+  const start = lifts.flatMap((x) => x.pts.slice(0, 1).map((p) => p.date)).sort()[0], end = lifts.flatMap((x) => x.pts.slice(-1).map((p) => p.date)).sort().at(-1);
+  if (start && end) for (const m of new Set(lifts.map((x) => x.muscle))) {
+    const mine: { from: string; sets: number; rate: number }[] = []; const own = lifts.filter((x) => x.muscle === m);
+    const block = (x: Lift, from: string) => { const to = addDays(from, BLOCK); const p = x.pts.filter((q) => q.date >= from && q.date < to); const my = mean(p.map((q) => q.y)); return p.length < 3 || !my || daysBetween(p[0]!.date, p.at(-1)!.date) < 14 ? null : ((linreg(p.map((q) => daysBetween(p[0]!.date, q.date)), p.map((q) => q.y)).slope * BLOCK) / my) * 100; };
+    const rates = own.map((x) => { const r = new Map<string, number>(); for (let from = start; addDays(from, BLOCK) <= addDays(end, 7); from = addDays(from, BLOCK)) { const v = block(x, from); if (v !== null) r.set(from, v); } const avg = mean([...r.values()]); return r.size < 3 ? new Map<string, number>() : new Map([...r].map(([k, v]) => [k, v - avg])); });
+    for (let from = start; addDays(from, BLOCK) <= addDays(end, 7); from = addDays(from, BLOCK)) {
+      const w = weeks.filter((q) => q.week >= addDays(from, -6) && q.week < addDays(from, BLOCK)); const r = rates.flatMap((x) => x.get(from) ?? []); if (r.length && w.length >= 3) mine.push({ from, sets: mean(w.map((q) => q.sets[m] ?? 0)), rate: mean(r) });
     }
-    // An exercise that always climbs quickly must not make its own set count look good.
-    if (mine.length >= 2) { const avg = mean(mine.map((q) => q.rate)); pts.push(...mine.map((q) => ({ sets: q.sets, rate: q.rate - avg }))); }
+    if (mine.length < 3) continue; const s = mean(mine.map((q) => q.sets)), v = mean(mine.map((q) => q.rate));
+    for (const q of mine) { pts.push({ sets: q.sets - s, rate: q.rate - v }); raw.push(q.sets); periods.add(q.from); }
   }
-  const n = pts.length; if (n < NEED_BLOCKS) return { key: 'volume', title, n, ready: false, text: L(`${n} מתוך ${NEED_BLOCKS} תקופות של ארבעה שבועות. ההשוואה היא של אותו תרגיל מול עצמו, ולכן היא דורשת כמה חודשים.`, `${n} of ${NEED_BLOCKS} four-week blocks. Each exercise is compared with itself, so this takes a few months.`) };
-  pts.sort((a, b) => a.sets - b.sets); const third = Math.floor(n / 3), lo = pts.slice(0, third), hi = pts.slice(-third); const a = mean(lo.map((p) => p.sets)), b = mean(hi.map((p) => p.sets));
+  const n = periods.size; if (n < NEED_BLOCKS) return { key: 'volume', title, n, ready: false, text: L(`${n} מתוך ${NEED_BLOCKS} תקופות של ארבעה שבועות. ההשוואה היא של אותו תרגיל מול עצמו, ולכן היא דורשת כשנה של תיעוד.`, `${n} of ${NEED_BLOCKS} four-week periods. Each exercise is compared with itself, so this takes about a year of logging.`) };
+  pts.sort((a, b) => a.sets - b.sets); const third = Math.floor(pts.length / 3), lo = pts.slice(0, third), hi = pts.slice(-third); const usual = mean(raw), a = usual + mean(lo.map((p) => p.sets)), b = usual + mean(hi.map((p) => p.sets));
   if (b - a < 2) return { key: 'volume', title, n, ready: false, text: L('מספר הסטים כמעט לא השתנה לאורך הזמן, ולכן אין מה להשוות.', 'The number of sets has hardly changed over time, so there is nothing to compare.') };
   const real = Math.abs(spearman(pts.map((p) => p.sets), pts.map((p) => p.rate))) >= 1.96 / Math.sqrt(n - 1); const ra = mean(lo.map((p) => p.rate)), rb = mean(hi.map((p) => p.rate));
   return { key: 'volume', title, n, ready: true, text: real ? L(`בתקופות עם כ-${round1(rb > ra ? b : a)} סטים שבועיים לשריר ההתקדמות הייתה ${signed(Math.max(ra, rb))} בחודש מול הממוצע של אותו תרגיל, ועם כ-${round1(rb > ra ? a : b)} סטים ${signed(Math.min(ra, rb))}. קשר, לא הוכחה.`, `In blocks with about ${round1(rb > ra ? b : a)} weekly sets for the muscle, progress was ${signed(Math.max(ra, rb))} a month against the exercise’s own average, and ${signed(Math.min(ra, rb))} with about ${round1(rb > ra ? a : b)}. An association, not proof.`)
@@ -73,8 +78,8 @@ export function volumeInsight(lifts: Lift[], weeks: { week: string; sets: Partia
 export function programInsight(lifts: Lift[], changes: string[]): Insight {
   const title = L('מה קרה אחרי שינוי בתוכנית', 'What happened after a program change');
   for (const at of [...changes].sort().reverse()) {
-    const d = lifts.flatMap((x) => { const a = x.pts.filter((p) => p.date < at).slice(-3), b = x.pts.filter((p) => p.date >= at); if (a.length < 3 || b.length < 3 || daysBetween(at, b.at(-1)!.date) < 21) return []; const from = mean(a.map((p) => p.y)); return from ? [((mean(b.slice(-3).map((p) => p.y)) - from) / from) * 100] : []; });
-    if (d.length < 2) continue; const up = d.filter((x) => x >= 2.5).length, down = d.filter((x) => x <= -2.5).length; const when = `${Number(at.slice(8))}.${Number(at.slice(5, 7))}`; const avg = signed(mean(d));
+    const d = lifts.flatMap((x) => { const a = x.pts.filter((p) => p.date < at && p.date >= addDays(at, -42)).slice(-3), b = x.pts.filter((p) => p.date >= at); if (a.length < 3 || b.length < 3 || daysBetween(at, b.at(-1)!.date) < 21) return []; const from = mean(a.map((p) => p.y)); return from ? [((mean(b.slice(-3).map((p) => p.y)) - from) / from) * 100] : []; });
+    if (d.length < 2) continue; const up = d.filter((x) => x >= 2.5).length, down = d.filter((x) => x <= -2.5).length; const when = `${Number(at.slice(8))}.${Number(at.slice(5, 7))}.${at.slice(0, 4)}`; const avg = signed(mean(d));
     return { key: 'program', title, n: d.length, ready: true, text: L(`מאז השינוי ב-${when}, מתוך ${d.length} תרגילים שנשארו: ${up} עלו, ${down} ירדו, ובממוצע ${avg}. שינויים אחרים באותו זמן יכלו להשפיע גם הם.`, `Since the change on ${when}, of ${d.length} exercises that stayed: ${up} rose, ${down} fell, ${avg} on average. Other changes at the same time may have played a part.`) };
   }
   return { key: 'program', title, n: 0, ready: false, text: L('צריך שינוי בתוכנית, ואחריו שלושה שבועות עם לפחות שני תרגילים שנשארו מהתוכנית הקודמת.', 'Needs a program change followed by three weeks with at least two exercises kept from before it.') };

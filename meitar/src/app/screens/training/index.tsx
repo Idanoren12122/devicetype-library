@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
 import { ArrowDown, ArrowUp, Copy, Ellipsis, Plus, Trash2 } from 'lucide-react';
-import type { LibraryExercise, Program, ProgramDay, ProgramItem } from '../../../shared/model';
+import type { Goal, LibraryExercise, Program, ProgramDay, ProgramItem } from '../../../shared/model';
 import { METHODS } from '../../../shared/content/templates';
 import { prescribe } from '../../../shared/engine/defaults';
 import { fractional, volume } from '../../../shared/engine/analytics';
@@ -10,7 +10,7 @@ import type { SetRow } from '../../../shared/engine/util';
 import { useAll, useApp, useByA, useOne } from '../../lib/app';
 import { put, remove, withoutId } from '../../lib/db';
 import { clock, fmtDate, getLang, t, tl } from '../../lib/i18n';
-import { MUSCLE, SPLIT } from '../../lib/names';
+import { GOAL, MUSCLE, SPLIT } from '../../lib/names';
 import { activateProgram, addProgram, newItem, restoreRevision, saveProgram, startWorkout, uid } from '../../lib/training';
 import { BodyMap } from '../../ui/charts';
 import { Chip, Confirm, Field, Forward, Num, NumInput, Page, Section, Seg, Sheet, Stepper, Toggle, toast } from '../../ui/kit';
@@ -90,8 +90,12 @@ function ProgramPage() {
 }
 
 function ItemSheet({ item, onSave, onRemove, onSwap, onMove, index, count }: { item: ProgramItem; onSave: (i: ProgramItem) => void; onRemove: () => void; onSwap: () => void; onMove: (d: number) => void; index: number; count: number }) {
-  const { ex, profile } = useApp(); const [v, setV] = useState(item); const [mach, setMach] = useState(false); const e = ex(item.exerciseId); const p = (c: Partial<ProgramItem>) => setV({ ...v, ...c }); const rx = e && profile ? prescribe(profile, e, e.id) : null; const auto = e?.compound ? rx?.restCompound : rx?.restIsolation; const machine = useOne('machine', v.machineId ?? undefined);
+  const { ex, profile, setProfile } = useApp(); const [v, setV] = useState(item); const [mach, setMach] = useState(false); const e = ex(item.exerciseId); const p = (c: Partial<ProgramItem>) => setV({ ...v, ...c }); const rx = e && profile ? prescribe(profile, e, e.id) : null; const auto = e?.compound ? rx?.restCompound : rx?.restIsolation; const machine = useOne('machine', v.machineId ?? undefined);
+  // With several goals the right range is not obvious, so ask once per exercise. The answer is kept and can be changed on its page.
+  const [ask] = useState(() => !!e && !!profile && profile.goals.length > 1 && !profile.exerciseGoals[e.id] && !profile.muscleGoals[e.primary[0]!]?.length);
+  const choose = (g: Goal) => { if (!e || !profile) return; const next = { ...profile, exerciseGoals: { ...profile.exerciseGoals, [e.id]: g } }; const r = prescribe(next, e, e.id); void setProfile({ exerciseGoals: next.exerciseGoals }); p({ repMin: r.repMin, repMax: r.repMax, rir: r.rir }); };
   return <Sheet open onClose={() => onSave(v)} title={e ? tl(e.name) : '?'} action={<Link className="link" to={`/exercise/${item.exerciseId}`}>{t('מידע', 'Info')}</Link>}>
+    {ask && e && profile && <div className="stack-s"><span className="b">{t('מה חשוב לך יותר בתרגיל הזה?', 'What matters more to you here?')}</span><div className="chips">{profile.goals.map((g) => <Chip key={g} on={profile.exerciseGoals[e.id] === g} onClick={() => choose(g)}>{tl(GOAL[g])}</Chip>)}</div><span className="cap">{t('הבחירה נשמרת ומתאימה את טווח החזרות. אפשר גם לדלג.', 'The choice is remembered and sets the rep range. You can also skip it.')}</span></div>}
     <div className="stack-s"><span className="b">{t('סטי עבודה', 'Work sets')}</span><Stepper label={t('סטי עבודה', 'Work sets')} value={v.sets} step={1} min={1} max={10} onChange={(x) => x && p({ sets: x })} /></div><div className="row"><Field label={t('חזרות, מינימום', 'Reps, min')}><NumInput value={v.repMin} min={1} max={100} onChange={(x) => x && p({ repMin: x, repMax: Math.max(x, v.repMax) })} /></Field><Field label={t('מקסימום', 'Max')}><NumInput value={v.repMax} min={1} max={100} onChange={(x) => x && p({ repMax: x, repMin: Math.min(x, v.repMin) })} /></Field></div>
     <div className="stack-s"><span className="b">{t('קרבה לכשל', 'Effort')}</span><Seg label={t('קרבה לכשל', 'Effort')} value={v.rir} onChange={(x) => p({ rir: x })} options={[[0, t('עד כשל', 'Failure')], [1, '1'], [2, '2'], [3, '3'], [4, '4']]} /><span className="cap">{t('כמה חזרות נשארות ברזרבה בסוף הסט', 'Reps left in reserve at the end of the set')}</span></div>
     <div className="list"><Toggle label={t('מנוחה חכמה', 'Smart rest')} hint={auto ? t(`בערך ${clock(auto)}, משתנה לפי המאמץ וההיסטוריה`, `About ${clock(auto)}, adjusts to effort and history`) : undefined} on={v.restSec === null} onChange={(on) => p({ restSec: on ? null : (auto ?? 120) })} /><Toggle label={t('חימום חכם', 'Smart warm-up')} hint={t('סדרה עולה לפי משקל העבודה ומה שכבר התחמם', 'Ramps by work weight and what is already warm')} on={v.warmup === null} onChange={(on) => p({ warmup: on ? null : [{ pct: 0.5, reps: 8 }, { pct: 0.75, reps: 3 }] })} /><button onClick={() => setMach(true)}><span className="grow">{t('מכונה', 'Machine')}</span><span className="sub">{machine?.name ?? t('כללי', 'General')}</span><Forward /></button></div>

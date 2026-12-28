@@ -150,6 +150,7 @@ describe('section 13: food', () => {
     const [a] = await Promise.all([approveDraft('S'), approveDraft('S')]); await approveDraft('S'); expect(await all('meal')).toHaveLength(1); expect((await all('meal'))[0]!.items).toHaveLength(2); const op = a.op ?? (await lastOp())!.id; expect(await toggleOp(op, true)).toBe('ok'); expect(await all('meal')).toHaveLength(0); expect((await get('scan', 'S'))!.status).toBe('needs_review');
   });
   it('asks which one when two items fit, and what was eaten when there is no draft', async () => { expect((await say('אכלתי חצי אורז')).text).toMatch(/אין ארוחה פתוחה/); await createDraft('S', [food('אורז לבן', 200, 130), food('אורז מלא', 100, 120)], 'x'); await say('אכלתי חצי אורז'); expect((await get('scan', 'S'))!.items.every((i) => i.fraction === 1)).toBe(true); await pick(/מלא/); expect((await get('scan', 'S'))!.items.map((i) => i.fraction)).toEqual([1, 0.5]); });
+  it.each(['אכלתי חצי אבוקדו', 'אכלתי כוס וחצי אורז מבושל', 'אכלתי 2 ביצים וחצי אבוקדו'])('half of something is a meal when no plate is waiting: %s', async (x) => { const r = await say(x); expect(r.chips.some((c) => c.kind === 'scan')).toBe(true); });
   it('typed food becomes a draft with table values', async () => { const r = await say('אכלתי 200 גרם חזה עוף'); const c = r.chips.find((x) => x.kind === 'scan')!; const s = (await get('scan', c.ref))!; expect(s.items[0]).toMatchObject({ source: 'moh', grams: 200, amountSource: 'user' }); expect(await all('meal')).toHaveLength(0); });
 });
 

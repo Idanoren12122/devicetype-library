@@ -28,6 +28,8 @@ describe('more ways to say it', () => {
   it.each<[string, object]>([
     ['115 קילו ל־5', { weight: 115, reps: [5] }], ['מאה וחמש עשרה ל חמש', { weight: 115, reps: [5] }], ['שש חזרות', { reps: [6] }], ['100 ל 5–6', { weight: 100, sets: [{ reps: 5, repsMax: 6, partials: 0 }] }], ['100 ל 5.5', { weight: 100, sets: [{ reps: 5, repsMax: null, partials: 1 }] }],
   ])('%s', (s, o) => expect(p(s)).toMatchObject({ type: 'log', ...o }));
+  it.each(['82 על 8, עוברים לתרגיל הבא', '82 על 8 ועובר לתרגיל הבא', '82 על 8, עוברים הלאה'])('a set said together with moving on is still a set: %s', (s) => expect(p(s)).toMatchObject({ type: 'log', weight: 82, reps: [8] }));
+  it.each(['הערה לאימון הבא להוריד משקל', 'תעלה את המשקל לאימון הבא', 'תוסיף סט לאימון הבא'])('a remark about the next workout does not move on: %s', (s) => expect(p(s)?.type).not.toBe('next'));
   it.each(['מה האימון הבא?', 'מה התרגיל הבא?', 'next workout'])('next: %s', (s) => expect(p(s)).toEqual({ type: 'next' }));
   it.each<[string, object]>([
     ['יש לי רק יומיים השבוע', { type: 'week', days: 2 }], ['למה אני תקוע ביד קדמית?', { type: 'why_stuck', muscles: ['biceps'] }], ['כמה לאכול במסה לעומת ניטרלי?', { type: 'compare_goals' }], ['למה אתה ממליץ על טווח החזרות הזה?', { type: 'why_reps' }],

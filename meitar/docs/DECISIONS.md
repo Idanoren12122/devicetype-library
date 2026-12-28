@@ -32,6 +32,8 @@ The rules engine and data model are plain TypeScript with no browser dependency,
 
 **11. Own charts.** See the comparison in `RESEARCH.md` section 7. Gaps, estimated points, right-to-left dates and text summaries mattered more than a wide choice of chart types.
 
+**Not asked at the start:** meal times and usual sleep. The app takes them from what is logged, and no rule needs a stated value; asking would only lengthen onboarding.
+
 **12. Personal history enters through a private file.** Only a signed-in admin can import it, after a preview, and repeating it adds nothing. It is never part of the code or of what friends receive.
 
 **13. No token-saving hooks in the project.** `rtk` and `context-mode` were read, not run (`RESEARCH.md` section 8). Their useful habits are in `CLAUDE.md`.

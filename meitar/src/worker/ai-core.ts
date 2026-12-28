@@ -155,8 +155,13 @@ export async function reserve(c: Ctx, model: string, inputTokens: number, maxOut
     await correct(0);
     throw new ApiError(503, 'ai_user_budget', 'Your share of this month’s AI budget is used up. Everything else keeps working.');
   }
+  const began = Date.now();
   return {
-    settle: (usage, used = model) => correct(costOf(used, usage)),
+    settle: (usage, used = model) => {
+      // Response time and size only: no person, no content.
+      console.log(JSON.stringify({ event: 'ai_call', model: used, ms: Date.now() - began, output: usage.output_tokens ?? 0 }));
+      return correct(costOf(used, usage));
+    },
     assume: () => correct(costOf(model, { input_tokens: inputTokens, output_tokens: Math.min(CUT_OFF_OUTPUT, maxOutput) })),
     cancel: () => correct(0),
   };
