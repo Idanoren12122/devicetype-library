@@ -140,10 +140,17 @@ export const ATWATER = { protein: 4, carbs: 4, fat: 9 } as const;
 /** Whole grams cannot hit every number: carbs absorb the remainder, so the gap is at most 2 kcal. */
 export const MACRO_TOLERANCE = 2;
 export const macroEnergy = (m: Pick<Macros, 'protein' | 'carbs' | 'fat'>) => m.protein * 4 + m.carbs * 4 + m.fat * 9;
-export const proteinPerKg = (p: Pick<Profile, 'goals' | 'bodyGoal'>) => {
-  const g = p.goals[0]; if (p.bodyGoal === 'lose' || g === 'recomposition') return 2.0;
-  return g === 'hypertrophy' || g === 'strength' ? 1.8 : g === 'performance' || g === 'endurance' ? 1.6 : 1.4;
-};
+type ProteinProfile = Pick<Profile, 'goals' | 'bodyGoal'> & Partial<Pick<Profile, 'movement'>>;
+// Practical planning bands, not biological thresholds or confidence intervals.
+export function proteinPlan(p: ProteinProfile) {
+  const has = (g: Profile['goals'][number]) => p.goals.includes(g);
+  const lifting = has('strength') || has('hypertrophy') || has('recomposition') || (p.movement?.trainingPerWeek ?? 0) > 0;
+  if (lifting && (p.bodyGoal === 'lose' || has('recomposition'))) return { low: 1.6, aim: 2, high: 2 };
+  if (lifting) return { low: 1.6, aim: 1.8, high: 2 };
+  if (has('performance') || has('endurance') || p.bodyGoal === 'lose') return { low: 1.4, aim: 1.6, high: 1.8 };
+  return { low: 1.2, aim: 1.4, high: 1.6 };
+}
+export const proteinPerKg = (p: ProteinProfile) => proteinPlan(p).aim;
 /** Above BMI 27.5 protein and fat follow the weight at BMI 27.5, so they do not grow with body fat. */
 export const referenceKg = (kg: number, cm: number) => Math.min(kg, 27.5 * (cm / 100) ** 2);
 export interface Conflict { code: 'low_carbs' | 'protein_reduced' | 'low_weight' | 'no_strength_training' | 'gain_high_bmi' | 'floor' | 'energy_mismatch' | 'below_resting' | 'low_fat' | 'big_change'; level: 'info' | 'warn' | 'block'; text: L10n }
@@ -182,7 +189,7 @@ export function compareAt({ profile: p, weight, today, calibration = 0, fatPct =
   const options = ENERGY_GOALS.map((goal): GoalOption => {
     const change = goalChange(goal, { total: x.total, resting: x.resting, kg: weight.kg, bmi: e.bmi!, age: e.age!, sex: p.sex, experience: p.experience, strength, fatPct });
     const kcal = goal === 'lose' ? Math.max(to(x.total + change, 10), Math.min(maintain, Math.ceil(Math.max(x.resting, LIMITS.minKcal) / 10) * 10)) : to(x.total + change, 10);
-    const { macros, conflicts } = splitMacros(kcal, referenceKg(weight.kg, cm), proteinPerKg({ goals: p.goals, bodyGoal: goal })); const real = kcal - maintain; const pct = Math.round((Math.abs(real) / maintain) * 1000) / 10;
+    const { macros, conflicts } = splitMacros(kcal, referenceKg(weight.kg, cm), proteinPerKg({ goals: p.goals, movement: p.movement, bodyGoal: goal })); const real = kcal - maintain; const pct = Math.round((Math.abs(real) / maintain) * 1000) / 10;
     let available = true;
     if (goal === 'lose' && !e.deficit) { available = false; conflicts.unshift({ code: 'low_weight', level: 'block', text: L('המשקל נמוך יחסית לגובה, ולכן ירידה לא מוצעת. שמירה או עלייה הדרגתית יתאימו יותר.', 'Weight is low for height, so losing is not offered. Maintaining or a gradual gain fits better.') }); }
     else if (goal === 'lose' && real > -50) { available = false; conflicts.unshift({ code: 'floor', level: 'block', text: L('אין מקום להפחתה בטוחה מעל רמת המנוחה. שמירה על המשקל מתאימה יותר.', 'There is no safe room to cut above resting energy. Maintaining fits better.') }); }
@@ -338,7 +345,7 @@ export function calibrate({ profile: p, current, body, meals, marks, today, chec
   const yes = CHECKS.find((c) => checks[c.key]); if (yes) return { status: 'hold', expenditure: e, until: review, text: yes.after };
   const step = to(clamp(wanted, -C.stepShare * current.macros.kcal, C.stepShare * current.macros.kcal), 10); const floor = goal === 'gain' ? 0 : Math.ceil(Math.max(x.resting, LIMITS.minKcal) / 10) * 10; const kcal = Math.max(current.macros.kcal + step, floor);
   const real = kcal - current.macros.kcal; if (Math.sign(real) !== -off) return { status: 'hold', expenditure: e, until: review, text: L('היעד כבר קרוב לרמת המנוחה ולא יורד עוד. אפשר לעבור לשמירה או להתייעץ עם דיאטן.', 'The target is already close to resting energy and will not go lower. Switch to maintaining, or talk to a dietitian.') };
-  const o = now.options.find((q) => q.goal === goal)!; const { macros } = splitMacros(kcal, referenceKg(weight.kg, p.heightCm!), proteinPerKg({ goals: p.goals, bodyGoal: goal })); const width = (x.range.high - x.range.low) / 2; const calibration = Math.round(clamp(kcal - o.change - formula, -0.2 * formula, 0.2 * formula));
+  const o = now.options.find((q) => q.goal === goal)!; const { macros } = splitMacros(kcal, referenceKg(weight.kg, p.heightCm!), proteinPerKg({ goals: p.goals, movement: p.movement, bodyGoal: goal })); const width = (x.range.high - x.range.low) / 2; const calibration = Math.round(clamp(kcal - o.change - formula, -0.2 * formula, 0.2 * formula));
   const reason = L(`${pace.he} לפי ${e.weighIns} שקילות ו־${e.loggedDays} ימים שלמים, ולכן מוצע שינוי קטן של ${Math.abs(real)} קק״ל.`, `${pace.en} across ${e.weighIns} weigh-ins and ${e.loggedDays} complete days, so a small change of ${Math.abs(real)} kcal is suggested.`);
   const target: NutritionTarget = { ...o.target, macros, reason, range: around(kcal, width, x.resting), inputs: { ...o.target.inputs, calibration, expenditure: to(formula + calibration, 10), observed: e.kcal, observedDays: e.loggedDays, observedWeighIns: e.weighIns, previousKcal: current.macros.kcal } };
   return { status: 'propose', expenditure: e, text: reason, proposal: { target, expenditure: e, reason, previous: current } };
