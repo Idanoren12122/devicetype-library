@@ -50,3 +50,19 @@ for (const lang of ['he', 'en'] as const) test(`fits a 320 px screen in ${lang}`
   await p.setViewportSize({ width: 320, height: 640 }); await seed(p, { prefs: { lang }, rows: [target(iso(3)), meal('a', iso(), 'lunch', [mealItem('שם ארוך מאוד של מזון שלא נגמר בשורה אחת', 1234, HALF)]), { type: 'water', id: 'w', data: { date: iso(), ml: 2750, at: 1 } }] });
   for (const u of ['/nutrition', '/nutrition/add?slot=lunch', '/nutrition/scan?mode=barcode', '/nutrition/scan', '/nutrition/recipes', '/nutrition/foods']) { await p.goto(u); await p.waitForTimeout(250); expect(await overflow(p), u).toEqual([]); expect(await p.evaluate(() => document.documentElement.scrollWidth), u).toBeLessThanOrEqual(320); }
 });
+const own = (o: object = {}) => ({ type: 'food', id: 'f1', data: { name: 'גרנולה', brand: '', barcode: null, per100: HALF, basis: 'g', density: null, preparation: null, servings: [{ name: 'כף', g: 12 }, { name: 'קערה', g: 60 }], source: 'user', sourceId: null, sourceVersion: null, favorite: false, estimated: true, usedAt: null, ...o } });
+test('renaming a food keeps all its units and its estimate mark; new values clear the mark', async ({ page: p }) => {
+  await seed(p, { rows: [own()], path: '/nutrition/foods' }); const d = p.getByRole('dialog'); const edit = () => p.getByRole('button', { name: /^גרנולה/ }).click(); const food = async () => (await rows(p, 'food'))[0]!.data;
+  await edit(); await d.getByLabel('שם', { exact: true }).fill('גרנולה ביתית'); await d.getByRole('button', { name: 'שמירה' }).click(); await expect.poll(async () => (await food()).name).toBe('גרנולה ביתית'); expect(await food()).toMatchObject({ estimated: true, servings: [{ name: 'כף', g: 12 }, { name: 'קערה', g: 60 }] });
+  await p.waitForTimeout(450); await edit(); await d.getByLabel('חלבון (ג׳)').fill('12'); await d.getByRole('button', { name: 'שמירה' }).click(); await expect.poll(food).toMatchObject({ estimated: false, per100: { protein: 12 }, servings: [{ name: 'כף' }, { name: 'קערה' }] });
+});
+test('two quick taps save one food and one energy entry', async ({ page: p }) => {
+  await seed(p, { path: '/nutrition/foods' }); const d = p.getByRole('dialog'); await p.getByRole('button', { name: 'מזון חדש' }).last().click(); await d.getByLabel('שם', { exact: true }).fill('בדיקה'); await d.getByLabel('אנרגיה').first().fill('100'); await d.getByLabel('חלבון (ג׳)').fill('5'); await d.getByLabel('פחמימות (ג׳)').fill('10'); await d.getByLabel('שומן (ג׳)').fill('4');
+  await d.getByRole('button', { name: 'שמירה' }).evaluate((b: HTMLElement) => { b.click(); b.click(); }); await p.waitForTimeout(500); expect(await rows(p, 'food')).toHaveLength(1);
+  await p.goto('/nutrition/add?slot=snack'); await p.getByRole('button', { name: 'ערכים' }).click(); await p.getByLabel('קלוריות').fill('300'); await d.getByRole('button', { name: 'הוספה ליומן' }).evaluate((b: HTMLElement) => { b.click(); b.click(); }); await p.waitForTimeout(500); expect((await rows(p, 'meal')).flatMap((m) => m.data.items)).toHaveLength(1);
+});
+test('recipe notes survive leaving right after the last letter', async ({ page: p }) => {
+  await seed(p, { rows: [{ type: 'recipe', id: 'r1', data: { name: 'מרק', kind: 'recipe', portions: 1, yieldG: null, items: [mealItem('אורז', 100, RICE)], instructions: '', favorite: false } }], path: '/nutrition/recipes' }); await p.getByRole('link', { name: /מרק/ }).click();
+  await p.getByLabel('הערות והכנה').evaluate((e: HTMLTextAreaElement) => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(e, 'להוסיף מלח'); e.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => history.back(), 40); });
+  await expect(p.getByLabel('הערות והכנה')).toHaveCount(0); await expect.poll(async () => (await rows(p, 'recipe'))[0]!.data.instructions).toBe('להוסיף מלח');
+});

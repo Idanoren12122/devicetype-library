@@ -21,10 +21,12 @@ export function makeItem(f: FoodRef, a: Amount): MealItem {
   return { name: f.name, foodId: f.id, grams: r4(a.amount), macros: portion(f.per100, a.amount, fraction), source: f.source, estimated: f.estimated || a.from === 'visual' || a.from === 'unknown', unit: f.basis, per100: f.per100,
     sourceId: f.sourceId, sourceVersion: f.sourceVersion, amountSource: a.from, range: a.range ?? null, fraction, preparation: f.preparation ?? '' };
 }
+/** Is the food itself an estimate, apart from how its amount was judged? An amount judged by eye marks a table food too, and that mark goes once the amount is known. */
+export const foodEstimated = (i: Pick<MealItem, 'estimated' | 'source' | 'amountSource'>) => i.estimated && (i.source === 'ai' || i.source === 'quick' || (i.amountSource !== 'visual' && i.amountSource !== 'unknown'));
 /** Changes the amount of a logged item from its own snapshot, so it works offline and long after the food itself was edited. */
 export function editAmount(i: MealItem, c: { amount?: number; fraction?: number; factor?: number }): MealItem {
   const fraction = c.fraction ?? i.fraction; const changed = c.amount !== undefined && c.amount !== i.grams;
-  const from = changed ? { amountSource: 'user' as const, range: null, estimated: i.estimated && (i.source === 'ai' || i.source === 'quick') } : {};
+  const from = changed ? { amountSource: 'user' as const, range: null, estimated: foodEstimated(i) } : {};
   if (c.factor !== undefined) return { ...i, macros: scale(i.macros, c.factor), grams: i.grams === null ? null : r4(i.grams * c.factor), range: null };
   const grams = c.amount ?? i.grams;
   if (i.per100 && grams !== null) return { ...i, ...from, grams, fraction, macros: portion(i.per100, grams, fraction) };

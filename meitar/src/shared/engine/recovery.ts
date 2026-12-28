@@ -1,5 +1,5 @@
 import type { L10n, Muscle, Recovery, Sleep } from '../model';
-import { type Exposure, L, addDays, mean, median, round1, spearman, weekStart } from './util';
+import { type Exposure, L, addDays, mean, median, round1, spearman, toDate, weekStart } from './util';
 import { best } from './analytics';
 
 /* ----------------------------------------------------------------- clocks */
@@ -86,10 +86,10 @@ export function readiness(sleep: Sleep | null, rec: Recovery | null, dayMuscles:
 
 /** Sets logged with notable pain lately. Used to say "stop and get it checked", never to name a cause. */
 export function painSignals(sets: { exerciseId: string; pain: number | null; painNote: string; at: number }[], now: number, days = 14): { exerciseId: string; max: number; times: number; note: string }[] {
-  const by = new Map<string, { exerciseId: string; max: number; days: Set<number>; note: string; at: number }>();
+  const by = new Map<string, { exerciseId: string; max: number; days: Set<string>; note: string; at: number }>();
   for (const s of sets) {
-    if ((s.pain ?? 0) < 4 || s.at < now - days * 86_400_000 || s.at > now) continue; const day = Math.floor(s.at / 86_400_000);
-    const o = by.get(s.exerciseId) ?? { exerciseId: s.exerciseId, max: 0, days: new Set<number>(), note: '', at: 0 }; o.max = Math.max(o.max, s.pain!); o.days.add(day); if (s.painNote && s.at >= o.at) { o.note = s.painNote; o.at = s.at; } by.set(s.exerciseId, o);
+    if ((s.pain ?? 0) < 4 || s.at < now - days * 86_400_000 || s.at > now) continue; const day = toDate(s.at);
+    const o = by.get(s.exerciseId) ?? { exerciseId: s.exerciseId, max: 0, days: new Set<string>(), note: '', at: 0 }; o.max = Math.max(o.max, s.pain!); o.days.add(day); if (s.painNote && s.at >= o.at) { o.note = s.painNote; o.at = s.at; } by.set(s.exerciseId, o);
   }
   return [...by.values()].map((o) => ({ exerciseId: o.exerciseId, max: o.max, times: o.days.size, note: o.note })).sort((a, b) => b.max - a.max || b.times - a.times);
 }

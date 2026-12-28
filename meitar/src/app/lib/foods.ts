@@ -1,7 +1,7 @@
 import type { Food, Macros, Meal, MealItem, Micro, WithId } from '../../shared/model';
 import { asset } from './host';
 import { addDays } from '../../shared/engine/util';
-import { type Amount, type FoodRef, makeItem } from '../../shared/food/calc';
+import { type Amount, type FoodRef, foodEstimated, makeItem } from '../../shared/food/calc';
 import type { Indexed } from '../../shared/food/match';
 import { STAPLES } from '../../shared/food/staples';
 import { doc, normFood, prepOf, rank } from '../../shared/food/text';
@@ -55,7 +55,12 @@ export function searchLocal(q: string, own: Indexed[], t: Table | null, limit = 
   const seen = new Set<string>(); const n = normFood(q); const typed = SPECIAL.test(n);
   return rank(q, [...own, ...(t?.index ?? [])], (x) => (typed && x.doc.boost === -3 ? { ...x.doc, boost: 0 } : x.doc), limit).flatMap(({ item }) => (seen.has(item.ref.id) ? [] : (seen.add(item.ref.id), [item.ref])));
 }
-export async function searchOnline(q: string, signal?: AbortSignal) { const r = await api<{ foods: (Food & { id: string })[]; sources: string[] }>(`/foods/search?q=${encodeURIComponent(q)}&lang=${getLang()}`, { signal }); return { foods: r.foods.map((f) => refOf(withDefaults(f))), sources: r.sources }; }
+export async function searchOnline(q: string, signal?: AbortSignal, wait = 20_000) {
+  // A stalled connection must end by itself, or the screen would say "searching" for good.
+  const c = new AbortController(); const stop = () => c.abort(); if (signal?.aborted) stop(); signal?.addEventListener('abort', stop, { once: true }); const clock = setTimeout(stop, wait); let r: { foods: (Food & { id: string })[]; sources: string[] };
+  try { r = await api(`/foods/search?q=${encodeURIComponent(q)}&lang=${getLang()}`, { signal: c.signal }); } finally { clearTimeout(clock); signal?.removeEventListener('abort', stop); }
+  return { foods: r.foods.map((f) => refOf(withDefaults(f))), sources: r.sources };
+}
 /** Older cached answers may lack the newer optional fields. */
 const withDefaults = (f: Food & { id: string }): WithId<Food> => ({ ...f, basis: f.basis ?? 'g', density: f.density ?? null, preparation: f.preparation ?? null, sourceVersion: f.sourceVersion ?? null });
 
@@ -73,16 +78,23 @@ export async function saveFood(f: FoodRef, change: Partial<Food> = {}) {
 }
 export const setFavorite = async (f: FoodRef, favorite: boolean) => saveFood(await complete(f), { favorite });
 
+/**
+ * One key per food. A photo reading numbers its foods from the start each time (`ai-i1`), so there the name decides:
+ * otherwise two different dishes from two photos would be one food.
+ */
+export const itemKey = (i: Pick<MealItem, 'foodId' | 'name' | 'source'>) => (i.source === 'ai' || !i.foodId ? `${i.source === 'ai' ? 'ai' : 'item'}-${normFood(i.name)}`.slice(0, 120) : i.foodId);
+/** What was actually eaten, as an amount of its own: half of 200 g is offered again as 100 g. */
+const eaten = (i: MealItem): MealItem => (i.fraction === 1 || i.grams === null ? i : { ...i, grams: Math.round(i.grams * i.fraction * 1e4) / 1e4, fraction: 1, range: i.range && { low: i.range.low * i.fraction, high: i.range.high * i.fraction } });
 export interface Recent { key: string; item: MealItem; count: number; at: number }
 /** What was eaten lately, most relevant to this meal of the day first. */
 export function recentItems(meals: Meal[], slot: Meal['slot'], limit = 24): Recent[] {
   const m = new Map<string, Recent & { here: number }>();
-  for (const x of [...meals].sort((a, b) => b.at - a.at)) for (const item of x.items) { if (item.source === 'quick') continue; const key = item.foodId ?? normFood(item.name); const o = m.get(key); if (o) { o.count++; if (x.slot === slot) o.here++; } else m.set(key, { key, item, count: 1, here: x.slot === slot ? 1 : 0, at: x.at }); }
+  for (const x of [...meals].sort((a, b) => b.at - a.at)) for (const item of x.items.map(eaten)) { if (item.source === 'quick' || item.grams === 0 || item.fraction === 0) continue; const key = itemKey(item); const o = m.get(key); if (o) { o.count++; if (x.slot === slot) o.here++; } else m.set(key, { key, item, count: 1, here: x.slot === slot ? 1 : 0, at: x.at }); }
   const newest = Math.max(0, ...[...m.values()].map((r) => r.at)); const weight = (r: Recent & { here: number }) => r.count + r.here * 2 - (newest - r.at) / (7 * 864e5);
   return [...m.values()].sort((a, b) => weight(b) - weight(a)).slice(0, limit);
 }
 export const recentMeals = (today: string, days = 45) => range('meal', addDays(today, -days), today);
 /** A logged item back as a food, from the values it was logged with. */
-export const refFromItem = (i: MealItem): FoodRef | null => (i.per100 ? { id: i.foodId ?? `item-${normFood(i.name)}`, name: i.name, per100: i.per100, basis: i.unit, density: null, preparation: i.preparation === 'raw' || i.preparation === 'cooked' ? i.preparation : null, servings: [], source: i.source, sourceId: i.sourceId, sourceVersion: i.sourceVersion, estimated: i.estimated && i.amountSource !== 'visual' } : null);
+export const refFromItem = (i: MealItem): FoodRef | null => (i.per100 ? { id: itemKey(i), name: i.name, per100: i.per100, basis: i.unit, density: null, preparation: i.preparation === 'raw' || i.preparation === 'cooked' ? i.preparation : null, servings: [], source: i.source, sourceId: i.sourceId, sourceVersion: i.sourceVersion, estimated: foodEstimated(i) } : null);
 
 export const itemOf = async (f: FoodRef, a: Amount) => makeItem(await complete(f), a);

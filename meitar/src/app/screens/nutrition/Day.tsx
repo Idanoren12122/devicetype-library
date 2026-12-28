@@ -54,7 +54,7 @@ export default function Day() {
 
     {(d.scans.length > 0 || d.drafts.length > 0) && <div className="list">
       {d.scans.map((s) => <Link key={s.id} to={`/nutrition/scan/${s.id}`}><Camera size={20} className="acc" aria-hidden /><span className="grow"><span className="b">{t('סריקה ממתינה לאישור', 'A scan is waiting for review')}</span><span className="cap" style={{ display: 'block' }}>{t('עוד לא נכנסה ליומן', 'Not in the diary yet')}</span></span><Forward /></Link>)}
-      {d.drafts.map((x) => <Link key={x.id} to={`/nutrition/scan?draft=${x.id}`}><Camera size={20} className="acc" aria-hidden /><span className="grow"><span className="b">{t('תמונה שמורה במכשיר', 'Photo kept on this device')}</span><span className="cap" style={{ display: 'block' }}>{fmtDate(x.date)} · {t('מחכה לניתוח', 'waiting to be analysed')}</span></span><Forward /></Link>)}
+      {d.drafts.map((x) => <Link key={x.id} to={`/nutrition/scan?draft=${x.id}&d=${x.date}&slot=${x.slot}${x.label ? '&mode=label' : ''}`}><Camera size={20} className="acc" aria-hidden /><span className="grow"><span className="b">{t('תמונה שמורה במכשיר', 'Photo kept on this device')}</span><span className="cap" style={{ display: 'block' }}>{fmtDate(x.date)} · {t('מחכה לניתוח', 'waiting to be analysed')}</span></span><Forward /></Link>)}
     </div>}
 
     </div><div className="col"><Section title={t('ארוחות', 'Meals')} action={!items.length && d.before > 0 ? <button className="link" onClick={() => void once(async () => { const ids = await copyDay(addDays(date, -1), date); toast(t('הארוחות מהיום הקודם הועתקו', 'Meals copied from the previous day'), () => removeMeals(ids)); })}><Copy size={16} />{t('כמו ביום הקודם', 'Same as the day before')}</button> : undefined}>

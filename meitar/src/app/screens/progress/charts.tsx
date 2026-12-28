@@ -14,6 +14,11 @@ function useWidth() {
   useLayoutEffect(() => { const el = ref.current; if (!el) return; setW(el.clientWidth); const o = new ResizeObserver(() => setW(el.clientWidth)); o.observe(el); return () => o.disconnect(); }, []);
   return [ref, w] as const;
 }
+/** A step holds until the next one, so the last step before the window is carried to its start. */
+export function carry(pts: Pt[], from: string, to: string): Pt[] {
+  const inside = pts.filter((p) => p.date >= from && p.date <= to); const before = pts.filter((p) => p.date < from).at(-1);
+  return before && inside[0]?.date !== from ? [{ ...before, date: from }, ...inside] : inside;
+}
 function scaleOf(lo: number, hi: number, zero?: boolean) {
   if (zero) lo = 0; else { const pad = (hi - lo) * 0.12 || Math.max(1, Math.abs(hi) * 0.03); lo -= pad; hi += pad; }
   const raw = (hi - lo) / 3 || 1; const p = 10 ** Math.floor(Math.log10(raw)); const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw - 1e-9)!;
@@ -34,8 +39,8 @@ function Frame({ readout, legend, table, children }: { readout: ReactNode; legen
 export function TimeChart({ series, from, to, unit, band, domain, marks = [], maxGap, zero, dec = 1, summary, fmt, hollowName = t('משוער', 'estimated') }: { hollowName?: string; series: Series[]; from: string; to: string; unit: string; band?: [number, number]; /** Fixed ends for a scale such as 1–5. */ domain?: [number, number]; marks?: MarkLine[]; maxGap: number; zero?: boolean; dec?: number; summary: string; fmt?: (y: number) => string }) {
   const [ref, W] = useWidth(); const [hover, setHover] = useState<number | null>(null); const say = fmt ?? ((y: number) => `${num(y, dec)}${unit ? ` ${unit}` : ''}`);
   const g = useMemo(() => {
-    const vis = series.map((s) => ({ ...s, hue: s.hue ?? (series.indexOf(s) + 1) as 1 | 2 | 3, pts: s.pts.filter((p) => p.date >= from && p.date <= to) })); const real = vis.flatMap((s) => (s.style === 'step' ? [] : s.pts.filter((p) => p.y !== null))); if (!real.length) return null;
-    const dates = [...new Set(real.map((p) => p.date))].sort(); const x0 = dates[0]! > from ? dates[0]! : from; const shown = vis.flatMap((s) => s.pts.filter((p) => p.y !== null && p.date >= x0).map((p) => p.y!));
+    const real = series.flatMap((s) => (s.style === 'step' ? [] : s.pts.filter((p) => p.y !== null && p.date >= from && p.date <= to))); if (!real.length) return null;
+    const dates = [...new Set(real.map((p) => p.date))].sort(); const x0 = dates[0]! > from ? dates[0]! : from; const vis = series.map((s, i) => ({ ...s, hue: s.hue ?? (i + 1) as 1 | 2 | 3, pts: s.style === 'step' ? carry(s.pts, x0, to) : s.pts.filter((p) => p.date >= from && p.date <= to) })); const shown = vis.flatMap((s) => s.pts.filter((p) => p.y !== null && p.date >= x0).map((p) => p.y!));
     const span = Math.max(1, daysBetween(x0, to)); const tk = domain ? Array.from({ length: domain[1] - domain[0] + 1 }, (_, i) => domain[0] + i) : scaleOf(Math.min(...shown, ...(band ?? [])), Math.max(...shown, ...(band ?? [])), zero); const L = Math.max(...tk.map((v) => num(v, 1).length)) * 7 + 12;
     const x = (d: string) => L + (daysBetween(x0, d) / span) * (W - L - R - 6) + 3; const y = (v: number) => H - B - ((v - tk[0]!) / (tk.at(-1)! - tk[0]! || 1)) * (H - T - B);
     const lines = vis.map((s) => {

@@ -36,7 +36,7 @@ export async function save(d: Draft, parts: Part[], seen: WeightNow | null, setP
   if (has('birth')) p.birthDate = d.birthDate; if (has('sex') && d.sex) p.sex = d.sex; if (has('height')) p.heightCm = d.heightCm; if (has('job') && d.job) p.activity = d.job; if (has('care') && d.care) p.care = d.care;
   p.movement = { steps: has('steps') ? d.steps : m.steps, trainingPerWeek: has('training') ? d.per : m.trainingPerWeek, trainingMinutes: has('training') ? (d.per ? d.minutes : 0) : m.trainingMinutes, otherMinutesPerWeek: has('other') ? d.other : m.otherMinutesPerWeek };
   await setProfile(p);
-  if (has('weight') && d.kg && (seen?.kg !== d.kg || seen.date !== d.date)) await logWeight(d.kg, d.date, body);
+  if (has('weight') && d.kg && (!seen || Math.abs(seen.kg - d.kg) >= 0.05 || seen.date !== d.date)) await logWeight(d.kg, d.date, body);
 }
 export async function logWeight(kg: number, date: string, body: WithId<BodyMeasure>[]) {
   const same = body.find((b) => b.date === date); const row: Write = same ? { type: 'body', id: same.id, data: { ...(withoutId(same) as BodyMeasure), weightKg: kg } } : { type: 'body', id: uid(), data: { date, weightKg: kg, fatPct: null, fatMethod: null, girths: {} } };

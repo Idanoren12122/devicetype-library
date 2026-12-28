@@ -2,7 +2,7 @@
 
 const FINAL: Record<string, string> = { ך: 'כ', ם: 'מ', ן: 'נ', ף: 'פ', ץ: 'צ' };
 /** One spelling for every way of typing a word: no vowel points, no geresh, no final letters, no doubled yod or vav. */
-export const normFood = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\u0591-\u05c7]/g, '').replace(/["'`´׳״’‘”“]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c]!)
+export const normFood = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\u05be\u05c0\u05c3]/g, ' ').replace(/[\u0591-\u05c7]/g, '').replace(/["'`´׳״’‘”“]/g, '').replace(/[ךםןףץ]/g, (c) => FINAL[c]!)
   .replace(/(\d),(?=\d)/g, '$1.').replace(/[^\p{L}\p{N}.%]+/gu, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ').replace(/יי+/g, 'י').replace(/וו+/g, 'ו').replace(/\s+/g, ' ').trim();
 
 const HE = /[\u05d0-\u05ea]/;
@@ -28,9 +28,9 @@ function hit(q: Word, d: Word, typing: boolean, min = 2): number {
   if (HE.test(d.w) && d.w.length >= 4 && /^[והבלמשכ]/.test(d.w) && d.w.slice(1) === q.w) return 6;
   return q.w.length >= 4 && d.w.includes(q.w) ? 3 : 0;
 }
-/** One typo in a word of five letters or more. */
+/** One typo in a word of five letters or more, or one letter left out of such a word (שנצל). */
 function near(a: string, b: string) {
-  if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  if (Math.max(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++;
   const [x, y] = [a.slice(i), b.slice(i)]; return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
 }
 

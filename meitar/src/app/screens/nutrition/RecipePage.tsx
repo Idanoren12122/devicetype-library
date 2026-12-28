@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Star, Trash2 } from 'lucide-react';
@@ -20,7 +20,10 @@ function Body({ r }: { r: WithId<Recipe> }) {
   const nav = useNavigate(); const foods = useFoods(); const [name, setName] = useState(r.name); const [notes, setNotes] = useState(r.instructions); const [adding, setAdding] = useState(false); const [edit, setEdit] = useState<number | null>(null); const [log, setLog] = useState(false);
   const total = recipeTotals(r); const meal = r.kind === 'meal'; const item = edit === null ? null : r.items[edit] ?? null; const { id } = r; const set = (x: Partial<Recipe>) => patch('recipe', id, x);
   // Saved while typing, so leaving the page never loses a word.
-  useEffect(() => { const x: Partial<Recipe> = {}; if (name.trim() && name.trim() !== r.name) x.name = name.trim(); if (notes !== r.instructions) x.instructions = notes; if (!Object.keys(x).length) return; const h = setTimeout(() => void patch('recipe', id, x), 250); return () => clearTimeout(h); }, [name, notes, id, r.name, r.instructions]);
+  const unsaved = useRef<(() => void) | null>(null);
+  useEffect(() => { const x: Partial<Recipe> = {}; if (name.trim() && name.trim() !== r.name) x.name = name.trim(); if (notes !== r.instructions) x.instructions = notes; if (!Object.keys(x).length) { unsaved.current = null; return; } const save = () => { unsaved.current = null; void patch('recipe', id, x); }; unsaved.current = save; const h = setTimeout(save, 250); return () => clearTimeout(h); }, [name, notes, id, r.name, r.instructions]);
+  // Leaving right after the last letter must not lose it.
+  useEffect(() => () => unsaved.current?.(), []);
   return <Page title={r.name} back action={<button className="icon-btn" aria-pressed={r.favorite} aria-label={t('מועדף', 'Favourite')} onClick={() => void set({ favorite: !r.favorite })}><Star size={22} className={r.favorite ? 'acc' : ''} fill={r.favorite ? 'currentColor' : 'none'} /></button>}>
     {r.items.length > 0 && <section className="stack"><span className="sub n-mid">{meal ? t('כל הארוחה', 'Whole meal') : t('מנה אחת', 'One serving')} {total.estimated && <Est />}</span><MacroRow m={total.perPortion} kcal />{total.per100 && <p className="cap n-mid">{t('ל-100 ג׳ מוכן', 'Per 100 g cooked')}: <Main m={total.per100} /></p>}<button className="btn primary block" onClick={() => setLog(true)}>{t('הוספה ליומן', 'Add to diary')}</button></section>}
     <Section title={t('מרכיבים', 'Ingredients')} action={total.weight > 0 ? <span className="cap">{t('סך הכול', 'Total')} <Num>{num(total.weight)}</Num> {t('ג׳', 'g')}</span> : undefined}><div className="list">{r.items.map((i, k) => <button key={k} onClick={() => setEdit(k)}><ItemLine i={i} />{i.preparation && <span className="tag">{prepName(i.preparation)}</span>}<Main m={i.macros} className="sub" /></button>)}<button className="acc" disabled={r.items.length >= 60} onClick={() => setAdding(true)}><Plus size={20} aria-hidden /><span className="grow b">{t('הוספת מרכיב', 'Add an ingredient')}</span></button></div>

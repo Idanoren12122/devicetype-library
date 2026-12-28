@@ -8,7 +8,7 @@ import { all, byA, put, remove, withoutId, write } from '../../lib/db';
 import { fmtDate, num, t, tl, toUnit, unitName, w } from '../../lib/i18n';
 import { GIRTH } from '../../lib/names';
 import { uid } from '../../lib/training';
-import { Chip, Field, Num, NumInput, Page, Section, Sheet, Stepper, WeightStepper, toast } from '../../ui/kit';
+import { Chip, Field, Num, NumInput, Page, Section, Sheet, Stepper, WeightStepper, once, toast } from '../../ui/kit';
 import { TimeChart } from './charts';
 import { Big, Missing, PeriodBar, signed, useGoalMarks, usePeriod } from './data';
 import { periodStart } from './model';
@@ -20,7 +20,7 @@ function Form({ row, onClose }: { row: Row | null; onClose: () => void }) {
   const today = toDate(Date.now()); const [v, setV] = useState<BodyMeasure>(row ? (withoutId(row) as BodyMeasure) : { date: today, weightKg: null, fatPct: null, fatMethod: null, girths: {} }); const [more, setMore] = useState(!!row && (row.fatPct !== null || Object.keys(row.girths).length > 0)); const [err, setErr] = useState(''); const s = (p: Partial<BodyMeasure>) => { setV({ ...v, ...p }); setErr(''); };
   const M = METHOD(); const last = useLiveQuery(async () => (await all('body')).filter((b) => b.weightKg !== null).sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg ?? null);
   const save = async () => {
-    if (v.weightKg !== null && v.weightKg < 20) { setErr(t('המשקל נמוך מדי כדי להיות נכון.', 'That weight is too low to be right.')); return; } if (v.fatPct !== null && v.fatPct < 2) { setErr(t('אחוז השומן נמוך מדי כדי להיות נכון.', 'That body fat is too low to be right.')); return; }
+    if (v.weightKg !== null && v.weightKg > 400) { setErr(t('המשקל גבוה מדי כדי להיות נכון.', 'That weight is too high to be right.')); return; } if (v.weightKg !== null && v.weightKg < 20) { setErr(t('המשקל נמוך מדי כדי להיות נכון.', 'That weight is too low to be right.')); return; } if (v.fatPct !== null && v.fatPct < 2) { setErr(t('אחוז השומן נמוך מדי כדי להיות נכון.', 'That body fat is too low to be right.')); return; }
     if (Object.values(v.girths).some((g) => g !== undefined && g < 10)) { setErr(t('אחד ההיקפים קטן מ-10 ס״מ.', 'One of the girths is under 10 cm.')); return; }
     if (v.weightKg === null && v.fatPct === null && !Object.keys(v.girths).length) { setErr(t('צריך למלא לפחות ערך אחד.', 'Fill in at least one value.')); return; } if (v.fatPct !== null && !v.fatMethod) { setErr(t('איך נמדד אחוז השומן? שיטות שונות לא ניתנות להשוואה.', 'How was body fat measured? Different methods can’t be compared.')); return; }
     const data = { ...v, fatMethod: v.fatPct === null ? null : v.fatMethod }; const same = (await byA('body', v.date)).find((x) => x.id !== row?.id) ?? null;
@@ -35,7 +35,7 @@ function Form({ row, onClose }: { row: Row | null; onClose: () => void }) {
     {!more ? <button className="link" onClick={() => setMore(true)}><Plus size={17} />{t('אחוז שומן והיקפים', 'Body fat and girths')}</button> : <>
       <div className="stack-s"><span className="b">{t('אחוז שומן', 'Body fat')} (%)</span><Stepper small decimal label={t('אחוז שומן', 'Body fat')} value={v.fatPct} step={0.5} max={70} onChange={(x) => s({ fatPct: x })} />{v.fatPct !== null && <div className="chips" role="group" aria-label={t('שיטת מדידה', 'Method')}>{(Object.keys(M) as (keyof typeof M)[]).map((k) => <Chip key={k} on={v.fatMethod === k} onClick={() => s({ fatMethod: k })}>{M[k]}</Chip>)}</div>}</div>
       <div className="stack-s"><span className="b">{t('היקפים (ס״מ)', 'Girths (cm)')}</span><div className="pg-two">{GIRTHS.map((g) => <Field key={g} label={tl(GIRTH[g])}><NumInput decimal max={300} value={v.girths[g] ?? null} onChange={(x) => { const { [g]: _, ...r } = v.girths; s({ girths: x === null ? r : { ...r, [g]: x } }); }} /></Field>)}</div></div></>}
-    {err && <p className="bad" role="alert">{err}</p>}<button className="btn primary block" onClick={() => void save()}>{t('שמירה', 'Save')}</button></div></Sheet>;
+    {err && <p className="bad" role="alert">{err}</p>}<button className="btn primary block" onClick={() => void once(save)}>{t('שמירה', 'Save')}</button></div></Sheet>;
 }
 
 export default function Body() {
