@@ -81,3 +81,15 @@ test('photos: stay on the device, side by side, delete with undo', async ({ page
   await expect(page.locator('.pg-duo img')).toHaveCount(2); expect(await page.locator('.pg-duo img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true); expect(sent.filter((u) => /photo|sync/.test(u))).toEqual([]);
   await page.locator('.pg-shot').first().click(); await page.getByRole('button', { name: 'מחיקת התמונה' }).click(); await expect.poll(count).toBe(1); await page.getByRole('button', { name: 'ביטול', exact: true }).last().click(); await expect.poll(count).toBe(2);
 });
+
+const eat = (date: string, kcal: number, protein: number): SeedRow => ({ id: `e${date}`, type: 'meal', data: { date, at: Date.now(), slot: 'lunch', note: '', scanId: null, items: [{ name: 'x', foodId: null, grams: 100, macros: { kcal, protein, carbs: 0, fat: 0, fiber: null }, source: 'user', estimated: false, unit: 'g', per100: null, sourceId: null, sourceVersion: null, amountSource: 'user', range: null, fraction: 1, preparation: '' }] } });
+test('food: days before the first target are not counted as missed', async ({ page }) => {
+  const from = addDays(today(), -3); await seed(page, [...BASIC, ...Array.from({ length: 10 }, (_, i) => eat(addDays(today(), -i - 1), 2000, 150)), { id: 'nt', type: 'nutritionTarget', data: { from, macros: { kcal: 2000, protein: 150, carbs: 200, fat: 60, fiber: 30 }, waterMl: 2000, mode: 'manual', reason: { he: '', en: '' }, goal: null, range: null, method: '', inputs: {} } }], '/progress/nutrition');
+  await expect(page.getByText('3 מתוך 3 ימים הגיעו ליעד').first()).toBeVisible();
+});
+test('sleep: two quick taps save one sleep, and one that overlaps yesterday is refused', async ({ page }) => {
+  await seed(page, BASIC, '/recovery'); const d = page.getByRole('dialog'); const save = d.getByRole('button', { name: 'שמירה' }); const twice = () => save.evaluate((b: HTMLElement) => { b.click(); b.click(); });
+  await page.getByRole('button', { name: 'היום הקודם' }).click(); await page.getByRole('button', { name: 'לרשום שינה' }).click(); await d.getByRole('radio', { name: 'לפי משך' }).click(); await d.getByRole('textbox', { name: /שעות/ }).first().fill('7'); await twice(); await page.waitForTimeout(500); expect(await rows(page, 'sleep')).toHaveLength(1);
+  const at = (h: string) => new Date(`${addDays(today(), -1)}T${h}:00`).getTime(); await seed(page, [...BASIC, { id: 'nap', type: 'sleep', data: { date: addDays(today(), -1), bedAt: at('20:00'), wakeAt: at('22:00'), minutes: 120, quality: null, asleepKnown: true, inBedMinutes: null, tz: 'Asia/Jerusalem' } }], '/recovery');
+  await page.getByRole('button', { name: 'לרשום שינה' }).click(); await page.getByLabel('נרדמתי').fill('21:00'); await page.getByLabel('התעוררתי').fill('06:00'); await save.click(); await expect(d.getByRole('alert')).toContainText('חופפים');
+});

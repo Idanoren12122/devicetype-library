@@ -4,6 +4,7 @@ import { MUSCLES } from '../../../shared/model';
 import { isTimed } from '../../../shared/content/flags';
 import { type MuscleVolume, type Records, type WeekVolume, TREND_DAYS, type Trend, fit, records, series, weeklyVolume } from '../../../shared/engine/analytics';
 import { exposures } from '../../../shared/engine/history';
+import { macroMissing } from '../../../shared/food/calc';
 import { mealTotal, sum } from '../../../shared/engine/nutrition';
 import { type Exposure, type SetRow, type WorkSet, addDays, daysBetween, e1rm, median, weekStart } from '../../../shared/engine/util';
 
@@ -76,9 +77,9 @@ export function averageVolume(d: Data, p: Period): { rows: VolumeRow[]; weeks: n
   const rows = MUSCLES.map((muscle) => { const avg = (k: keyof MuscleVolume) => l.reduce((s, w) => s + w.volume[muscle][k], 0) / Math.max(1, l.length); const direct = avg('direct'), indirect = avg('indirect'); return { muscle, direct, indirect, total: direct + indirect / 2 }; });
   return { rows, weeks: l.length, partial };
 }
-/** Days a week with direct work, per muscle. */
+/** Days a week with direct work, per muscle, over exactly `weeks` weeks from `from`. */
 export function frequency(d: Data, ex: (id: string) => LibraryExercise | undefined, from: string, weeks: number): Map<Muscle, number> {
-  const by = new Map<Muscle, Set<string>>(); for (const s of d.sets) { const date = d.byId.get(s.sessionId)!.date; if (date < from) continue; for (const m of ex(s.exerciseId)?.primary ?? []) { const x = by.get(m); if (x) x.add(date); else by.set(m, new Set([date])); } }
+  const by = new Map<Muscle, Set<string>>(); const to = addDays(from, Math.max(1, weeks) * 7); for (const s of d.sets) { const date = d.byId.get(s.sessionId)!.date; if (date < from || date >= to) continue; for (const m of ex(s.exerciseId)?.primary ?? []) { const x = by.get(m); if (x) x.add(date); else by.set(m, new Set([date])); } }
   return new Map([...by].map(([m, s]) => [m, s.size / Math.max(1, weeks)]));
 }
 
@@ -95,12 +96,16 @@ export function shifts(d: Data, a: Side, b: Side): Shift[] {
 }
 
 /* -------------------------------------------------------------- nutrition */
-export interface FoodDay { date: string; kcal: number; protein: number; complete: boolean | null }
+export interface FoodDay { date: string; kcal: number; protein: number; /** Something that day was logged without its protein, so the sum is only a lower bound. */ vague: boolean; complete: boolean | null }
 /** Only days with something logged. A day without a log is simply not here; it is never zero. */
 export function foodDays(meals: Meal[], marks: Map<string, boolean>): FoodDay[] {
   const by = new Map<string, Meal[]>(); for (const m of meals) { if (!m.items.length) continue; const l = by.get(m.date); if (l) l.push(m); else by.set(m.date, [m]); }
-  return [...by].map(([date, l]) => { const s = sum(l.map(mealTotal)); return { date, kcal: s.kcal, protein: s.protein, complete: marks.get(date) ?? null }; }).sort((a, b) => a.date.localeCompare(b.date));
+  return [...by].map(([date, l]) => { const s = sum(l.map(mealTotal)); return { date, kcal: s.kcal, protein: s.protein, vague: l.some((m) => m.items.some((i) => macroMissing(i, 'protein'))), complete: marks.get(date) ?? null }; }).sort((a, b) => a.date.localeCompare(b.date));
 }
+/** Days that may enter an average: marked complete, or unmarked and over. Today is still being eaten. */
+export const wholeDays = (days: FoodDay[], today: string) => days.filter((x) => x.complete ?? x.date < today);
+/** Protein is averaged only over days where all of it is known. */
+export const withProtein = (days: FoodDay[]) => days.filter((x) => !x.vague);
 /** The target that applied on a date; past targets are not rewritten by the current one. */
 export const targetOn = (targets: NutritionTarget[], date: string) => targets.filter((x) => x.from <= date).sort((a, b) => b.from.localeCompare(a.from))[0] ?? null;
 
