@@ -7,7 +7,7 @@ import { CARE_TEXT, type Comparison, type EnergyGoal, activeTarget, calibrationO
 import { addDays, daysBetween } from '../../../../shared/engine/util';
 import { DEFAULT_PROFILE, useApp } from '../../../lib/app';
 import { all, range } from '../../../lib/db';
-import { ago, fmtDate, num, t, tl, unitName, wNum } from '../../../lib/i18n';
+import { ago, fmtDate, num, t, tl, toUnit, unitName, wNum } from '../../../lib/i18n';
 import { Forward, Num, Page, Sheet, Toggle, toast } from '../../../ui/kit';
 import { activate } from './actions';
 import { Calibrate } from './calibrate';
@@ -57,7 +57,7 @@ export function Goals({ c, active, pick, hide, onChoose }: { c: Comparison; pick
         {hide ? <span className="sub">{o.goal === 'maintain' ? t('כמו ההוצאה', 'Same as spending') : t(`${num(o.changePct)}% ${o.goal === 'lose' ? 'פחות' : 'יותר'}`, `${num(o.changePct)}% ${o.goal === 'lose' ? 'less' : 'more'}`)}</span> : <div><Num className="tg-kcal">{num(x.macros.kcal)}</Num><span className="tg-unit">{t('קק״ל ליום', 'kcal a day')}</span></div>}
         <span className="tg-range">{!hide && x.range && <>{t('טווח', 'Range')} <Num>{num(x.range.low)}–{num(x.range.high)}</Num></>}</span>
         <dl className="tg-mac">{([[t('חלבון', 'Protein'), x.macros.protein], [t('פחמימות', 'Carbs'), x.macros.carbs], [t('שומן', 'Fat'), x.macros.fat]] as const).map(([n, v]) => <div key={n}><dt>{n}</dt><dd><Num>{num(v)}</Num><span className="sr"> {t('גרם', 'g')}</span></dd></div>)}<span className="cap" aria-hidden style={{ color: 'var(--ink-2)' }}>{t('גרם ליום', 'grams a day')}</span></dl>
-        <p className="tg-why">{o.goal === 'maintain' ? t('לאכול בערך כמו ההוצאה.', 'Eat about what you spend.') : <>{!hide && t(`${num(o.changePct)}% ${o.goal === 'lose' ? 'מתחת' : 'מעל'} לשמירה. `, `${num(o.changePct)}% ${o.goal === 'lose' ? 'below' : 'above'} maintenance. `)}{t('בערך', 'About')} <Num>{wNum(Math.round(pace * 10) / 10 || 0.1)}</Num> {t(`${unitName()} בשבוע בהתחלה.`, `${unitName()} a week at first.`)}</>}</p>
+        <p className="tg-why">{o.goal === 'maintain' ? t('לאכול בערך כמו ההוצאה.', 'Eat about what you spend.') : <>{!hide && t(`${num(o.changePct)}% ${o.goal === 'lose' ? 'מתחת' : 'מעל'} לשמירה. `, `${num(o.changePct)}% ${o.goal === 'lose' ? 'below' : 'above'} maintenance. `)}{t('בערך', 'About')} <Num>{num(Math.round(toUnit(pace) * 10) / 10 || 0.1, 1)}</Num> {t(`${unitName()} בשבוע בהתחלה.`, `${unitName()} a week at first.`)}</>}</p>
         {on ? <span className="tg-now">{t('היעד שלך', 'Your target')}</span> : <button className={`btn${!active && o.goal === pick ? ' primary' : ''}`} onClick={() => onChoose(o.goal)} aria-label={`${t('בחירת יעד', 'Choose target')}: ${GOAL_NAME(o.goal)}`}>{t('בחירת יעד', 'Choose')}</button>}
       </> : <p className="tg-why" style={{ gridRow: 'span 5' }}>{tl(o.conflicts[0]!.text)}</p>}
     </article>; })}</div></div>;

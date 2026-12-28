@@ -9,7 +9,7 @@ import { useAll } from '../../lib/app';
 import { recentItems, recentMeals, refFromItem, refOf } from '../../lib/foods';
 import { fmtDate, t, tl } from '../../lib/i18n';
 import { SLOT } from '../../lib/names';
-import { Field, NumInput, Page, Section, Seg, Sheet, toast } from '../../ui/kit';
+import { Field, NumInput, Page, Section, Seg, Sheet, once, toast } from '../../ui/kit';
 import { logItems, previousMeal, type Slot, slotNow, today as now, undoLog } from './actions';
 import { FoodForm } from './FoodForm';
 import { FoodRow, FoodSearch } from './FoodSearch';
@@ -49,7 +49,7 @@ export default function Add() {
 }
 function Quick({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (i: MealItem) => Promise<void> }) {
   const [name, setName] = useState(''); const [k, setK] = useState<number | null>(null); const [p, setP] = useState<number | null>(null); const [c, setC] = useState<number | null>(null); const [f, setF] = useState<number | null>(null); if (!open) return null;
-  return <Sheet open onClose={onClose} title={t('להזין ערכים ידנית', 'Enter values by hand')}><form className="stack" onSubmit={async (e) => { e.preventDefault(); if (!k && !p && !c && !f) return; await onAdd(quickItem(name.trim() || t('הוספה מהירה', 'Quick add'), k, p, c, f)); setName(''); setK(null); setP(null); setC(null); setF(null); }}>
+  return <Sheet open onClose={onClose} title={t('להזין ערכים ידנית', 'Enter values by hand')}><form className="stack" onSubmit={(e) => { e.preventDefault(); if (!k && !p && !c && !f) return; void once(async () => { await onAdd(quickItem(name.trim() || t('הוספה מהירה', 'Quick add'), k, p, c, f)); setName(''); setK(null); setP(null); setC(null); setF(null); }); }}>
     <div className="n-two"><Field label={t('קלוריות', 'Calories')}><NumInput autoFocus value={k} onChange={setK} max={9999} /></Field><Field label={t('חלבון (ג׳)', 'Protein (g)')}><NumInput decimal value={p} onChange={setP} max={999} /></Field><Field label={t('פחמימות (ג׳)', 'Carbs (g)')}><NumInput decimal value={c} onChange={setC} max={999} /></Field><Field label={t('שומן (ג׳)', 'Fat (g)')}><NumInput decimal value={f} onChange={setF} max={999} /></Field></div>
     <Field label={t('שם (לא חובה)', 'Name (optional)')}><input maxLength={200} value={name} onChange={(e) => setName(e.target.value)} /></Field>
     <p className="cap">{t('מה שלא ממולא נשאר לא ידוע, והסיכום היומי יסומן כחלקי.', 'Anything left empty stays unknown, and the day total is marked as partial.')}</p>

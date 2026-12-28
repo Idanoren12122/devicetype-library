@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Food, Micro } from '../../../shared/model';
 import { MICRO_UNITS } from '../../../shared/model';
 import { doubt, type FoodRef, type LabelGap, labelPer100, type LabelValues } from '../../../shared/food/calc';
@@ -8,7 +8,7 @@ import { saveFood, validBarcode } from '../../lib/foods';
 import { Field, NumInput, Seg, Sheet } from '../../ui/kit';
 import { MICRO } from './Nutrients';
 
-export interface FormStart { id?: string; name?: string; brand?: string; barcode?: string | null; label?: LabelValues; servings?: Food['servings']; fromPhoto?: boolean }
+export interface FormStart { id?: string; name?: string; brand?: string; barcode?: string | null; label?: LabelValues; servings?: Food['servings']; fromPhoto?: boolean; estimated?: boolean }
 const EMPTY: LabelValues = { basis: 'g', servingSize: null, servingUnit: 'g', energyUnit: 'kcal', energy: null, protein: null, carbs: null, fat: null, fiber: null };
 const MORE: Micro[] = ['sugars', 'satFat', 'sodium', 'calcium', 'iron'];
 const GAP: Record<LabelGap, () => string> = { servingSize: () => t('גודל המנה', 'serving size'), energy: () => t('אנרגיה', 'energy'), protein: () => t('חלבון', 'protein'), carbs: () => t('פחמימות', 'carbs'), fat: () => t('שומן', 'fat') };
@@ -16,12 +16,17 @@ const GAP: Record<LabelGap, () => string> = { servingSize: () => t('גודל ה�
 export function FoodForm({ open, start, onClose, onSaved }: { open: boolean; start: FormStart; onClose: () => void; onSaved: (f: FoodRef) => void }) { return open ? <Form start={start} onClose={onClose} onSaved={onSaved} /> : null; }
 function Form({ start, onClose, onSaved }: { start: FormStart; onClose: () => void; onSaved: (f: FoodRef) => void }) {
   const [name, setName] = useState(start.name ?? ''); const [brand, setBrand] = useState(start.brand ?? ''); const [code, setCode] = useState(start.barcode ?? ''); const [l, setL] = useState<LabelValues>(start.label ?? EMPTY); const [tried, setTried] = useState(false); const [more, setMore] = useState(!!start.label?.micros && Object.keys(start.label.micros).length > 0);
-  const [unitLabel, setUnitLabel] = useState(start.servings?.[0]?.name ?? ''); const [unitG, setUnitG] = useState<number | null>(start.servings?.[0]?.g ?? null);
+  const [unitLabel, setUnitLabel] = useState(start.servings?.[0]?.name ?? ''); const [newId] = useState(uid); const [unitG, setUnitG] = useState<number | null>(start.servings?.[0]?.g ?? null);
   const set = (x: Partial<LabelValues>) => setL({ ...l, ...x }); const r = labelPer100(l); const ok = 'per100' in r ? r : null; const bad = ok ? doubt(ok.per100, ok.basis) : null; const codeBad = code !== '' && !validBarcode(code);
-  const save = async () => {
-    setTried(true); if (!ok || !name.trim() || bad === 'impossible' || codeBad) return; const servings: Food['servings'] = [...(l.basis === 'serving' && l.servingSize ? [{ name: t('מנה', 'serving'), g: l.servingSize }] : []), ...(unitLabel.trim() && unitG ? [{ name: unitLabel.trim(), g: unitG }] : [])];
-    const f: FoodRef = { id: start.id ?? uid(), name: name.trim(), brand: brand.trim(), barcode: code || null, per100: ok.per100, basis: ok.basis, density: null, preparation: null, servings, source: 'user', sourceId: null, sourceVersion: null, estimated: false };
-    await saveFood(f, { name: f.name, brand: f.brand, barcode: f.barcode, per100: f.per100, basis: f.basis, servings, source: 'user', estimated: false }); onSaved(f);
+  // Not `once`: the next sheet opens at once, and its own button must answer right away.
+  const busy = useRef(false); const save = async () => {
+    setTried(true); if (codeBad) setMore(true); if (!ok || !name.trim() || bad === 'impossible' || codeBad) return; const servings: Food['servings'] = [...(l.basis === 'serving' && l.servingSize ? [{ name: t('מנה', 'serving'), g: l.servingSize }] : []), ...(unitLabel.trim() && unitG ? [{ name: unitLabel.trim(), g: unitG }] : []), ...(start.servings ?? []).slice(1)].filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i).slice(0, 20);
+    // A new name or barcode does not make estimated values exact; new values from the label do.
+    const was = start.label && start.estimated ? labelPer100(start.label) : null; const same = !!was && 'per100' in was && was.basis === ok.basis && (['kcal', 'protein', 'carbs', 'fat'] as const).every((k) => Math.abs(was.per100[k] - ok.per100[k]) < 1e-6);
+    if (busy.current) return; busy.current = true;
+    const f: FoodRef = { id: start.id ?? newId, name: name.trim(), brand: brand.trim(), barcode: code || null, per100: ok.per100, basis: ok.basis, density: null, preparation: null, servings, source: 'user', sourceId: null, sourceVersion: null, estimated: same };
+    try { await saveFood(f, { name: f.name, brand: f.brand, barcode: f.barcode, per100: f.per100, basis: f.basis, servings, source: 'user', estimated: same }); } finally { busy.current = false; }
+    onSaved(f);
   };
   const value = (k: 'protein' | 'carbs' | 'fat' | 'fiber', text: string) => <Field label={text}><NumInput decimal value={l[k]} onChange={(v) => set({ [k]: v })} max={1000} placeholder={k === 'fiber' ? '–' : ''} aria-invalid={tried && k !== 'fiber' && l[k] === null} /></Field>;
   return <Sheet open onClose={onClose} title={start.id ? t('עריכת מזון', 'Edit food') : start.fromPhoto ? t('בדיקת התווית', 'Check the label') : t('מזון חדש', 'New food')}>

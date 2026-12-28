@@ -9,7 +9,7 @@ import { Page, toast } from '../../ui/kit';
 import { FoodForm, type FormStart } from './FoodForm';
 import { Main, SOURCE, unitName } from './parts';
 
-const startOf = (f: WithId<Food>): FormStart => ({ id: f.id, name: f.name, brand: f.brand, barcode: f.barcode, servings: f.servings, label: { basis: f.basis, servingSize: null, servingUnit: f.basis, energyUnit: 'kcal', energy: f.per100.kcal, protein: f.per100.protein, carbs: f.per100.carbs, fat: f.per100.fat, fiber: f.per100.fiber, ...(f.per100.micros ? { micros: f.per100.micros } : {}) } });
+const startOf = (f: WithId<Food>): FormStart => ({ id: f.id, name: f.name, brand: f.brand, barcode: f.barcode, servings: f.servings, estimated: f.estimated, label: { basis: f.basis, servingSize: null, servingUnit: f.basis, energyUnit: 'kcal', energy: f.per100.kcal, protein: f.per100.protein, carbs: f.per100.carbs, fat: f.per100.fat, fiber: f.per100.fiber, ...(f.per100.micros ? { micros: f.per100.micros } : {}) } });
 const fixed = (f: Food) => f.source === 'moh' || f.source === 'ai';
 export default function MyFoods() {
   const foods = useAll('food'); const [form, setForm] = useState<FormStart | null>(null); const [q, setQ] = useState(''); const n = normFood(q); const list = (foods ?? []).filter((f) => !n || normFood(`${f.name} ${f.brand}`).includes(n)).sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name));

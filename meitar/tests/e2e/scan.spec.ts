@@ -73,3 +73,7 @@ for (const theme of ['dark', 'light'] as const) test(`accessible review and diar
   await open(p, { prefs: { photoConsent: true, theme } }); await mock(p, () => ({ json: PLATE })); const check = async () => { await p.waitForTimeout(400); const r = await new AxeBuilder({ page: p as never }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ') + ' ' + (n.any[0]?.message ?? '')).slice(0, 3).join(' | ')}`)).toEqual([]); };
   await check(); await give(p); await send(p); await p.getByTestId('total').waitFor(); await check(); await p.getByTestId('draft').getByRole('button').first().click(); await check(); await p.goto('/nutrition'); await check(); await p.goto('/nutrition/add?slot=lunch'); await check();
 });
+test('a kept label photo opens again as a label, for the day and meal it was taken for', async ({ page: p }) => {
+  await open(p, { path: `/nutrition/scan?mode=label&d=${iso(1)}&slot=dinner` }); await mock(p, () => ({ status: 503, json: { error: { code: 'ai_busy', message: '' } } })); await give(p); await send(p).catch(() => {}); await p.getByRole('button', { name: 'שמירה במכשיר' }).click();
+  await p.getByRole('link', { name: /תמונה שמורה במכשיר/ }).click(); await expect(p.getByRole('img', { name: 'תמונה 1' })).toBeVisible(); const u = new URL(p.url()); expect([u.searchParams.get('mode'), u.searchParams.get('d'), u.searchParams.get('slot')]).toEqual(['label', iso(1), 'dinner']);
+});
