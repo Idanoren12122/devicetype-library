@@ -39,6 +39,12 @@ test('a known load reaches a logged work set in two taps, and undoing the skip r
 
 test('skipping halfway keeps what was done, and its undo returns to the next step', async ({ context }) => {
   const p = await open(context, [heavy()], past(BENCH, 60, [6, 5])); await b(p, 'לחימום').click(); await b(p, 'סיימתי חימום 1').click(); await b(p, 'לדלג על החימום').click(); await expect(b(p, 'לרשום סט 1')).toBeVisible(); await b(p, 'ביטול').click(); await expect(pos(p)).toContainText('חימום 2 מתוך 3'); expect(await today(p)).toEqual([['warmup', 25, 8]]);
+  await b(p, 'לדלג על החימום').click(); await expect(b(p, 'לרשום סט 1')).toBeVisible(); await p.reload(); await p.locator('.warm-log summary').click(); await b(p, 'לחזור לחימום').click(); await expect(pos(p)).toContainText('חימום 2 מתוך 3'); // also long after the message is gone
+});
+
+test('one side at a time: the load is for one side, and an undone side is the side to log again', async ({ context }) => {
+  const p = await open(context, [heavy('bulgarian-split-squat')]); await expect(p.locator('.dock')).toContainText('לכל צד'); await load(p).fill('20'); await b(p, 'לדלג על החימום').click(); const side = (n: string) => p.getByRole('radio', { name: n, exact: true }); await side('ימין').click(); await b(p, 'לרשום סט 1').click(); await expect(side('שמאל')).toBeChecked(); await expect(pos(p)).toContainText('סט 1 מתוך 2');
+  await b(p, 'לבטל את סט 1').click(); await expect(side('ימין')).toBeChecked(); await expect(weight(p)).toHaveValue('20'); await b(p, 'לרשום סט 1').click(); await expect(side('שמאל')).toBeChecked(); await b(p, 'לרשום סט 1').click(); await expect(pos(p)).toContainText('סט 2 מתוך 2'); expect((await rows(p, 'set')).map((s) => s.data.side).sort()).toEqual(['left', 'right']);
 });
 
 test('a warm-up step is undone or corrected in place, and undoing the only work set stays with the work sets', async ({ context }) => {
