@@ -39,3 +39,9 @@ describe('more ways to say it', () => {
   it('shares of a meal', () => expect(portions('אכלתי חצי אורז, כל העוף ובלי רוטב')).toMatchObject([{ name: 'אורז', fraction: 0.5 }, { name: 'עוף', fraction: 1 }, { name: 'רוטב', fraction: 0 }]));
   it('numbers the user really said', () => { const n = [...saidNumbers('115 ל־5')]; expect(n).toEqual(expect.arrayContaining([115, 5])); expect(n).not.toContain(200); });
 });
+
+describe('neighbouring phrases do not take each other over', () => {
+  it.each([['כבד מדי, תחליף תרגיל', 'swap'], ['swap bench press, it is too heavy', 'swap'], ['too heavy, skip it', 'skip'], ['הסט האחרון היה קל מדי, איזה משקל עכשיו?', 'advice'], ['המשקל כבד מדי', 'load_feel'], ['too light', 'load_feel'],
+    ['כמה חלבון ביום מנוחה', 'today_food'], ['כמה חלבון ביום מנוחה?', 'today_food'], ['כמה סטים לחזה בלי מנוחה', 'volume'], ['כמה סטים לחזה', 'volume'], ['כמה לנוח בין סטים?', 'rest'], ['כמה מנוחה בין הסטים?', 'rest'], ['how long to rest between sets', 'rest'], ['כמה לנוח?', 'rest']])('%s → %s', (x, type) => { expect(ask(x)?.type).toBe(type); });
+  it('calories on a rest day are about food', () => { expect(ask('כמה קלוריות לאכול ביום מנוחה')?.type).not.toBe('rest'); });
+});

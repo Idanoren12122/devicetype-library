@@ -46,7 +46,7 @@ async function adoptGuest(a: Account, isNew: boolean) {
     await d.photos.bulkPut(photos); 
     for (const k of kv) {
       if (STAYS.has(k.k) || (open && OF_WORKOUT.has(k.k)) || (!isNew && OF_PLAN.has(k.k))) continue; const o = (await d.kv.get(k.k))?.v;
-      if (k.k === 'photoDrafts') await d.kv.put({ k: k.k, v: [...((o as unknown[] | null | undefined) ?? []), ...((k.v as unknown[] | null) ?? [])] }); // meal photos waiting for a connection exist nowhere else
+      if (k.k === 'photoDrafts') await d.kv.put({ k: k.k, v: [...new Map([...((o as { id: string }[] | null | undefined) ?? []), ...((k.v as { id: string }[] | null) ?? [])].map((x) => [x.id, x])).values()] }); // meal photos waiting for a connection exist nowhere else
       else if (o === undefined || o === null || (k.k === 'hlc' && String(k.v) > String(o))) await d.kv.put(k);
     }
   });

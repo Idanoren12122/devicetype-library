@@ -50,6 +50,12 @@ describe('a phone that has not been updated yet', () => {
     await patch('prefs', 'prefs', { theme: 'light' }); await syncNow(); expect(server.rows.get('prefs')!.data).toMatchObject({ lang: 'en', theme: 'light', homeHide: ['week', 'part_from_the_future'] });
     await patch('prefs', 'prefs', { homeHide: ['food'] }); await syncNow(); expect(server.rows.get('prefs')!.data).toMatchObject({ homeHide: ['food'] });
   });
+  it('after the update a field that was only carried is read, before a default can replace it', async () => {
+    const { SCHEMAS } = await import('../../src/shared/model'); const now = SCHEMAS.prefs; const old = now.omit({ hideCalories: true }); const all = { ...DEFAULT_PREFS, hideCalories: true, homeHide: ['still_ahead'] };
+    (SCHEMAS as Record<string, unknown>).prefs = old; try { await put('prefs', 'prefs', { ...DEFAULT_PREFS, hideCalories: undefined } as never); await syncNow(); server.handle({ cursor: 0, changes: [from('prefs', 'prefs', all, at(50))] }); await syncNow(); expect((await get('prefs', 'prefs'))!.hideCalories).toBeUndefined(); } finally { (SCHEMAS as Record<string, unknown>).prefs = now; }
+    await openDb('other'); await openDb(id); expect((await get('prefs', 'prefs'))!.hideCalories).toBe(true); expect((await get('prefs', 'prefs'))!.homeHide).toBeUndefined();
+    await patch('prefs', 'prefs', { theme: 'light' }); await syncNow(); expect(server.rows.get('prefs')!.data).toMatchObject({ hideCalories: true, theme: 'light', homeHide: ['still_ahead'] });
+  });
   it('a record it cannot read waits on the device and appears after the update, without a new version number', async () => {
     const later = { ...gym('A'), equipment: ['future_machine'] }; server.handle({ cursor: 0, changes: [from('gym', 'g', later)] }); await syncNow(); expect(await get('gym', 'g')).toBeUndefined();
     const { SCHEMAS } = await import('../../src/shared/model'); const spy = vi.spyOn(SCHEMAS.gym, 'safeParse').mockImplementation((d) => ({ success: true, data: d }) as never);

@@ -22,6 +22,8 @@ Checked = implemented **and** verified by a test or in a running browser. How ea
 - [x] README followed from a fresh clone; documents brought up to date
 - [x] Polish round: workout screen for one hand, coach over the workout, chest and back order, a home screen each person arranges
 - [x] A private copy without a server, for trying on a phone; completion report (`FINAL_REPORT.md`)
+- [x] Repair pass over the whole app by separate workers, then an independent review of the combined change (`FINAL_REPORT.md`)
+- [x] Opening page in seven approved scenes with one 3D string
 
 ## Blocked: needs the owner
 

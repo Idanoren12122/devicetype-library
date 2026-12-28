@@ -228,17 +228,17 @@ export function parseAsk(input: string, aliases: Alias[]): Ask | null {
   }
   if (word('כמה זמן|how long').test(n) && word('לחכות|להמתין|בין (?:ה)?סטים|between sets|wait').test(n)) return { type: 'rest', ...on() };
   // Before volume: “how long to rest between sets” has “sets” in it too.
-  if (word('כמה|how long').test(n) && word('לנוח|מנוחה|rest').test(n)) return { type: 'rest', ...on() };
+  if (word('כמה (?:זמן )?(?:לנוח|מנוחה)|how long (?:should i |do i |to |do i need to )?rest').test(n) && !word('לאכול|אוכל|חלבון|קלוריות|פחמימות|שומן|protein|calories|eat').test(n)) return { type: 'rest', ...on() };
   if (word('כמה').test(n) && word('סטים').test(n) || (word('how many').test(n) && word('sets').test(n))) return { type: 'volume', ...on() };
   if (word('(?:ת|ל?ה)עלה|תעלי|להעלות|תעביר|תוסיף|תוסיפי|להוסיף|תוריד|תורידי|להוריד|raise|increase|add|lower|drop|reduce').test(n) && word('(?:[הבל]|ב?ה)?משקל|קג|קילו|kg|lb|lbs|weight|load').test(n) && !word('סטים?|sets?|חזרות|reps?').test(n)) {
     const said = saidNumbers(input); const down = word('תוריד|תורידי|להוריד|lower|drop|reduce').test(n); const abs = /(?:^| )(?:ל ?|to )\d/.test(numerals(n));
     if (said.length === 1 && said[0]! > 0) return { type: 'nudge', by: abs ? null : down ? -said[0]! : said[0]!, to: abs ? said[0]! : null, lb: word('lbs?').test(n) };
   }
-  if (!/\d/.test(numerals(n)) && word('כבד מדי|קל מדי|too heavy|too light').test(n) && !word('גוף|אני|body|i am|im').test(n)) return { type: 'load_feel', heavy: word('כבד מדי|too heavy').test(n) };
   if (word('כמה|how much').test(n) && word('נשאר|נשארו|left').test(n) && word('לאכול|אוכל|eat|food|קלוריות|calories|חלבון|protein').test(n)) return { type: 'today_food', left: true };
   if (word('מה אכלתי|what did i eat|what have i eaten').test(n)) return { type: 'today_food' };
   if ((word('כמה|נשאר|נשארו').test(n) && word('קלוריות|חלבון|אכלתי|פחמימות|שומן').test(n)) || (word('how (?:much|many)').test(n) && word('calories|protein|eat(?:en)?|ate').test(n) && word('today|left').test(n))) return word('לאכול|[בל]?מסה|[בל]?חיטוב|should').test(n) && !word('היום|נשאר').test(n) ? { type: 'compare_goals' } : { type: 'today_food' };
   if (word('כמה|מה').test(n) && word('חימום|להתחמם|warm ?up').test(n) || word('what(?:s| is)? (?:the |my )?warm ?up|how (?:do i|should i) warm ?up').test(n)) return { type: 'warmup', ...on() };
+  if (word('כמה|how long').test(n) && word('לנוח|מנוחה|rest').test(n)) return { type: 'rest', ...on() };
   if (word('כמה (?:לשים|להעמיס|להרים|קילו לשים)|(?:איזה|באיזה|מה) (?:ה)?משקל|להעלות (?:ב)?משקל|what weight|how (?:heavy|much weight)|should i (?:go up|add weight)').test(n)) return { type: 'advice', ...on() };
 
   const fixes = corrections(input, aliases); if (fixes) return { type: 'correct', parts: fixes };
@@ -254,6 +254,8 @@ export function parseAsk(input: string, aliases: Alias[]): Ask | null {
   if (word('(?:אוהב|אוהבת) (?:את )?|תרגיל מועדף|i (?:really )?(?:like|love)').test(n) || /אוהבת? /.test(n)) { const x = matchExercise(n, aliases); if (x.ids.length) return { type: 'prefer', ids: x.ids, like: true }; }
   if (word('מעדיף|מעדיפה|תזכור|prefer|remember').test(n)) { const r = t.match(/(\d+)~(\d+)/) ?? t.match(/(\d+) (?:to|עד) (\d+)/); if (r && +r[2]! <= 50) return { type: 'prefer_reps', min: +r[1]!, max: +r[2]! }; }
   if (word('תוסיף|תוסיפי|להוסיף|add').test(n) && !/\d/.test(t)) { const x = matchExercise(n, aliases); if (x.ids.length) return { type: 'add', ids: x.ids }; }
+  // Last of the workout phrases: “too heavy, swap it” is a swap.
+  if (!/\d/.test(numerals(n)) && word('כבד מדי|קל מדי|too heavy|too light').test(n) && !word('גוף|אני|body|i am|im').test(n)) return { type: 'load_feel', heavy: word('כבד מדי|too heavy').test(n) };
   const parts = portions(input); if (parts) return { type: 'portion', parts };
   if (word('(?:רק )?(?:חצי שעה|שעה|(?:1[05]|[2-5]\\d) דק(?:ות)?)|(?:half an hour|(?:1[05]|[2-5]\\d) min(?:utes)?)').test(n) && word('יש לי|רק|אין לי זמן|have|only|just').test(n) || word('אין לי (?:הרבה )?זמן|short on time|no time').test(n)) return { type: 'short' };
   if (word('עזרה|help|מה אתה יודע לעשות|what can you do').test(n)) return { type: 'help' };

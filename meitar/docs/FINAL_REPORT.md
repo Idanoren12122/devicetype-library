@@ -14,18 +14,27 @@ Everything that can be built without the owner is built. The briefs are **not** 
 | Check | Result |
 |---|---|
 | Types, lint, production build | pass |
-| Unit tests | 633 of 633 |
-| API tests against the real Worker | 75 of 75 |
-| Browser tests (Chromium, phone size) | 140 of 140 |
+| Unit tests | 689 of 689 |
+| API tests against the real Worker | 80 of 80 |
+| Browser tests (Chromium, phone size) | 212 of 212, and one that only takes pictures on request. In the last full run one new test clicked faster than the double-tap guard allows; it now waits, and passed 8 of 8 |
 | WebKitGTK, the engine family of Safari | 10 of 10 |
 | Private copy in a sandboxed frame, iPhone width | 9 of 9 steps |
 | Publishing checks (`npm run preflight`) | pass |
 
 No test was removed or skipped to get there.
 
-## Found and fixed last
+## Repair pass over the whole app
 
-The target check showed "give it two weeks" a moment before the answer was saved, so closing the app right then lost it. The GitHub run on the previous commit caught it. The answer is now saved first; the test that failed passed 20 times in a row.
+Workers with separate files, then an independent review of everything together:
+
+- **Workout:** the chosen load and warm-up steps survive a reload and a change of exercise; skip and undo at every stage; work sets no longer hide behind the rest timer.
+- **Nutrition and recovery:** portions, estimate marks and averages; no scientific number changed.
+- **Reliability:** 16 defects, among them an older app erasing fields a newer one wrote.
+- **iPhone flow:** the coach answers about rest and about a load that feels wrong; no rest after the last set; messages sit above the input panel; loadable swaps first; the installation hint comes before the first question.
+- **Accessibility and direction:** messages reachable over open sheets; ranges in the right order in Hebrew; focus and 44 px targets.
+- **Independent review:** four confirmed defects, fixed with tests: a setting lost after an update, two groups of coach phrases read as something else, long dish names that could not be logged again.
+
+Known and left: fields from a newer version are not part of a device backup; a new field nested inside an exercise of a workout is not kept by an older app.
 
 ## Never checked
 

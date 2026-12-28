@@ -41,7 +41,7 @@ export async function guestWork(): Promise<number> {
   if (!(await LocalDb.exists('meitar-guest'))) return 0; const d = current?.account === 'guest' ? current : new LocalDb('guest'); if (d !== current) await d.open();
   try { return (await d.rec.filter((r) => !r.deleted && r.type !== 'profile' && r.type !== 'prefs').count()) + (await d.photos.count()); } finally { if (d !== current) d.close(); }
 }
-export async function openDb(account: string) { if (current?.account === account) return current; current?.close(); current = new LocalDb(account); await current.open(); return current; }
+export async function openDb(account: string) { if (current?.account === account) return current; current?.close(); current = new LocalDb(account); await current.open(); await readHeld(current); return current; }
 export async function getKv<T>(k: string): Promise<T | undefined> { return (await db().kv.get(k))?.v as T | undefined; }
 export const setKv = (k: string, v: unknown) => db().kv.put({ k, v });
 
@@ -114,8 +114,24 @@ function readable(type: EntityType, raw: unknown, old: Rec | undefined): { data:
 function carried(old: Rec | undefined, type: EntityType, data: Record<string, unknown>) {
   if (!old?.newer || old.type !== type) return undefined; const was = old.data as Record<string, unknown>; const l = Object.entries(old.newer).filter(([k]) => !known(type, k) || JSON.stringify(canon(data[k])) === JSON.stringify(canon(was[k]))); return l.length ? Object.fromEntries(l) : undefined;
 }
+const HELD = 'held';
+/** After an update: fields that were only carried until now and that this version can read take their place in the record, before a default could be shown or saved instead. */
+async function readHeld(d: LocalDb) {
+  if (!(await d.kv.get(HELD))) return;
+  await d.transaction('rw', d.rec, d.kv, async () => {
+    const l = await d.rec.filter((r) => !!r.newer).toArray(); let left = 0;
+    for (const r of l) {
+      const rest = { ...r.newer }; let data = r.data as Record<string, unknown>; if (r.deleted) { await d.rec.update(r.id, { newer: undefined }); continue; }
+      for (const k of Object.keys(rest)) { const p = known(r.type, k) ? SCHEMAS[r.type].safeParse({ ...data, [k]: rest[k] }) : null; if (p?.success) { data = p.data as Record<string, unknown>; delete rest[k]; } } // one by one: a field still ahead of this version does not hold back the others
+      const more = Object.keys(rest).length > 0; if (more) left++;
+      await d.rec.put({ ...r, data, newer: more ? rest : undefined, ...keys(r.type, data) }); // the same version of the record, only better read: nothing to send
+    }
+    if (!left) await d.kv.delete(HELD);
+  });
+}
 /** Records that arrived before this version could read them: tried again on every sync, so an update brings them in. */
 export async function readWaiting(d = db()) {
+  await readHeld(d);
   await d.transaction('rw', d.rec, d.kv, async () => {
     const l = (await d.kv.where('k').startsWith(LATER).toArray()).map((r) => r.v as Remote).filter((c) => SCHEMAS[c.type]?.safeParse(c.data).success); if (!l.length) return;
     await d.kv.bulkDelete(l.map((c) => LATER + c.id)); await merge(d, l);
@@ -158,7 +174,7 @@ type Remote = { id: string; type: EntityType; hlc: string; deleted: boolean; dat
 /** Applies server changes; newer HLC wins, so an unsynced local edit is never lost to an older remote one. A newer one that replaces an unsynced local edit leaves that edit behind as a conflict. */
 export const applyRemote = (changes: Remote[], d = db()) => d.transaction('rw', d.rec, d.kv, () => merge(d, changes));
 async function merge(d: LocalDb, changes: Remote[]) {
-  const old = new Map((await d.rec.bulkGet(changes.map((c) => c.id))).flatMap((r) => (r ? [[r.id, r] as const] : []))); let max = ((await d.kv.get('hlc'))?.v as string) ?? ''; const rows = new Map<string, Rec>();
+  const old = new Map((await d.rec.bulkGet(changes.map((c) => c.id))).flatMap((r) => (r ? [[r.id, r] as const] : []))); let max = ((await d.kv.get('hlc'))?.v as string) ?? ''; const rows = new Map<string, Rec>(); let held = false;
   for (const c of changes) {
     if (c.hlc > max) max = c.hlc;
     const o = rows.get(c.id) ?? old.get(c.id); if (o && o.hlc >= c.hlc) continue;
@@ -166,9 +182,9 @@ async function merge(d: LocalDb, changes: Remote[]) {
     const row: Rec = p ? { id: c.id, type: c.type, ...p, deleted: 0, dirty: 0, hlc: c.hlc, base: c.hlc, ...keys(c.type, p.data) } : { id: c.id, type: c.type, data: null, deleted: 1, dirty: 0, hlc: c.hlc, base: c.hlc, a: '', b: '' };
     // `c.base === o.hlc`: the other device had already seen this edit; only our receipt for it went missing.
     if (o?.dirty && o.type === c.type && MEANINGFUL[c.type] && c.base !== o.hlc && !sameContent(c.type, o, row)) await keepLoser(d, { id: o.id, type: o.type, hlc: o.hlc, deleted: !!o.deleted, data: o.data, from: 'here' });
-    rows.set(c.id, row);
+    rows.set(c.id, row); held ||= !!p?.newer;
   }
-  await d.rec.bulkPut([...rows.values()]); if (max) await d.kv.put({ k: 'hlc', v: max });
+  await d.rec.bulkPut([...rows.values()]); if (held) await d.kv.put({ k: HELD, v: true }); if (max) await d.kv.put({ k: 'hlc', v: max });
 }
 
 /** One sync reply, applied as a whole: a crash can lose neither the receipt nor a replaced version. `retry` stays queued.

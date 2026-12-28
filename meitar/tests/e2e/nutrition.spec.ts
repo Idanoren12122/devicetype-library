@@ -29,6 +29,7 @@ test('repeating the last breakfast logs it once and then offers to correct it', 
   await seed(p, { path: '/nutrition/add?slot=breakfast', rows: [meal('a', iso(1), 'breakfast', [mealItem('דייסה', 250, RICE)])] }); const mine = async () => (await rows(p, 'meal')).filter((x) => x.data.date === iso()).length;
   await p.getByRole('button', { name: /^כמו ב/ }).click(); const added = p.getByRole('button', { name: /^נוסף\. לשינוי כמויות/ }); await expect(added).toBeVisible(); expect(await mine()).toBe(1);
   await p.getByRole('button', { name: 'ביטול' }).click(); await expect(p.getByRole('button', { name: /^כמו ב/ })).toBeVisible(); expect(await mine()).toBe(0);
+  await p.waitForTimeout(450); // the guard against a double tap
   await p.getByRole('button', { name: /^כמו ב/ }).click(); await added.click(); await expect(p).toHaveURL(/\/nutrition$/); await expect(p.getByRole('button', { name: /דייסה/ }).first()).toBeVisible(); expect(await mine()).toBe(1);
 });
 test('free text goes through review and asks for a missing amount', async ({ page: p }) => {

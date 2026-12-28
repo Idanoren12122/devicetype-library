@@ -82,7 +82,9 @@ export const setFavorite = async (f: FoodRef, favorite: boolean) => saveFood(awa
  * One key per food. A photo reading numbers its foods from the start each time (`ai-i1`), so there the name decides:
  * otherwise two different dishes from two photos would be one food.
  */
-export const itemKey = (i: Pick<MealItem, 'foodId' | 'name' | 'source'>) => (i.source === 'ai' || !i.foodId ? `${i.source === 'ai' ? 'ai' : 'item'}-${normFood(i.name)}`.slice(0, 120) : i.foodId);
+export const itemKey = (i: Pick<MealItem, 'foodId' | 'name' | 'source'>) => (i.source === 'ai' || !i.foodId ? fit(`${i.source === 'ai' ? 'ai' : 'item'}-${normFood(i.name)}`) : i.foodId);
+/** Ids hold 80 characters. A longer name is cut and told apart by a checksum of the whole. */
+const fit = (s: string) => (s.length <= 80 ? s : `${s.slice(0, 70)}-${[...s].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)!) >>> 0, 7).toString(36)}`);
 /** What was actually eaten, as an amount of its own: half of 200 g is offered again as 100 g. */
 const eaten = (i: MealItem): MealItem => (i.fraction === 1 || i.grams === null ? i : { ...i, grams: Math.round(i.grams * i.fraction * 1e4) / 1e4, fraction: 1, range: i.range && { low: i.range.low * i.fraction, high: i.range.high * i.fraction } });
 export interface Recent { key: string; item: MealItem; count: number; at: number }

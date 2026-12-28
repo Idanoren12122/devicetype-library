@@ -29,6 +29,9 @@ describe('recent foods', () => {
     const l = recentItems([meal(T, [item({ name: 'שקשוקה', source: 'ai', foodId: 'ai-i1' })]), meal(T, [item({ name: 'קארי', source: 'ai', foodId: 'ai-i1' })])], 'lunch');
     expect(l.map((x) => x.item.name).sort()).toEqual(['קארי', 'שקשוקה']); expect(new Set(l.map((x) => refFromItem(x.item)!.id)).size).toBe(2);
   });
+  it('a photographed dish with a very long name can be logged again, and a similar one stays apart', () => {
+    const long = 'עוף בתנור עם תפוחי אדמה ובטטה ברוטב סילאן חרדל ושום לצד סלט ירקות קצוץ דק וטחינה גולמית '; const [a, b] = ['ראשון', 'שני'].map((x) => refFromItem(item({ name: long + x, source: 'ai', foodId: 'ai-i1' }))!); expect(a!.id).not.toBe(b!.id); expect(a!.id.length).toBeLessThanOrEqual(80);
+  });
   it('a food without an id stays one recent after it is logged again', () => { const a = item({ foodId: null, name: 'Soup' }); const ref = refFromItem(a)!; expect(recentItems([meal(T, [a]), meal(T, [makeItem(ref, { amount: 80, from: 'user' })])], 'lunch')).toHaveLength(1); });
   it('half of 200 g comes back as 100 g with the same energy, and what was not eaten does not come back', () => {
     const half = item({ grams: 200, fraction: 0.5 }); const [r] = recentItems([meal(T, [half, item({ foodId: 'f2', fraction: 0, macros: sum([]) })])], 'lunch').map((x) => x.item);
