@@ -27,7 +27,7 @@ const hist = (days: [string, Partial<SetLog>[]][]) => {
 const advise = (reps: number[], extra: Partial<SetLog> = {}, o = {}) => adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: hist([['2026-12-24', reps.map((r) => ({ reps: r, ...extra }))]]), ...o });
 
 describe('double progression 4–6', () => {
-  it.each([[[5, 5]], [[6, 6]], [[7, 5]], [[7, 6]]])('%j holds', (r) => { const a = advise(r); expect(a.action).toBe('hold'); expect(a.weight).toBe(100); });
+  it.each([[[5, 5]], [[6, 5]], [[7, 5]]])('%j holds', (r) => { const a = advise(r); expect(a.action).toBe('hold'); expect(a.weight).toBe(100); });
   it('7/7 increases by the machine step', () => { expect(advise([7, 7])).toMatchObject({ action: 'increase', weight: 105 }); expect(advise([7, 7], {}, { increment: 2.5 }).weight).toBe(102.5); });
   it('poor technique, reduced ROM, pain or a missing set block an increase', () => {
     expect(advise([7, 7], { technique: 'poor' }).action).toBe('hold'); expect(advise([7, 7], { rom: 'reduced' }).action).toBe('hold');
@@ -128,8 +128,8 @@ describe('recovery', () => {
 describe('spec table: 4–6 reps, two sets', () => {
   const day = (sets: Partial<SetLog>[], date = '2026-12-20') => { const ses = new Map([['T', mkSession('T', date)]]); return exposures(sets.map((s) => mkSet({ sessionId: 'T', ...s })), ses, 'ex', null); };
   const run = (sets: Partial<SetLog>[]) => adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: day(sets) });
-  it.each([[5, 5], [6, 6], [7, 5], [7, 6]])('%i/%i holds', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'hold', weight: 100 }));
-  it.each([[7, 7], [7, 9]])('%i/%i goes up one available step', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'increase', weight: 105 }));
+  it.each([[5, 5], [6, 5], [7, 5]])('%i/%i holds', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'hold', weight: 100 }));
+  it.each([[6, 6], [7, 6], [7, 7], [7, 9]])('%i/%i goes up one available step', (a, b) => expect(run([{ reps: a }, { reps: b }])).toMatchObject({ action: 'increase', weight: 105 }));
   it('6.5/6.5 records partials without an increase', () => { const r = run([{ reps: 6, partials: 1 }, { reps: 6, partials: 1 }]); expect(r.action).toBe('hold'); expect(r.reason.en).toContain('partials'); });
   it('an unverified load must be confirmed first', () => expect(run([{ reps: 7, certainty: 'unverified' }, { reps: 9, certainty: 'unverified' }])).toMatchObject({ action: 'hold', weight: 100, verify: true }));
   it('another machine starts a new baseline', () => expect(adviseLoad({ repMin: 4, repMax: 6, sets: 2, increment: 5, today: TODAY, history: exposures([mkSet({ sessionId: 'T', reps: 7 }), mkSet({ sessionId: 'T', reps: 7 })], new Map([['T', mkSession('T', '2026-12-20')]]), 'ex', 'other') }).action).toBe('calibrate'));
