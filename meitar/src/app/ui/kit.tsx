@@ -6,7 +6,7 @@ import { fromUnit, getLang, t, toUnit } from '../lib/i18n';
 export const Forward = () => (getLang() === 'he' ? <ChevronLeft size={18} className="chev" aria-hidden /> : <ChevronRight size={18} className="chev" aria-hidden />);
 export function Back({ to }: { to?: string }) { const nav = useNavigate(); const I = getLang() === 'he' ? ChevronRight : ChevronLeft; return <button className="icon-btn" aria-label={t('חזרה', 'Back')} onClick={() => (to ? nav(to) : history.length > 1 ? nav(-1) : nav('/'))}><I size={24} /></button>; }
 export function Page({ title, back, action, wide, children }: { /** Two `.col` children side by side on a wide display. */ wide?: boolean; title: string; back?: boolean | string; action?: ReactNode; children: ReactNode }) {
-  useEffect(() => { document.title = `${title} · ${t('מיתר', 'Meitar')}`; scrollTo(0, 0); }, [title]);
+  useEffect(() => { document.title = `${title} · ${'Form'}`; scrollTo(0, 0); }, [title]);
   return <main className={wide ? 'page wide' : 'page'}><header><div className="row grow">{back && <Back to={typeof back === 'string' ? back : undefined} />}<h1 className="grow">{title}</h1></div>{action}</header>{children}</main>;
 }
 export const Section = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => <section className="section">{(title || action) && <div className="head"><h2>{title}</h2>{action}</div>}{children}</section>;
@@ -51,7 +51,7 @@ export function toast(text: string, undo?: ToastMsg['undo'], label?: string) { t
 export function Toaster({ top }: { top?: boolean }) { const m = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => toastMsg); return <div role="status" aria-live="polite">{m && <div key={m.id} className={`toast${top ? ' top' : ''}`}><span>{m.text}</span>{m.undo && <button onClick={() => { void m.undo!(); toastMsg = null; subs.forEach((f) => f()); }}>{m.label ?? t('ביטול', 'Undo')}</button>}</div>}</div>; }
 
 export function Confirm({ open, onClose, title, body, action, onConfirm, danger }: { open: boolean; onClose: () => void; title: string; body?: string; action: string; onConfirm: () => void; danger?: boolean }) { return <Sheet open={open} onClose={onClose} title={title}>{body && <p className="sub">{body}</p>}<button className={`btn block ${danger ? 'danger' : 'primary'}`} onClick={() => { onConfirm(); onClose(); }}>{action}</button><button className="btn block" onClick={onClose}>{t('ביטול', 'Cancel')}</button></Sheet>; }
-export const Mark = () => <svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="var(--accent)" /><path d="M6 11 Q16 27 26 11" fill="none" stroke="var(--on-accent)" strokeWidth="2.6" strokeLinecap="round" /><circle cx="16" cy="19" r="3.4" fill="var(--on-accent)" /></svg>;
+export const Mark = () => <svg viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="7.4" fill="#160e0b"/><path fill="#d58a62" d="M7 26 L11 6 H27 L26 11 H15 L14 15 H23 L22 20 H13 L12 26 Z"/></svg>;
 export const Num = ({ children, className = '' }: { children: ReactNode; className?: string }) => <bdi dir="ltr" className={`num ${className}`}>{children}</bdi>;
 
 /** The signature element: a string that swings when `beat` changes (a set was saved). Decoration only, so it never carries information alone. */

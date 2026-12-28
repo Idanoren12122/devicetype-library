@@ -41,7 +41,7 @@ const sideName = (s: SetLog['side']) => (s === 'left' ? t('שמאל', 'Left') : 
 
 export default function Workout() {
   const nav = useNavigate(); const session = useLiveQuery(activeSession); const [done, setDone] = useState<string | null>(null); useWakeLock();
-  useEffect(() => { document.title = `${t('אימון', 'Workout')} · ${t('מיתר', 'Meitar')}`; }, []);
+  useEffect(() => { document.title = `${t('אימון', 'Workout')} · ${'Form'}`; }, []);
   useEffect(() => { if (session === null && !done) nav('/', { replace: true }); }, [session, done, nav]);
   if (done) return <SessionSummary id={done} fresh />;
   if (!session) return null; return <Live session={session} onDone={setDone} />;

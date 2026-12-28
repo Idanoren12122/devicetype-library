@@ -30,7 +30,7 @@ function Chat() {
   const env = useMemo<Env>(() => ({ conv, prefs, library: app.library, ex: app.ex, aliases: app.aliases, catalog: app.catalog, profile: app.profile ?? { ...DEFAULT_PROFILE, id: 'profile' } }), [conv, prefs, app.library, app.ex, app.aliases, app.catalog, app.profile]);
   const all = useByA('message', conv); const pending = useLiveQuery(async () => (await getKv<Pending>(pendingKey(conv))) ?? null, [conv]); const messages = useMemo(() => (all ?? []).filter((m) => m.role !== 'tool').sort((a, b) => a.at - b.at), [all]); const last = messages.at(-1);
   const [list, setList] = useState(false), [run, setRun] = useState<{ conv: string; p: Progress | null } | null>(null); const stop = useRef<AbortController | null>(null); const off: Ai['off'] = !features.ai ? 'unavailable' : !account ? 'signed_out' : !prefs.aiConsent ? 'consent' : null;
-  useEffect(() => { document.title = `${t('מאמן', 'Coach')} · ${t('מיתר', 'Meitar')}`; void pruneOps(); return () => stop.current?.abort(); }, []);
+  useEffect(() => { document.title = `${t('מאמן', 'Coach')} · ${'Form'}`; void pruneOps(); return () => stop.current?.abort(); }, []);
   const busy = !!run; const work = useCallback(async (f: (ai: Ai) => Promise<void>) => {
     if (stop.current) return; const c = new AbortController(); stop.current = c; setRun({ conv, p: null }); try { await f({ off, signal: c.signal, on: (p) => setRun({ conv, p }) }); } catch { toast(t('זה לא נשמר. אפשר לנסות שוב.', 'That was not saved. Try again.')); } finally { stop.current = null; setRun(null); }
   }, [conv, off]);

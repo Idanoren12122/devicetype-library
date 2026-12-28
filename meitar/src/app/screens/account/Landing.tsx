@@ -18,7 +18,7 @@ import { fromShared } from './share';
 import type { Profile } from '../../../shared/model';
 import './account.css';
 
-const Frame = ({ children, busy }: { children: ReactNode; busy?: boolean }) => <main className="auth" aria-busy={busy}><div className="row between" style={{ minHeight: 44 }}><Link to="/" className="brand" style={{ color: 'inherit' }}><Mark />{t('מיתר', 'Meitar')}</Link></div>{children}</main>;
+const Frame = ({ children, busy }: { children: ReactNode; busy?: boolean }) => <main className="auth" aria-busy={busy}><div className="row between" style={{ minHeight: 44 }}><Link to="/" className="brand" style={{ color: 'inherit' }}><Mark />{'Form'}</Link></div>{children}</main>;
 const Wait = () => <Frame busy><p className="empty"><LoaderCircle className="spin" aria-label={t('טוען', 'Loading')} /></p></Frame>;
 const Problem = ({ title, text, retry }: { title: string; text: string; retry?: () => void }) => <Frame><div className="stack"><h1>{title}</h1><p className="sub">{text}</p>{retry && <button className="btn primary block" onClick={retry}>{t('לנסות שוב', 'Try again')}</button>}<Link className="btn block" to="/">{t('לאפליקציה', 'Open the app')}</Link></div></Frame>;
 
@@ -30,7 +30,7 @@ function Invited({ code }: { code: string }) {
   if (r === null) return <Wait />; if (typeof r === 'string') return <Problem title={t('לא הצלחנו לבדוק את ההזמנה', 'Couldn’t check the invitation')} text={r} retry={load} />;
   if (!r.valid) return <Problem title={t('ההזמנה כבר לא בתוקף', 'This invitation is no longer valid')} text={t('היא בוטלה, נוצלה או פגה. אפשר לבקש קישור חדש ממי ששלח אותה, או להשתמש באפליקציה בלי חשבון.', 'It was cancelled, used or has expired. Ask the sender for a new link, or use the app without an account.')} />;
   if (account) return <Problem title={t('כבר יש לך חשבון', 'You already have an account')} text={t(`מחובר כ-${account.name}. את ההזמנה אפשר להעביר למישהו אחר.`, `Signed in as ${account.name}. The invitation can go to someone else.`)} />;
-  return <Frame><div className="stack-s"><h1>{t(`הזמנה מאת ${r.from}`, `${r.from} invited you`)}</h1><p style={{ color: 'var(--ink-2)' }}>{t('מיתר בונה תוכנית לפי הזמן והציוד שלך, מתעדת כל סט בלחיצה ומסבירה מה לעשות באימון הבא.', 'Meitar builds a program around your time and equipment, logs each set in a tap, and explains what to do next.')}</p></div>
+  return <Frame><div className="stack-s"><h1>{t(`הזמנה מאת ${r.from}`, `${r.from} invited you`)}</h1><p style={{ color: 'var(--ink-2)' }}>{t('Form בונה תוכנית לפי הזמן והציוד שלך, מתעדת כל סט בלחיצה ומסבירה מה לעשות באימון הבא.', 'Form builds a program around your time and equipment, logs each set in a tap, and explains what to do next.')}</p></div>
     <div className="stack-s"><Link className="btn primary block" to="/register">{t('יצירת חשבון', 'Create an account')}</Link><Link className="btn block" to="/login">{t('יש לי חשבון', 'I have an account')}</Link></div><p className="cap center">{t('החשבון שלך עצמאי ופרטי. מי שהזמין לא רואה את הנתונים שלך.', 'Your account is independent and private. The person who invited you can’t see your data.')}</p></Frame>;
 }
 
