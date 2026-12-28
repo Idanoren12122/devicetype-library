@@ -13,7 +13,7 @@
       "binding": "DB",
       "database_name": "meitar",
       // Placeholder. Run `npx wrangler d1 create meitar` and paste the id it prints. Local dev ignores it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b44c4db7-84c6-471e-a20f-78c61475416a",
       "migrations_dir": "migrations"
     }
   ],
