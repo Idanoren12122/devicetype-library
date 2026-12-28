@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router';
-import { ArrowDown, ArrowUp, Copy, Ellipsis, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowUp, Copy, Ellipsis, Plus, Trash2 } from 'lucide-react';
 import type { Goal, LibraryExercise, Program, ProgramDay, ProgramItem } from '../../../shared/model';
 import { METHODS } from '../../../shared/content/templates';
 import { prescribe } from '../../../shared/engine/defaults';
 import { fractional, volume } from '../../../shared/engine/analytics';
+import { orderDay } from '../../../shared/engine/order';
 import { type Split, adaptProgram, generateProgram, itemMinutes, localName } from '../../../shared/engine/planner';
 import type { SetRow } from '../../../shared/engine/util';
 import { useAll, useApp, useByA, useOne } from '../../lib/app';
@@ -61,6 +62,8 @@ function ProgramPage() {
   const move = <T,>(l: T[], a: number, b: number) => { const c = [...l]; const [x] = c.splice(a, 1); c.splice(b, 0, x!); return c; };
   const minutes = (d: ProgramDay) => Math.round((5 + d.items.reduce((s, i) => { const e = ex(i.exerciseId); if (!e) return s; const rx = prescribe(profile, e, e.id); return s + itemMinutes(i, i.restSec ?? (e.compound ? rx.restCompound : rx.restIsolation), e.compound); }, 0)) / 5) * 5;
   const vol = volume(p.days.flatMap((d) => d.items.flatMap((i) => Array.from({ length: i.sets }, (_, k) => ({ id: `${i.id}${k}`, exerciseId: i.exerciseId, sessionId: d.id, itemId: i.id, kind: 'work', side: 'both', order: k }) as SetRow))), ex); const vols = Object.entries(vol).map(([m, v]) => ({ m: m as keyof typeof vol, d: v.direct, i: v.indirect, f: fractional(v) })).filter((x) => x.f > 0).sort((a, b) => b.f - a.f); const top = vols[0]?.f ?? 1;
+  /** The same exercises in the order the rule gives, or null when it doesn't apply or changes nothing. */
+  const turns = (l: ProgramItem[]) => { if (l.some((i) => !ex(i.exerciseId))) return null; const next = orderDay(l, (i) => ex(i.exerciseId)!, { priority: new Set(profile?.priorityMuscles), compoundFirst: profile?.principles.compoundFirst ?? catalog?.principles.compoundFirst ?? true }); return next.some((i, n) => i.id !== l[n]!.id) ? next : null; };
   const dm = p.days.find((d) => d.id === dayMenu); const di = dm ? p.days.indexOf(dm) : -1;
   return <Page title={name(p.name)} back="/training" action={<button className="icon-btn tint" aria-label={t('אפשרויות', 'Options')} onClick={() => setMenu(true)}><Ellipsis size={22} /></button>}>
     {!p.active && <button className="btn primary block" onClick={async () => { await activateProgram(p.id); toast(t('זו התוכנית הפעילה עכשיו', 'This is now your active program')); }}>{t('להפוך לתוכנית הפעילה', 'Make active')}</button>}
@@ -76,6 +79,7 @@ function ProgramPage() {
       onRemove={async () => { setEdit(null); await save(day(edit.day, (x) => ({ ...x, items: x.items.filter((i) => i.id !== edit.item.id) })), t('הוסר תרגיל', 'Exercise removed')); }} onSwap={() => { setPick({ day: edit.day, replace: edit.item }); setEdit(null); }} />}
     <Sheet open={!!dm} onClose={() => setDayMenu(null)} title={dm ? name(dm.name) : ''}>{dm && <><Field label={t('שם', 'Name')}><input defaultValue={name(dm.name)} maxLength={60} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== name(dm.name)) void save(day(dm.id, (x) => ({ ...x, name: v })), t('שונה שם', 'Renamed')); }} /></Field><div className="list">
       <button disabled={di === 0} onClick={() => void save(move(p.days, di, di - 1), t('שונה הסדר', 'Reordered'))} style={{ opacity: di === 0 ? 0.4 : 1 }}><ArrowUp size={18} />{t('להקדים', 'Move earlier')}</button><button disabled={di === p.days.length - 1} style={{ opacity: di === p.days.length - 1 ? 0.4 : 1 }} onClick={() => void save(move(p.days, di, di + 1), t('שונה הסדר', 'Reordered'))}><ArrowDown size={18} />{t('לדחות', 'Move later')}</button>
+      {turns(dm.items) && <button onClick={() => { setDayMenu(null); void save(day(dm.id, (x) => ({ ...x, items: turns(x.items)! })), t('חזה וגב לסירוגין', 'Chest and back take turns')); }}><ArrowDownUp size={18} />{t('לסדר חזה וגב לסירוגין', 'Alternate chest and back')}</button>}
       <button onClick={() => { setDayMenu(null); void save([...p.days, { ...dm, id: uid(), name: t(`${name(dm.name)} (עותק)`, `${name(dm.name)} (copy)`), items: dm.items.map((i) => ({ ...i, id: uid() })) }], t('שוכפל אימון', 'Workout duplicated')); }}><Copy size={18} />{t('לשכפל', 'Duplicate')}</button>
       <button onClick={async () => { setDayMenu(null); await put('template', uid(), { name: dm.name, items: dm.items }); toast(t('נשמר באימונים השמורים', 'Saved to your workouts')); }}><Plus size={18} />{t('לשמור כתבנית', 'Save as template')}</button>
       {p.days.length > 1 && <button className="bad" onClick={() => { setDayMenu(null); void save(p.days.filter((x) => x.id !== dm.id), t('הוסר אימון', 'Workout removed')); }}><Trash2 size={18} />{t('להסיר מהתוכנית', 'Remove from program')}</button>}</div></>}</Sheet>

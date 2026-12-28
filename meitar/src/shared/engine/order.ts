@@ -15,6 +15,8 @@ export const alternates = (list: Ex[], priority: ReadonlySet<Muscle>) => priorit
  */
 export function orderDay<T>(items: T[], of: (x: T) => Ex, o: { priority: ReadonlySet<Muscle>; compoundFirst: boolean }): T[] {
   if (!alternates(items.map(of), o.priority)) return items;
+  // Mobility work at the start is the warm-up, and stays there.
+  const lead = items.findIndex((x) => of(x).pattern !== 'mobility'); if (lead > 0) return [...items.slice(0, lead), ...orderDay(items.slice(lead), of, o)];
   const tier = (x: T) => { const e = of(x); return (o.compoundFirst && !e.compound ? 1 : 0) + (e.pattern.startsWith('trunk') ? 2 : 0); };
   const byTier = (l: T[]) => l.map((x, i) => ({ x, i })).sort((a, b) => tier(a.x) - tier(b.x) || a.i - b.i).map((v) => v.x);
   const at = (x: T) => area(of(x)); const groups = { chest: byTier(items.filter((x) => at(x) === 'chest')), back: byTier(items.filter((x) => at(x) === 'back')) };

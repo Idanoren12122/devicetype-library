@@ -1,4 +1,6 @@
-# Meitar
+# Form
+
+Called Meitar until 2026-12-28; folder, storage and protocol names keep `meitar`.
 
 Personal training and nutrition app. Hebrew first, English included. Installs on the iPhone Home Screen, works offline, and explains every suggestion. This folder is self-contained; the rest of the repository is unrelated.
 

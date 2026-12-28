@@ -67,7 +67,8 @@ Ten scenarios passed in three runs in a row: onboarding; right to left and no si
 5. Take a meal photo (HEIC) and a progress photo; scan a barcode.
 6. Type in the coach: the field stays above the keyboard.
 7. Turn on reminders and wait for one with the app closed.
-8. VoiceOver: start a workout and log one set.
+8. Workout with one hand: copy the previous set, undo it, open the coach during a rest and say "תעלה את המשקל בחמישה קילו" with the keyboard's microphone. The timer keeps running and the next set shows the new load.
+9. VoiceOver: start a workout and log one set.
 
 ## Loading, measured 2026-12-28
 

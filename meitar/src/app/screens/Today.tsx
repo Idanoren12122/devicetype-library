@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, CloudOff, Moon, Play, Plus, Settings, TriangleAlert } from 'lucide-react';
-import type { ProgramDay } from '../../shared/model';
+import type { HomePart, ProgramDay } from '../../shared/model';
 import { localName, recoveryConflicts, itemMinutes } from '../../shared/engine/planner';
 import { prescribe } from '../../shared/engine/defaults';
 import { lastTrained } from '../../shared/engine/analytics';
@@ -42,7 +42,8 @@ export default function Today() {
   const [ate, of, unit] = prefs.hideCalories ? [eaten.protein, T?.protein, t('ג׳ חלבון', 'g protein')] : [eaten.kcal, T?.kcal, t('קק״ל', 'kcal')];
   const minutes = d.day ? Math.round((d.day.items.reduce((s, i) => { const e = ex(i.exerciseId); if (!e) return s; const p = prescribe(profile, e, e.id); return s + itemMinutes(i, i.restSec ?? (e.compound ? p.restCompound : p.restIsolation), e.compound); }, 5)) / 5) * 5 : 0;
   const trains = prefs.modules.training !== false; const kinds = trains ? null : new Set(['nutrition', 'recovery']);
-  const important = d.recs.filter((r) => r.kind !== 'volume' && (!kinds || kinds.has(r.kind))).sort((a, b) => b.createdAt - a.createdAt).slice(0, 1);
+  const shows = (k: HomePart) => !prefs.homeHide?.includes(k);
+  const important = !shows('insight') ? [] : d.recs.filter((r) => r.kind !== 'volume' && (!kinds || kinds.has(r.kind))).sort((a, b) => b.createdAt - a.createdAt).slice(0, 1);
   return <main className="page wide">
     <header><p className="sub"><span className="b" style={{ color: 'var(--ink)' }}>{hello}{profile.name && `, ${profile.name}`}</span><br />{fmtDay(today)}</p><div className="row" style={{ gap: 0 }}>
       {account && (sync.status === 'offline' || sync.status === 'error' || sync.status === 'signed_out') && <Link to="/settings/account" className="icon-btn" aria-label={t(`לא מסונכרן, ${sync.pending} שינויים שמורים במכשיר`, `Not synced, ${sync.pending} changes saved on device`)}><CloudOff size={20} className="warn" /></Link>}
@@ -54,7 +55,7 @@ export default function Today() {
         <div className="stack-s"><Giant id="next">{localName(d.day.name, getLang())}</Giant><p className="sub">{t(`${d.day.items.length} תרגילים`, `${d.day.items.length} exercises`)} · {t(`כ-${minutes} דקות`, `about ${minutes} min`)}{d.last && <> · {t('אימון אחרון', 'last workout')} {ago(Math.round((new Date(`${today}T12:00`).getTime() - new Date(`${d.last.date}T12:00`).getTime()) / 864e5))}</>}</p></div>
         {conflicts.length > 0 && <p className="sub row" style={{ alignItems: 'flex-start' }}><TriangleAlert size={16} className="warn" style={{ flex: 'none', marginTop: 3 }} aria-hidden /><span>{t(`${conflicts.map((c) => tl(MUSCLE[c.muscle])).join(', ')}: עבודה ישירה לפני ${Math.min(...conflicts.map((c) => c.hours))} שעות. אפשר להתאמן אם מרגישים מאוששים.`, `${conflicts.map((c) => tl(MUSCLE[c.muscle])).join(', ')}: trained ${Math.min(...conflicts.map((c) => c.hours))}h ago. Fine to train if you feel recovered.`)}</span></p>}
         <button className="btn primary block" onClick={() => void go(d.day!)}><Play size={18} fill="currentColor" />{t('להתחיל אימון', 'Start workout')}</button>
-        <ol className="run">{d.day.items.map((i) => { const e = ex(i.exerciseId); return <li key={i.id}><span className="grow">{e ? tl(e.name) : t('תרגיל שנמחק', 'Deleted exercise')}</span><span className="sub"><Num>{i.sets} × {i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</Num></span></li>; })}</ol>
+        {shows('plan') && <ol className="run">{d.day.items.map((i) => { const e = ex(i.exerciseId); return <li key={i.id}><span className="grow">{e ? tl(e.name) : t('תרגיל שנמחק', 'Deleted exercise')}</span><span className="sub"><Num>{i.sets} × {i.repMin === i.repMax ? i.repMin : `${i.repMin}–${i.repMax}`}</Num></span></li>; })}</ol>}
         <button className="link" style={{ justifySelf: 'start' }} onClick={() => setPick(true)}>{t('אימון אחר', 'Another workout')}</button>
       </section> : <section className="hero"><Giant>{t('אין תוכנית פעילה', 'No active program')}</Giant><Link className="btn primary" to="/training">{t('לבחור או לבנות תוכנית', 'Choose or build one')}</Link><button className="link" onClick={async () => { await startWorkout({ name: t('אימון חופשי', 'Open workout'), items: [] }); nav('/workout'); }}>{t('אימון בלי תוכנית', 'Train without a program')}</button></section>}</div>
 
@@ -64,9 +65,9 @@ export default function Today() {
     {important.length > 0 && <Section title={t('שווה תשומת לב', 'Worth your attention')} action={d.recs.length > important.length ? <Link className="link" to="/recommendations">{t(`כל ה-${d.recs.length}`, `All ${d.recs.length}`)}</Link> : undefined}>{important.map((r) => <RecCard key={r.id} r={r} />)}</Section>}
 
     <div className="pair">
-      {trains && <Link to="/progress" className="card metric" style={{ color: 'inherit' }}><span className="sub">{t('אימונים השבוע', 'Workouts this week')}</span><span className="num"><bdi dir="ltr">{d.week}<span className="sub"> / {Math.min(6, profile.daysPerWeek)}</span></bdi></span></Link>}
-      {prefs.modules.recovery && <Link to="/recovery" className="card metric" style={{ color: 'inherit' }}><span className="sub">{d.sleep && !d.sleep.asleepKnown ? t('זמן במיטה', 'Time in bed') : t('שינה', 'Sleep')}</span>{d.sleep ? <span className="num">{hm(d.sleep.minutes)}</span> : <span className="link">{t('לתעד', 'Log')} <Forward /></span>}</Link>}
-      {prefs.modules.nutrition && <div className="stack-s" style={{ gridColumn: '1 / -1' }}><Link to={of || track || d.meals.length > 0 ? '/nutrition' : '/nutrition/targets'} className="card stack-s" style={{ color: 'inherit' }}><div className="row between"><span className="sub">{t('תזונה היום', 'Nutrition today')}</span><Forward /></div>
+      {trains && shows('week') && <Link to="/progress" className="card metric" style={{ color: 'inherit' }}><span className="sub">{t('אימונים השבוע', 'Workouts this week')}</span><span className="num"><bdi dir="ltr">{d.week}<span className="sub"> / {Math.min(6, profile.daysPerWeek)}</span></bdi></span></Link>}
+      {prefs.modules.recovery && shows('sleep') && <Link to="/recovery" className="card metric" style={{ color: 'inherit' }}><span className="sub">{d.sleep && !d.sleep.asleepKnown ? t('זמן במיטה', 'Time in bed') : t('שינה', 'Sleep')}</span>{d.sleep ? <span className="num">{hm(d.sleep.minutes)}</span> : <span className="link">{t('לתעד', 'Log')} <Forward /></span>}</Link>}
+      {prefs.modules.nutrition && (shows('food') || !trains) && <div className="stack-s" style={{ gridColumn: '1 / -1' }}><Link to={of || track || d.meals.length > 0 ? '/nutrition' : '/nutrition/targets'} className="card stack-s" style={{ color: 'inherit' }}><div className="row between"><span className="sub">{t('תזונה היום', 'Nutrition today')}</span><Forward /></div>
         {!d.meals.length && (of || track) ? <span className="row between"><span className="b">{t('עוד לא נרשם אוכל', 'No food logged yet')}</span>{of ? <span className="sub"><Num>{num(of)}</Num> {unit} {t('ליום', 'a day')}</span> : null}</span> : d.meals.length > 0 ? <><div className="row between"><span className="num" style={{ fontSize: '1.4rem', fontWeight: 660 }}><Num>{prefs.hideCalories && partial}{num(ate)}</Num> <span className="sub">{of ? `/ ${num(of)} ` : ''}{unit}</span></span>{!prefs.hideCalories && <span className="sub">{t('חלבון', 'Protein')} <Num>{partial}{num(eaten.protein)}{T?.protein ? `/${num(T.protein)}` : ''}</Num></span>}</div>{of ? <div className="bar"><i style={{ width: `${Math.min(100, (ate / of) * 100)}%` }} /></div> : null}</> : <span className="link">{t('כמה לאכול ביום?', 'How much should I eat?')}</span>}</Link>
         {features.ai ? <Link to="/nutrition/scan" className="btn block"><Camera size={18} aria-hidden />{t('לצלם מנה', 'Photograph a meal')}</Link> : trains && <Link to="/nutrition/add" className="btn block"><Plus size={18} aria-hidden />{t('להוסיף אוכל', 'Add food')}</Link>}</div>}
     </div></div>

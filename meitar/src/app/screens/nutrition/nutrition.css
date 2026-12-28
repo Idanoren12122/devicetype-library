@@ -3,7 +3,7 @@
 .n-huge { line-height: 1; text-align: start; white-space: nowrap; } .n-huge .num { font: 740 3.2rem/1 var(--num); letter-spacing: -.045em; } .n-huge small { font-size: .85rem; font-weight: 560; color: var(--ink-2); letter-spacing: 0; }
 .n-rest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .n-rest > div { display: grid; gap: 4px; align-content: start; } .n-rest small { font-weight: 500; color: var(--ink-3); font-size: .78rem; } .n-rest .bar { height: 4px; }
 .n-foot { margin-block: -8px -10px; } .n-foot:empty { display: none; }
-.n-actions { display: flex; gap: 10px; } .n-actions .primary { flex: 1; } .n-round { width: 54px; padding: 0; flex: none; }
+.n-actions { display: flex; gap: 10px; } .n-actions .primary { flex: 1; } .n-round { display: grid; align-content: center; justify-items: center; gap: 2px; min-width: 64px; padding: 6px 8px; flex: none; font-size: .78rem; line-height: 1.15; }
 .n-meal > div:first-child { padding-block: 5px; min-height: 52px; gap: 4px; padding-inline-end: 0; } .n-meal h3 { font-size: 1rem; font-weight: 640; } .n-meal .sub { white-space: nowrap; }
 .n-name { display: block; font-weight: 540; } .n-name + .cap { display: block; } .n-two-lines { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .n-end { display: grid; justify-items: end; flex: none; white-space: nowrap; } .n-water > .row { flex-wrap: wrap; } .n-water { display: grid; gap: 14px; border-top: 1px solid var(--line); padding-top: 16px; } .n-water .n-huge .num { font-size: 2.2rem; } .n-meals > * + * { border-top: 0; } .n-num { white-space: nowrap; }

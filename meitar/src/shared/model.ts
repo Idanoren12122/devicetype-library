@@ -95,6 +95,9 @@ export type Profile = z.infer<typeof Profile>;
 export const NOTIFY = ['rest', 'workout', 'load_increase', 'trend', 'muscle_gap', 'nutrition', 'sleep', 'water', 'weekly', 'recovery', 'supplement'] as const;
 export type NotifyKind = (typeof NOTIFY)[number];
 
+/** What a person may take off the home screen. The workout itself always stays. */
+export const HOME_PARTS = ['plan', 'week', 'sleep', 'insight', 'food'] as const;
+export type HomePart = (typeof HOME_PARTS)[number];
 export const Prefs = z.object({
   lang: z.enum(LANGS),
   units: z.enum(['kg', 'lb']),
@@ -103,6 +106,8 @@ export const Prefs = z.object({
   restSound: z.boolean(),
   /** `training` came later: absent means shown. */
   modules: z.object({ nutrition: z.boolean(), recovery: z.boolean(), training: z.boolean().optional() }),
+  /** Hidden home parts. Absent means everything shows. */
+  homeHide: z.array(z.enum(HOME_PARTS)).max(HOME_PARTS.length).optional(),
   notify: z.partialRecord(z.enum(NOTIFY), z.boolean()),
   notifyTimes: z.object({ workout: text(5), nutrition: text(5), sleep: text(5), water: z.array(text(5)).max(8), weeklyDay: z.number().int().min(0).max(6), weekly: text(5) }),
   aiConsent: z.boolean(),

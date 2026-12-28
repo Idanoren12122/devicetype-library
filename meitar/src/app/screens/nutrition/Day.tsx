@@ -50,7 +50,7 @@ export default function Day() {
       <div className="row between n-foot"><button className="link" onClick={() => setValues(true)}>{t('כל הערכים', 'All values')}</button>{!target && (profile?.bodyGoal !== 'track' ? <Link className="link" to="/nutrition/targets">{t('לקבוע יעד', 'Set a target')}</Link> : null)}</div>
     </section>
 
-    <div className="n-actions"><Link className="btn primary" to={`/nutrition/add?${where}&slot=${main}`}><Plus size={20} />{t('הוספת אוכל', 'Add food')}</Link><Link className="btn n-round" aria-label={t('צילום מנה', 'Photograph a meal')} to={`/nutrition/scan?${where}&slot=${main}`}><Camera size={22} /></Link><Link className="btn n-round" aria-label={t('סריקת ברקוד', 'Scan a barcode')} to={`/nutrition/scan?${where}&slot=${main}&mode=barcode`}><Barcode size={22} /></Link></div>
+    <div className="n-actions"><Link className="btn primary" to={`/nutrition/add?${where}&slot=${main}`}><Plus size={20} />{t('הוספת אוכל', 'Add food')}</Link><Link className="btn n-round" to={`/nutrition/scan?${where}&slot=${main}`}><Camera size={21} aria-hidden /><span>{t('צילום', 'Photo')}</span></Link><Link className="btn n-round" to={`/nutrition/scan?${where}&slot=${main}&mode=barcode`}><Barcode size={21} aria-hidden /><span>{t('ברקוד', 'Barcode')}</span></Link></div>
 
     {(d.scans.length > 0 || d.drafts.length > 0) && <div className="list">
       {d.scans.map((s) => <Link key={s.id} to={`/nutrition/scan/${s.id}`}><Camera size={20} className="acc" aria-hidden /><span className="grow"><span className="b">{t('סריקה ממתינה לאישור', 'A scan is waiting for review')}</span><span className="cap" style={{ display: 'block' }}>{t('עוד לא נכנסה ליומן', 'Not in the diary yet')}</span></span><Forward /></Link>)}

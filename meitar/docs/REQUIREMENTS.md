@@ -1,6 +1,6 @@
 # Requirements: one list for both briefs
 
-All requirements of both briefs, checked again against the code on 2026-12-28: **195 done, 15 limited, 9 blocked, 9 about the way of working** (228 rows; the review of 2026-12-27 counted 224, two were split so that each has its own check).
+All requirements of both briefs, checked again against the code on 2026-12-28: **208 done, 15 limited, 10 blocked, 9 about the way of working** (242 rows; the review of 2026-12-27 counted 224, two were split so that each has its own check).
 
 - **done**: implemented and checked. "Check" names an automated test, or `seen` when it was read or looked at and no test can judge it.
 - **limited**: works, with the limit in the note. **blocked**: needs the owner, a key or a phone; see `PROGRESS.md`. **process**: how the work was to be done, no code.
@@ -244,3 +244,22 @@ All requirements of both briefs, checked again against the code on 2026-12-28: *
 | O37 | Independent review after each phase | process | `docs/PROGRESS.md` | – |  |
 | O38 | Safety before data, function, speed and looks | done | `docs/SCIENCE_POLICY.md` | seen |  |
 | O39 | Repeat until it works | process | `docs/PROGRESS.md` | – |  |
+
+## Polish brief, 2026-12-28
+
+| § | Requirement | Status | Code | Check | Note |
+|---|---|---|---|---|---|
+| P | One-hand workout screen: position, set out of planned, last time per set, copy, undo | done | `src/app/screens/Workout.tsx` | `e2e/polish.spec.ts`: last time is shown set by set | Reach by thumb was judged in emulated sizes |
+| P | The input panel hides nothing important | done | `src/app/styles.css` | `e2e/polish.spec.ts`: nothing important hides behind the input panel | Four phone sizes |
+| P | The navigation bar hides nothing | done | `src/app/styles.css` | `e2e/polish.spec.ts`: the last item sits above the navigation bar |  |
+| P | Chest and back take turns when no muscle has priority; the same exercises and sets | done | `src/shared/engine/order.ts` | `unit/principles.test.ts`: chest | An existing program changes only from its day menu |
+| P | Reorder an existing workout by the rule, with undo | done | `src/app/screens/training/index.tsx` | `e2e/polish.spec.ts`: an existing workout can be put in the chest and back order |  |
+| P | One-time change or change to the program | done | `src/app/lib/training.ts` | `e2e/polish.spec.ts`: a swap and a new order stay in this workout until the person sends them to the program |  |
+| P | Warm-up can be changed or skipped | done | `src/app/screens/Workout.tsx` | `e2e/polish.spec.ts`: the warm-up can be skipped, and the skip can be undone |  |
+| P | Coach over a running workout, with the timer in view | done | `src/app/coach/InWorkout.tsx` | `e2e/polish.spec.ts`: the coach opens over the workout, logs, and the rest timer keeps running | Dictation is the phone keyboard’s own microphone |
+| P | The phrases of the brief, word for word | done | `src/app/coach/brain.ts` | `unit/coach.test.ts`: logs, corrects and asks about the exercise in hand | Answered on the device, without AI |
+| P | A set and its rest are saved together | done | `src/app/lib/rest-timer.ts` | `e2e/core.spec.ts`: rest timer is restored | 24 of 24 repeats under load |
+| P | The person picks what the home screen shows | done | `src/app/screens/account/Device.tsx` | `e2e/polish.spec.ts`: the home screen shows what the person picked |  |
+| P | Visible captions on the photo and barcode buttons | done | `src/app/screens/nutrition/Day.tsx` | seen |  |
+| P | Lighter type on working screens | done | `src/app/styles.css` | seen |  |
+| P | Lock screen, vibration, sound and VoiceOver on a real iPhone | blocked | `docs/TEST_PLAN.md` | – | Needs the owner’s phone |

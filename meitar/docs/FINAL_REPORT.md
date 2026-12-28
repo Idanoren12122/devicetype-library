@@ -1,12 +1,12 @@
 # Completion report, 2026-12-28
 
-Everything that can be built without the owner is built. The briefs are **not** complete as a whole: 9 requirements are blocked and 15 work with a limit. Each one, with its reason, is in `REQUIREMENTS.md`.
+Everything that can be built without the owner is built. The briefs are **not** complete as a whole: 10 requirements are blocked and 15 work with a limit. Each one, with its reason, is in `REQUIREMENTS.md`.
 
-| Requirements (228) | |
+| Requirements (242) | |
 |---|---|
-| Done and checked | 195 |
+| Done and checked | 208 |
 | Work, with a stated limit | 15 |
-| Blocked: need a key, a published address or a phone | 9 |
+| Blocked: need a key, a published address or a phone | 10 |
 | About the way of working | 9 |
 
 ## Checks, all run again on this version
@@ -14,9 +14,9 @@ Everything that can be built without the owner is built. The briefs are **not** 
 | Check | Result |
 |---|---|
 | Types, lint, production build | pass |
-| Unit tests | 621 of 621 |
+| Unit tests | 633 of 633 |
 | API tests against the real Worker | 75 of 75 |
-| Browser tests (Chromium, phone size) | 129 of 129 |
+| Browser tests (Chromium, phone size) | 140 of 140 |
 | WebKitGTK, the engine family of Safari | 10 of 10 |
 | Private copy in a sandboxed frame, iPhone width | 9 of 9 steps |
 | Publishing checks (`npm run preflight`) | pass |

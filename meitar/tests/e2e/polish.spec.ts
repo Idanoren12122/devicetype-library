@@ -12,7 +12,7 @@ const again = async (p: Page, days: number) => {
 };
 
 test('last time is shown set by set and copied with one tap; a logged set is undone with one tap', async ({ page }) => {
-  await onboard(page); await start(page); await expect(page.locator('.wo-pos')).toHaveText(/תרגיל 1 מתוך \d+ · סט 1 מתוך \d/); await shot(page, '1-first');
+  await onboard(page); await start(page); await b(page, 'איך עושים').click(); await expect(page.getByRole('dialog').getByText('עובדים בעיקר')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('.wo-pos')).toHaveText(/תרגיל 1 מתוך \d+ · סט 1 מתוך \d/); await shot(page, '1-first');
   await weigh(page, '60', '8'); await b(page, 'לרשום סט 1').click(); await expect(page.locator('.wo-pos')).toContainText('סט 2'); await shot(page, '2-rest'); await weigh(page, '62.5', '6'); await page.waitForTimeout(750); await b(page, 'לרשום סט 2').click();
   await expect.poll(async () => (await rows(page, 'set')).length).toBe(2); await b(page, 'לבטל את סט 2').click(); await expect.poll(async () => (await rows(page, 'set')).length).toBe(1);
   await page.getByRole('button', { name: 'ביטול', exact: true }).click(); await expect.poll(async () => (await rows(page, 'set')).length).toBe(2);
@@ -47,4 +47,37 @@ test('a swap and a new order stay in this workout until the person sends them to
 
 test('the warm-up can be skipped, and the skip can be undone', async ({ page }) => {
   await onboard(page); await start(page); await weigh(page, '60', '8'); const w = page.getByRole('region', { name: 'חימום' }); await w.getByRole('button', { name: /^חימום/ }).click(); await shot(page, '6-warm'); await b(page, 'לדלג על החימום').click(); await expect(w).toHaveCount(0); await b(page, 'ביטול').click(); await expect(w).toBeVisible();
+});
+
+test('the home screen shows what the person picked, and the workout button always stays', async ({ page }) => {
+  await onboard(page); await page.goto('/'); await expect(page.locator('ol.run')).toBeVisible(); await expect(page.getByText('אימונים השבוע')).toBeVisible(); await shot(page, '10-home');
+  await page.goto('/settings/app'); await page.getByRole('switch', { name: 'רשימת התרגילים של האימון הבא' }).click(); await page.getByRole('switch', { name: 'אימונים השבוע' }).click(); await page.getByRole('switch', { name: 'תזונה וקיצור להוספת אוכל' }).click();
+  await expect.poll(async () => (await rows(page, 'prefs'))[0]?.data.homeHide).toEqual(['plan', 'week', 'food']);
+  await page.goto('/'); await expect(b(page, 'להתחיל אימון')).toBeVisible(); await expect(page.locator('ol.run')).toHaveCount(0); await expect(page.getByText('אימונים השבוע')).toHaveCount(0); await expect(page.getByText('תזונה היום')).toHaveCount(0); await shot(page, '11-home-short');
+});
+
+test('an existing workout can be put in the chest and back order, with undo', async ({ page }) => {
+  await onboard(page); const days = async () => (await rows(page, 'program'))[0]!.data.days as { items: { exerciseId: string }[] }[]; const ids = async () => (await days())[0]!.items.map((i) => i.exerciseId); const made = await ids();
+  await page.goto(`/training/program/${(await rows(page, 'program'))[0]!.id}`); const menu = page.getByRole('button', { name: /^אפשרויות ל/ }).first(); await menu.click(); const fix = b(page, 'לסדר חזה וגב לסירוגין');
+  await expect(fix).toHaveCount(0); await page.keyboard.press('Escape'); // already in order: nothing to offer
+  await page.locator('.list').first().getByRole('button').first().click(); await b(page, 'לדחות').click(); await expect.poll(ids).not.toEqual(made); await page.keyboard.press('Escape'); const mixed = await ids();
+  await menu.click(); await fix.click(); await expect.poll(ids).not.toEqual(mixed); const done = await ids(); expect([...done].sort()).toEqual([...made].sort());
+  await page.getByRole('button', { name: 'ביטול', exact: true }).last().click(); await expect.poll(ids).toEqual(mixed);
+});
+
+test('screens for the eye', async ({ page }) => {
+  test.skip(!process.env.SHOTS, 'only when screenshots are asked for');
+  await onboard(page); for (const [n, u] of [['food', '/nutrition'], ['progress', '/progress'], ['coach', '/coach'], ['settings', '/settings/app'], ['training', '/training'], ['targets', '/nutrition/targets']] as const) { await page.goto(u); await page.waitForTimeout(500); expect(await overflow(page)).toEqual([]); await shot(page, `20-${n}`); }
+  await page.goto('/settings/app'); await page.getByRole('radio', { name: 'בהיר' }).or(page.getByRole('button', { name: 'בהיר' })).first().click(); await page.getByRole('radio', { name: 'English' }).or(page.getByRole('button', { name: 'English' })).first().click(); await expect.poll(async () => { const x = (await rows(page, 'prefs'))[0]?.data; return [x?.lang, x?.theme]; }).toEqual(['en', 'light']);
+  for (const [n, u] of [['home', '/'], ['food', '/nutrition'], ['progress', '/progress'], ['coach', '/coach']] as const) { await page.goto(u); await page.waitForTimeout(500); await shot(page, `30-${n}`); }
+  await page.goto('/'); await page.getByRole('button', { name: 'Start workout' }).click(); await expect(page.locator('.wo-pos')).toBeVisible(); await shot(page, '30-workout');
+});
+
+test('at the end of every main screen the last item sits above the navigation bar', async ({ page }) => {
+  await onboard(page);
+  for (const u of ['/', '/training', '/nutrition', '/progress', '/settings', '/settings/app']) {
+    await page.goto(u); await expect(page.locator('main')).toBeVisible(); await page.waitForTimeout(400); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(150);
+    const gap = await page.evaluate(() => { const nav = document.querySelector('.tabs')!.getBoundingClientRect().top; const low = Math.max(...[...document.querySelectorAll('main a, main button, main p, main label')].filter((e) => (e as HTMLElement).offsetParent && !e.closest('dialog,[role=dialog]')).map((e) => e.getBoundingClientRect().bottom)); return Math.round(nav - low); });
+    expect(gap, u).toBeGreaterThanOrEqual(0);
+  }
 });

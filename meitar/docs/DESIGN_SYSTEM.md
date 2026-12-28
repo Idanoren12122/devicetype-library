@@ -1,6 +1,8 @@
 # Design system
 
-**Idea.** *Meitar* is Hebrew for a string. One wound copper string leads everything: in 3D on the opening page, as the strand whose beads are the exercises of a workout, as the line that tightens while rest runs out. Everything else stays quiet.
+**Name.** The app is shown as *Form* since 2026-12-28. The folder, storage and protocol names keep `meitar`, so existing data stays readable.
+
+**Idea.** *Meitar*, the first name, is Hebrew for a string. One wound copper string leads everything: in 3D on the opening page, as the strand whose beads are the exercises of a workout, as the line that tightens while rest runs out. Everything else stays quiet.
 
 **Principles.** One idea and one primary action per screen. Huge headings beside small text, and empty space instead of boxes. Numbers are the heroes. Motion explains a change and is never waited for. Original look; no copied assets.
 
@@ -13,7 +15,7 @@
 | `--good`, `--warn`, `--bad` | | | State only, always with words or an icon |
 | `--s1..3` | | | Chart series, checked for colour-vision deficiency in both themes |
 
-- **Type:** headings in Karantina Bold (self-hosted, SIL OFL 1.1). Text and **all digits** in the system face: Karantina's 8, 0 and 6 look alike at arm's length, and a misread load is a real problem. Root size follows the iPhone text-size setting.
+- **Type:** Karantina Bold (self-hosted, SIL OFL 1.1) only where the app speaks as a brand: the opening page, onboarding steps and the workout name on the home screen. Headings on working screens, text and **all digits** use the system face: Karantina's 8, 0 and 6 look alike at arm's length, and a misread load is a real problem. Root size follows the iPhone text-size setting.
 - **Structure:** hairlines and space separate content; a filled card means it can be tapped or edited.
 - **Layout:** one column to 560 px; from 900 px the tab bar becomes a side bar. Designed for 390 px, must work at 320 px.
 - **RTL:** logical properties only. Numbers, units and Latin names are isolated (`<Num>`, `<bdi>`). Directional icons mirror; plus and minus do not.
